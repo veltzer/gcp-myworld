@@ -140,9 +140,10 @@ def create_app(engine: Engine | None = None, mail: verification.Mailer | None = 
         # before anything else happens, so the sign-in providers only ever see origins and
         # callback URLs that are registered with them. The alias hosts are registered too and
         # are served as they are, each with its own cookies and links.
-        # The health check is exempt so probes that address the service directly keep working.
+        # The health check and /app/version are exempt, so probes that address the service directly
+        # keep working and a revision can be asked what it is.
         host = app.config["CANONICAL_HOST"]
-        if not host or flask.request.host == host or flask.request.host in app.config["ALIAS_HOSTS"] or flask.request.path == "/app/health":
+        if not host or flask.request.host == host or flask.request.host in app.config["ALIAS_HOSTS"] or flask.request.path in ("/app/health", "/app/version"):
             return None
         url = urllib.parse.urlsplit(flask.request.url)._replace(scheme="https", netloc=host).geturl()
         return flask.redirect(url, code=308)
