@@ -90,11 +90,14 @@ def mailer() -> verification.Mailer:
 # What a page may load and do (the Content-Security-Policy of every HTML page).
 # Google's sign-in button (Google Identity Services) is Google's own script,
 # stylesheet and frame, and it talks to Google: the four sources Google's
-# documentation lists. The pictures are the page's own plus the profile
-# pictures of the Google and GitHub accounts.
+# documentation lists. That script also writes a <style> of its own into the
+# page and style attributes on the button it draws, which no source can name:
+# that is what 'unsafe-inline' styles are for (without it the button is drawn
+# unstyled; seen on the live site on 2026-12-06). The pictures are the page's
+# own plus the profile pictures of the Google and GitHub accounts.
 # The libraries (Tom Select, chess.js, Leaflet, Mermaid) come from cdnjs, each
-# pinned by its hash where it is loaded; Mermaid writes a <style> into the
-# diagram it draws, which is what 'unsafe-inline' styles are for. Pictures
+# pinned by its hash where it is loaded; Mermaid too writes a <style> into
+# the diagram it draws. Pictures
 # come from anywhere over https: map tiles, film posters, video thumbnails
 # and the covers of catalogues, besides the user's own.
 CONTENT_SECURITY_POLICY = (
