@@ -339,6 +339,10 @@ const WORLD_BODIES = {
 			lecturers: chosen(form, "lecturers"),
 		};
 	},
+	jobs: async (form) => Object.fromEntries(["title", "organization_id", "kind", "started", "ended", "location", "description", "remark"].map((name) => [name, form.elements[name].value])),
+	degrees: async (form) => Object.fromEntries(["name", "field", "organization_id", "started", "ended", "remark"].map((name) => [name, form.elements[name].value])),
+	"spoken-languages": async (form) => Object.fromEntries(["locale", "level", "remark"].map((name) => [name, form.elements[name].value])),
+	skills: async (form) => Object.fromEntries(["name", "area", "remark"].map((name) => [name, form.elements[name].value])),
 	loans: async (form) => {
 		const value = (name) => form.elements[name].value;
 		return {

@@ -4,7 +4,7 @@ import { $ } from "./core.js";
 import { worldList } from "./dialog.js";
 import { state } from "./library.js";
 import { rerender } from "./sorting.js";
-import { SIDES, TYPED, el, formatDate } from "./worlds.js";
+import { JOB_KINDS, LANGUAGE_LEVELS, SIDES, TYPED, el, formatDate } from "./worlds.js";
 
 // The filter next to the search, in groups. On a view whose rows have a
 // type (people, organizations) one group picks types; on a library kind
@@ -129,6 +129,29 @@ const VALUE_FILTERS = {
 			["school", "From", (c) => named(c.school)],
 			["lecturer", "Lecturer", (c) => c.lecturers.map((p) => p.name)],
 		],
+	},
+	jobs: {
+		all: "All jobs",
+		groups: [
+			["kind", "Kind", (j) => (j.kind ? [JOB_KINDS[j.kind] || j.kind] : [])],
+			["organization", "At", (j) => named(j.organization)],
+			["current", "Now", (j) => [j.ended ? "Ended" : "Still going"]],
+		],
+	},
+	degrees: {
+		all: "All degrees",
+		groups: [
+			["organization", "School", (d) => named(d.organization)],
+			["field", "Field", (d) => (d.field ? [d.field] : [])],
+		],
+	},
+	"spoken-languages": {
+		all: "All spoken languages",
+		groups: [["level", "Level", (s) => (s.level ? [LANGUAGE_LEVELS[s.level] || s.level] : [])]],
+	},
+	skills: {
+		all: "All skills",
+		groups: [["area", "Area", (s) => (s.area ? [s.area] : [])]],
 	},
 	loans: {
 		all: "All loans",

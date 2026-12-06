@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 bp = flask.Blueprint("sharing", __name__)
 
 # the data sets a view can show: the library's kinds, then the views of the user's own rows (the page's names)
-WORLD_DATASETS = ("concerts", "museums", "audio-courses", "audio-books-heard", "audio-book-listens", "podcasts-heard", "episodes-heard", "film-watches", "series-watches", "youtube", "chess", "certifications", "courses", "trips", "lectures", "rallies", "loans", "websites", "people", "groups", "organizations")
+WORLD_DATASETS = ("concerts", "museums", "audio-courses", "audio-books-heard", "audio-book-listens", "podcasts-heard", "episodes-heard", "film-watches", "series-watches", "youtube", "chess", "certifications", "courses", "jobs", "degrees", "spoken-languages", "skills", "trips", "lectures", "rallies", "loans", "websites", "people", "groups", "organizations")
 DATASETS = (*KINDS, *WORLD_DATASETS)
 
 TITLE_MAX = 200
@@ -65,6 +65,10 @@ READS: dict[str, Callable[[Mapping[str, Any]], str | None]] = {
     "world.api_chess_game": lambda _args: "chess",
     "world.api_certifications": lambda _args: "certifications",
     "world.api_courses": lambda _args: "courses",
+    "world.api_jobs": lambda _args: "jobs",
+    "world.api_degrees": lambda _args: "degrees",
+    "world.api_spoken_languages": lambda _args: "spoken-languages",
+    "world.api_skills": lambda _args: "skills",
     "world.api_loans": lambda _args: "loans",
     "world.api_websites": lambda _args: "websites",
     "world.api_trips": lambda _args: "trips",

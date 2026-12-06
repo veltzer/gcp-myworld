@@ -30,6 +30,8 @@ NAMED = {
     "people": "Dana Levi", "chess-games": "me vs Deeper Blue", "podcasts-heard": "Mindscape", "episodes-heard": "Trailer",
     "audio-book-versions": "Free Will (MP3)", "audio-books-heard": "Free Will", "audio-book-listens": "Free Will",
     "film-watches": "Interstellar", "series-watches": "The Leftovers",
+    # a job is named by what the user was there, a spoken language by the language
+    "jobs": "CTO", "spoken-languages": "Hebrew",
 }
 
 # the least a row of each page can be added with, and what an edit changes it to
@@ -61,6 +63,10 @@ MINIMAL: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
     ),
     "certifications": ({"name": "AWS Instructor"}, {"name": "AWS Certified Instructor", "kind": "instructor", "date": "2014-02"}),
     "courses": ({"name": "Jazz"}, {"name": "Jazz Improvisation", "date": "2013", "remark": "via Coursera"}),
+    "jobs": ({"title": "CTO"}, {"title": "CTO", "kind": "employment", "started": "2005", "ended": "2016-08", "location": "Raanana, Israel"}),
+    "degrees": ({"name": "BSc"}, {"name": "BSc", "field": "Mathematics", "started": "1990", "ended": "1993"}),
+    "spoken-languages": ({"locale": "he"}, {"locale": "he", "level": "native"}),
+    "skills": ({"name": "Terraform"}, {"name": "Terraform", "area": "Cloud architecture"}),
     "loans": ({"name": "The Hobbit"}, {"name": "The Hobbit", "returned": True, "date": "2010"}),
     "websites": ({"name": "TED", "url": "http://www.ted.com"}, {"name": "TED Talks", "url": "https://www.ted.com", "topic": "Free study"}),
     "trips": ({"name": "Kiev"}, {"name": "Kiev and Lviv", "days": 5, "date": "2016-05-04", "alone": True}),

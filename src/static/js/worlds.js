@@ -30,6 +30,11 @@ export const WORLDS = {
 	certifications: ["Certifications", "/api/certifications", "certification", "Certifications"],
 	// the courses the user took, other than audio courses
 	courses: ["Courses", "/api/courses", "course", "Courses"],
+	// what a CV says: the jobs the user had, the degrees they studied for, the languages they speak, what they know how to do
+	jobs: ["Jobs", "/api/jobs", "job", "Jobs"],
+	degrees: ["Degrees", "/api/degrees", "degree", "Degrees"],
+	"spoken-languages": ["Spoken languages", "/api/spoken-languages", "spoken language", "Spoken languages"],
+	skills: ["Skills", "/api/skills", "skill", "Skills"],
 	// what the user lent, and to whom; the websites they keep
 	loans: ["Loans", "/api/loans", "loan", "Loans"],
 	websites: ["Websites", "/api/websites", "website", "Websites"],
@@ -205,6 +210,24 @@ export function formatDate(item) {
 const VALUE_WHOLE = 40;
 
 // A line of a card's details, "Label value", appended to list and returned (null when there is no value).
+// employment -> "Employment"; native -> "Native or bilingual"
+export const JOB_KINDS = { employment: "Employment", community: "Community" };
+export const LANGUAGE_LEVELS = { beginner: "Beginner", intermediate: "Intermediate", proficient: "Proficient", native: "Native or bilingual" };
+
+// A point of a period as precisely as it is known: "2006", "Aug 2016", "4 Aug 2016".
+function formatPoint(value) {
+	const [year, month, day] = value.split("-");
+	return [day && Number(day), month && MONTHS[Number(month) - 1], year].filter(Boolean).join(" ");
+}
+
+// From when to when: "2005 to Aug 2016"; what began and did not end is still going ("Since Sep 2026").
+export function formatPeriod(item) {
+	if (!item.started) {
+		return item.ended ? `Until ${formatPoint(item.ended)}` : "";
+	}
+	return item.ended ? `${formatPoint(item.started)} to ${formatPoint(item.ended)}` : `Since ${formatPoint(item.started)}`;
+}
+
 export function detail(list, label, value) {
 	if (value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0)) {
 		return null;

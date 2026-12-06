@@ -94,6 +94,21 @@ by default the address's host, a topic and a remark). A loan is found again
 by what and to whom, a website by its address, so --loans and --websites
 can run again; the full import includes them when the source has the file.
 
+What a CV says comes from four files: data/yaml/jobs.yaml (the title, the
+organization, the kind: employment or community, started and ended, each
+YYYY, YYYY-MM or YYYY-MM-DD, the location, the description, a remark),
+data/yaml/degrees.yaml (the name, the field, the organization, started and
+ended, a remark), data/yaml/spoken_languages.yaml (the locale, one of the
+shared languages, by its code; the level: beginner, intermediate, proficient
+or native; a remark) and data/yaml/skills.yaml (the name, the area, a
+remark). An organization is the account's of that name; one it does not have
+is added, a Company, related to the user as its row says (Worked there for
+employment, Education for a degree). A job is found again by its title,
+organization and start, a degree by its name and organization, a language by
+its code and a skill by its name, so --jobs, --degrees, --spoken-languages
+and --skills can run again; the full import includes them when the source
+has the file.
+
 Trips come from data/yaml/trips.yaml (where to, the countries, when, how many
 days, who came along, a remark), lectures from data/yaml/lectures.yaml (the
 name, the description, the lecturers, where, the country, when, the rating,
@@ -110,7 +125,7 @@ tables, in one transaction. It is meant for an empty account: when the
 account has any of these rows already it stops, since replacing them would
 lose every edit made in the app since the last import, unless
 --replace-everything is given with the account's email again. The --books,
---audio-books, --podcasts, --films, --certifications, --courses, --loans, --websites, --trips, --lectures, --rallies, --youtube-history and --only-types modes add to what is
+--audio-books, --podcasts, --films, --certifications, --courses, --jobs, --degrees, --spoken-languages, --skills, --loans, --websites, --trips, --lectures, --rallies, --youtube-history and --only-types modes add to what is
 there and are safe to run again. Unknown fields in the YAML stop the import rather than being
 dropped, so nothing is lost on the way in.
 
@@ -165,6 +180,8 @@ from myworld.models import (
     CERTIFICATION_KINDS,
     CONCERT_VENUE_KIND,
     DEFAULT_LOCALE,
+    JOB_KINDS,
+    LANGUAGE_LEVELS,
     MUSEUM_KIND,
     MUSEUM_VISIT,
     AudioBook,
@@ -178,14 +195,17 @@ from myworld.models import (
     Country,
     Course,
     Cover,
+    Degree,
     Device,
     EpisodeHeard,
     Film,
     FilmWatch,
     Group,
     Image,
+    Job,
     Lecture,
     Loan,
+    Locale,
     Organization,
     OrganizationType,
     Owning,
@@ -204,6 +224,8 @@ from myworld.models import (
     Rally,
     Read,
     RelationType,
+    Skill,
+    SpokenLanguage,
     Trip,
     User,
     UserWork,
@@ -220,6 +242,7 @@ from myworld.models import (
     course_lecturers,
     film_watch_companions,
     group_members,
+    is_point,
     lecture_companions,
     lecture_lecturers,
     library_entry_authors,
@@ -372,6 +395,13 @@ PODCAST_EPISODE_FIELDS = DATE_FIELDS | {
 # certifications.yaml: a certification held, its issuer by its id in organizations.yaml, and the day it was given (YYYY-MM-DD)
 CERTIFICATION_FIELDS = {"id", "name", "organization", "kind", "date", "remark"}
 COURSE_FIELDS = DATE_FIELDS | {"name", "provider", "school", "lecturers", "remark"}
+# what a CV says: jobs.yaml, degrees.yaml, spoken_languages.yaml and skills.yaml
+JOB_FIELDS = {"title", "organization", "kind", "started", "ended", "location", "description", "remark"}
+DEGREE_FIELDS = {"name", "field", "organization", "started", "ended", "remark"}
+SPOKEN_LANGUAGE_FIELDS = {"locale", "level", "remark"}
+SKILL_FIELDS = {"name", "area", "remark"}
+# how an organization a CV row adds is related to the user: the relation type's name and description
+WORKED_THERE = ("Worked there", "I worked there")
 LOAN_FIELDS = DATE_FIELDS | {"what", "to", "returned", "remark"}
 WEBSITE_FIELDS = {"url", "name", "topic", "remark"}
 TRIP_FIELDS = DATE_FIELDS | {"where", "countries", "duration_days", "remark", "with"}
@@ -630,7 +660,7 @@ def find_owner(session: Session, email: str, subject: str | None) -> User:
 # what the full import deletes and makes again, so what an account must not have unless it is replaced on purpose;
 # the shared rows (countries, cities, places) are everyone's: never deleted, found again or added
 REPLACED_MODELS = (
-    AudioCourse, AudioBookListen, AudioBookHeard, EpisodeHeard, PodcastHeard, FilmWatch, YouTubeVideo, Device, Concert, Visit, Certification, Course, Loan, Website, Trip, Lecture, Rally, Group, Person, Organization,
+    AudioCourse, AudioBookListen, AudioBookHeard, EpisodeHeard, PodcastHeard, FilmWatch, YouTubeVideo, Device, Concert, Visit, Certification, Course, Job, Degree, SpokenLanguage, Skill, Loan, Website, Trip, Lecture, Rally, Group, Person, Organization,
     OrganizationType, PersonType, RelationType, PersonRelationType, PersonOrganizationType, Image,
 )
 
@@ -891,6 +921,10 @@ def import_world(session: Session, owner: User, source: Path, *, replace: bool =
     books = import_books(session, owner, source)
     certifications = import_certifications(session, owner, source) if _certifications_path(source).exists() else {"certifications added": 0}
     courses_taken = import_courses(session, owner, source) if _yaml_path(source, "courses").exists() else {"courses added": 0, "lecturers added": 0}
+    career = {
+        what: CAREER[what](session, owner, source) if _yaml_path(source, what.replace(" ", "_")).exists() else {f"{what} added": 0}
+        for what in CAREER
+    }
     loans = import_loans(session, owner, source) if _yaml_path(source, "books_loans").exists() else {"loans added": 0, "people added": 0}
     websites = import_websites(session, owner, source) if _yaml_path(source, "study_sites").exists() else {"websites added": 0}
     outings = {
@@ -899,13 +933,14 @@ def import_world(session: Session, owner: User, source: Path, *, replace: bool =
     }
     typed = give_types(session, owner)
     return {
-        "people": len(people) + courses["lecturers added"] + books["authors added"] + sum(o.get("lecturers added", 0) for o in outings.values()) + courses_taken["lecturers added"] + loans["people added"], "organizations": len(organizations), "organization types": len(types),
+        "people": len(people) + courses["lecturers added"] + books["authors added"] + sum(o.get("lecturers added", 0) for o in outings.values()) + courses_taken["lecturers added"] + loans["people added"], "organizations": len(organizations) + sum(c.get("organizations added", 0) for c in career.values()), "organization types": len(types),
         "relation types": len(relation_types), "person types": len(PERSON_TYPES), "people with a profession": typed["people given a profession"], "people related to the user": typed["people given a relation"],
         "concerts": len(concert_items), "places": place.added, "museums": len(museums), "museum visits": len(museum_items), "audio courses": courses["audio courses"],
         "audio books": audio_books["audio books added"],
         "podcasts": podcasts["podcasts added"], "podcast episodes": podcasts["podcast episodes added"],
         "films": films["films added"], "film watches": films["film watches added"],
         "certifications": certifications["certifications added"],
+        **{what: career[what][f"{what} added"] for what in CAREER},
         "courses": courses_taken["courses added"], "loans": loans["loans added"], "websites": websites["websites added"],
         **{what: outings[what][f"{what} added"] for what in OUTING_FILES},
         "YouTube videos": videos["YouTube videos"] + history["YouTube videos added"], "devices": courses["devices added"] + audio_books["devices added"] + podcasts["devices added"] + films["devices added"] + videos["devices added"],
@@ -1622,6 +1657,150 @@ def import_courses(session: Session, owner: User, source: Path) -> dict[str, int
     return {"courses added": added, "lecturers added": company.added, "organizations added": organizations_added}
 
 
+class _Organizations:
+    """ The account's organizations by name, for the rows of a CV: one not there is added, a Company, related to the user as asked. """
+
+    def __init__(self, session: Session, owner: User) -> None:
+        self.session, self.owner = session, owner
+        self.by_name = {o.name: o for o in session.scalars(select(Organization).where(Organization.owner_id == owner.id))}
+        self.added = 0
+
+    def named_or_new(self, name: str, relation: tuple[str, str] | None) -> Organization | None:
+        if not name:
+            return None
+        if name not in self.by_name:
+            kind = self.session.scalars(select(OrganizationType).where(
+                OrganizationType.owner_id == self.owner.id, OrganizationType.name == DEFAULT_ORGANIZATION_TYPE,
+            )).first()
+            self.by_name[name] = Organization(owner_id=self.owner.id, name=name, types=[kind] if kind else [], relations=[self._relation(*relation)] if relation else [])
+            self.session.add(self.by_name[name])
+            self.added += 1
+        return self.by_name[name]
+
+    def _relation(self, name: str, description: str) -> RelationType:
+        found = self.session.scalars(select(RelationType).where(RelationType.owner_id == self.owner.id, RelationType.name == name)).first()
+        if found is None:
+            found = RelationType(owner_id=self.owner.id, name=name, description=description)
+            self.session.add(found)
+            self.session.flush()
+        return found
+
+
+def _period(item: dict[str, Any], what: str) -> dict[str, str]:
+    """ An item's started and ended, each YYYY, YYYY-MM or YYYY-MM-DD (a bare year in the YAML is a number), or "". """
+    out = {key: str(item.get(key) or "") for key in ("started", "ended")}
+    for key, value in out.items():
+        if value and not is_point(value):
+            raise WorldImportError(f"{what}: {key} {value!r} is not YYYY, YYYY-MM or YYYY-MM-DD")
+    return out
+
+
+def import_jobs(session: Session, owner: User, source: Path) -> dict[str, int]:
+    """
+    Add the jobs of jobs.yaml that owner does not have yet (found again by
+    title, organization and start), each at owner's organization of that
+    name; one owner does not have is added, a Company, one worked at when
+    the job is employment. Safe to run again. Does not commit.
+    """
+    items = _items(source, "jobs", JOB_FIELDS)
+    organizations = _Organizations(session, owner)
+    have = {(job.title, job.organization.name if job.organization else "", job.started) for job in session.scalars(select(Job).where(Job.owner_id == owner.id))}
+    added = 0
+    for item in items:
+        title, name, kind = item.get("title", ""), item.get("organization", ""), item.get("kind", "")
+        what = f"job {title or name!r}"
+        if not title and not name:
+            raise WorldImportError("jobs.yaml: a job has neither a title nor an organization")
+        if kind and kind not in JOB_KINDS:
+            raise WorldImportError(f"{what}: kind {kind!r} is not one of {JOB_KINDS}")
+        period = _period(item, what)
+        if (title, name, period["started"]) in have:
+            continue
+        session.add(Job(
+            owner_id=owner.id, title=title, organization=organizations.named_or_new(name, WORKED_THERE if kind == "employment" else None), kind=kind,
+            location=item.get("location", ""), description=item.get("description", ""), remark=item.get("remark", ""), **period,
+        ))
+        have.add((title, name, period["started"]))
+        added += 1
+    session.flush()
+    return {"jobs added": added, "organizations added": organizations.added}
+
+
+def import_degrees(session: Session, owner: User, source: Path) -> dict[str, int]:
+    """
+    Add the degrees of degrees.yaml that owner does not have yet (found
+    again by name and school), each from owner's organization of that name;
+    one owner does not have is added, a Company studied at. Safe to run
+    again. Does not commit.
+    """
+    items = _items(source, "degrees", DEGREE_FIELDS)
+    organizations = _Organizations(session, owner)
+    have = {(degree.name, degree.organization.name if degree.organization else "") for degree in session.scalars(select(Degree).where(Degree.owner_id == owner.id))}
+    added = 0
+    for item in items:
+        key = (item["name"], item.get("organization", ""))
+        period = _period(item, f"degree {item['name']!r}")
+        if key in have:
+            continue
+        session.add(Degree(
+            owner_id=owner.id, name=item["name"], field=item.get("field", ""), organization=organizations.named_or_new(key[1], RELATION_TYPES["education"]),
+            remark=item.get("remark", ""), **period,
+        ))
+        have.add(key)
+        added += 1
+    session.flush()
+    return {"degrees added": added, "organizations added": organizations.added}
+
+
+def import_spoken_languages(session: Session, owner: User, source: Path) -> dict[str, int]:
+    """
+    Add the languages of spoken_languages.yaml that owner does not have yet
+    (found again by code), each one of the shared languages: a code that is
+    not among them stops the import. Safe to run again. Does not commit.
+    """
+    items = _items(source, "spoken_languages", SPOKEN_LANGUAGE_FIELDS)
+    known = set(session.scalars(select(Locale.code)))
+    have = set(session.scalars(select(SpokenLanguage.locale).where(SpokenLanguage.owner_id == owner.id)))
+    added = 0
+    for item in items:
+        code, level = item["locale"], item.get("level", "")
+        if code not in known:
+            raise WorldImportError(f"spoken_languages.yaml: no language {code!r} (the Languages page lists them)")
+        if level and level not in LANGUAGE_LEVELS:
+            raise WorldImportError(f"spoken language {code!r}: level {level!r} is not one of {LANGUAGE_LEVELS}")
+        if code in have:
+            continue
+        session.add(SpokenLanguage(owner_id=owner.id, locale=code, level=level, remark=item.get("remark", "")))
+        have.add(code)
+        added += 1
+    session.flush()
+    return {"spoken languages added": added}
+
+
+def import_skills(session: Session, owner: User, source: Path) -> dict[str, int]:
+    """ Add the skills of skills.yaml that owner does not have yet (found again by name). Safe to run again. Does not commit. """
+    items = _items(source, "skills", SKILL_FIELDS)
+    have = set(session.scalars(select(Skill.name).where(Skill.owner_id == owner.id)))
+    added = 0
+    for item in items:
+        if item["name"] in have:
+            continue
+        session.add(Skill(owner_id=owner.id, name=item["name"], area=item.get("area", ""), remark=item.get("remark", "")))
+        have.add(item["name"])
+        added += 1
+    session.flush()
+    return {"skills added": added}
+
+
+# what a CV says: what it is called (its file is data/yaml/<that, underscored>.yaml, its flag --<that, hyphenated>) -> its import
+CAREER = {
+    "jobs": import_jobs,
+    "degrees": import_degrees,
+    "spoken languages": import_spoken_languages,
+    "skills": import_skills,
+}
+
+
 def import_loans(session: Session, owner: User, source: Path) -> dict[str, int]:
     """
     Add the loans of books_loans.yaml that owner does not have yet (found
@@ -2190,6 +2369,11 @@ def main() -> int:
         "--certifications", action="store_true",
         help="import only the certifications, adding those the account does not have yet (their issuers must be its organizations already); safe to run again",
     )
+    for what in CAREER:
+        parser.add_argument(
+            f"--{what.replace(' ', '-')}", action="store_true",
+            help=f"import only the {what} ({what.replace(' ', '_')}.yaml), adding those the account does not have yet; safe to run again",
+        )
     parser.add_argument(
         "--loans", action="store_true",
         help="import only the loans (books_loans.yaml), adding those the account does not have yet; safe to run again",
@@ -2249,6 +2433,13 @@ def main() -> int:
                 counts = import_films(session, owner, args.source)
             elif args.certifications:
                 counts = import_certifications(session, owner, args.source)
+            elif any(getattr(args, what.replace(" ", "_")) for what in CAREER):
+                counts = {"organizations added": 0}
+                for what, run in CAREER.items():
+                    if getattr(args, what.replace(" ", "_")):
+                        found = run(session, owner, args.source)
+                        # jobs and degrees each say how many organizations they added: the sum of them
+                        counts |= found | {"organizations added": counts["organizations added"] + found.get("organizations added", 0)}
             elif args.loans or args.websites:
                 counts = (import_loans(session, owner, args.source) if args.loans else {}) | (import_websites(session, owner, args.source) if args.websites else {})
             elif args.courses:

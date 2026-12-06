@@ -7,7 +7,7 @@ import { placeButton } from "./map.js";
 import { localeName } from "./names.js";
 import { showRow } from "./views.js";
 import { visitText } from "./visits.js";
-import { SIDES, cornerLinks, cornerOf, detail, el, formatDate, inView, linksDetail, slug, websiteButton } from "./worlds.js";
+import { JOB_KINDS, LANGUAGE_LEVELS, SIDES, cornerLinks, cornerOf, detail, el, formatDate, formatPeriod, inView, linksDetail, slug, websiteButton } from "./worlds.js";
 
 // what the picture of the rows of the view shown is called ("photo", "logo", "flag": its dialog's
 // picture box says), "" for rows that never have one
@@ -260,6 +260,41 @@ function courseCard(item) {
 	detail(list, "Finished", formatDate(item));
 	detail(list, "Remark", item.remark);
 	websiteButton(card, item.url);
+	return card;
+}
+
+function jobCard(item) {
+	// headed by what the user was there (where is a row of its own, so neither name is broken across lines);
+	// its picture is the logo of the organization it was at, and its website that one's
+	const { card, list } = cardShell({ ...item, name: item.title || item.name }, formatPeriod(item), "logo");
+	linksDetail(list, "At", "organizations", item.organization ? [item.organization] : []);
+	detail(list, "Kind", JOB_KINDS[item.kind] || item.kind);
+	detail(list, "Where", item.location);
+	detail(list, "Work", item.description);
+	detail(list, "Remark", item.remark);
+	websiteButton(card, item.url);
+	return card;
+}
+
+function degreeCard(item) {
+	// its picture is the school's logo, and its website the school's
+	const { card, list } = cardShell(item, formatPeriod(item), "logo");
+	detail(list, "Field", item.field);
+	linksDetail(list, "School", "organizations", item.organization ? [item.organization] : []);
+	detail(list, "Remark", item.remark);
+	websiteButton(card, item.url);
+	return card;
+}
+
+function spokenLanguageCard(item) {
+	const { card, list } = cardShell(item, LANGUAGE_LEVELS[item.level] || item.level);
+	detail(list, "Remark", item.remark);
+	return card;
+}
+
+function skillCard(item) {
+	const { card, list } = cardShell(item, item.area);
+	detail(list, "Remark", item.remark);
 	return card;
 }
 
@@ -661,6 +696,10 @@ export const CARDS = {
 	chess: chessCard,
 	certifications: certificationCard,
 	courses: courseCard,
+	jobs: jobCard,
+	degrees: degreeCard,
+	"spoken-languages": spokenLanguageCard,
+	skills: skillCard,
 	loans: loanCard,
 	websites: websiteCard,
 	trips: tripCard,

@@ -117,6 +117,52 @@ items:
     remark: "the classroom course"
 """
 
+# what a CV says: a year alone is a number in the YAML
+JOBS = """
+items:
+  - title: "CTO"
+    organization: "Acme"
+    kind: employment
+    started: 2005
+    ended: "2016-08"
+    location: "Raanana, Israel"
+    description: "Migration to Linux"
+  - title: "Consultant"
+    kind: employment
+    started: "2021-01"
+  - title: "Maintainer of grep"
+    organization: "Old School"
+    kind: community
+    started: 2013
+    ended: 2020
+"""
+
+DEGREES = """
+items:
+  - name: "BSc"
+    field: "Mathematics"
+    organization: "Old School"
+    started: 1990
+    ended: 1993
+"""
+
+SPOKEN_LANGUAGES = """
+items:
+  - locale: "he"
+    level: native
+  - locale: "en"
+    level: proficient
+    remark: "read more than spoken"
+"""
+
+SKILLS = """
+items:
+  - name: "Kernel modules"
+    area: "Linux"
+  - name: "Terraform"
+    area: "Cloud"
+"""
+
 LOANS = """
 items:
   - to: "Bob Buddy"
@@ -478,7 +524,7 @@ def write_source(root: Path, concerts: str = CONCERTS) -> Path:
     (root / "data" / "yaml").mkdir(parents=True)
     (root / "static" / "images").mkdir(parents=True)
     (root / "data" / "logos").mkdir(parents=True)
-    for name, text in (("people", PEOPLE), ("concerts", concerts), ("museums", MUSEUMS), ("organizations", ORGANIZATIONS), ("audio_courses", AUDIO_COURSES), ("audible", AUDIBLE), ("audio_books", AUDIO_BOOKS), ("podcasts", PODCASTS), ("video_youtube", YOUTUBE), ("books_read", BOOKS), ("text_books", TEXT_BOOKS), ("certifications", CERTIFICATIONS), ("courses", COURSES), ("books_loans", LOANS), ("study_sites", WEBSITES), ("trips", TRIPS), ("lectures", LECTURES), ("political_rallies", RALLIES)):
+    for name, text in (("people", PEOPLE), ("concerts", concerts), ("museums", MUSEUMS), ("organizations", ORGANIZATIONS), ("audio_courses", AUDIO_COURSES), ("audible", AUDIBLE), ("audio_books", AUDIO_BOOKS), ("podcasts", PODCASTS), ("video_youtube", YOUTUBE), ("books_read", BOOKS), ("text_books", TEXT_BOOKS), ("certifications", CERTIFICATIONS), ("courses", COURSES), ("jobs", JOBS), ("degrees", DEGREES), ("spoken_languages", SPOKEN_LANGUAGES), ("skills", SKILLS), ("books_loans", LOANS), ("study_sites", WEBSITES), ("trips", TRIPS), ("lectures", LECTURES), ("political_rallies", RALLIES)):
         (root / "data" / "yaml" / f"{name}.yaml").write_text(text, encoding="UTF8")
     (root / "data" / "logos" / "acme.svg").write_bytes(LOGO)
     (root / "static" / "data").mkdir(parents=True)
@@ -511,7 +557,7 @@ def fixture_imported(app: webtest.TestApp, engine: Engine, tmp_path: Path) -> we
     assert counts == {
         "people": 8, "organizations": 3, "organization types": 9, "relation types": 6, "person types": 3, "people with a profession": 5, "people related to the user": 2,
         "concerts": 3, "places": 1, "museums": 2, "museum visits": 3, "audio courses": 2, "audio books": 4, "podcasts": 2, "podcast episodes": 3, "films": 0, "film watches": 0, "certifications": 2,
-        "courses": 2, "loans": 2, "websites": 2, "trips": 2, "lectures": 1, "rallies": 1,
+        "jobs": 3, "degrees": 1, "spoken languages": 2, "skills": 2, "courses": 2, "loans": 2, "websites": 2, "trips": 2, "lectures": 1, "rallies": 1,
         "YouTube videos": 4, "devices": 4, "books": 3, "images": 9}
     return app
 
@@ -1044,8 +1090,8 @@ def test_a_source_without_the_audible_library(app: webtest.TestApp, engine: Engi
 def test_a_source_without_organizations(app: webtest.TestApp, engine: Engine, tmp_path: Path) -> None:
     sign_in_admin(app, engine)
     source = write_source(tmp_path)
-    # the site no longer keeps them, nor the certifications and courses that name them: the full import imports none of them
-    for name in ("organizations", "certifications", "courses"):
+    # the site no longer keeps them, nor the certifications, courses, jobs and degrees that name them: the full import imports none of them
+    for name in ("organizations", "certifications", "courses", "jobs", "degrees"):
         (source / "data" / "yaml" / f"{name}.yaml").unlink()
     with Session(engine) as session:
         counts = import_world.import_world(session, owner(session), source)
@@ -1246,6 +1292,75 @@ def test_loans_and_websites(imported: webtest.TestApp, engine: Engine, tmp_path:
     with Session(engine) as session:
         assert import_world.import_loans(session, owner(session), source) == {"loans added": 2, "people added": 1}
         assert import_world.import_websites(session, owner(session), source) == {"websites added": 0}
+
+
+def test_jobs_and_degrees(imported: webtest.TestApp, engine: Engine, tmp_path: Path) -> None:
+    jobs = imported.get("/api/jobs").json
+    # the latest begun first; a job is named by what the user was and where
+    assert [(j["name"], j["started"], j["ended"]) for j in jobs] == [("Consultant", "2021-01", ""), ("Maintainer of grep at Old School", "2013", "2020"), ("CTO at Acme", "2005", "2016-08")]
+    consultant, _, cto = jobs
+    organizations = {o["name"]: o for o in imported.get("/api/organizations").json}
+    # its picture and its link are those of the organization it was at; one on the user's own has neither
+    assert (cto["kind"], cto["location"], cto["description"], cto["url"], cto["image"]) == ("employment", "Raanana, Israel", "Migration to Linux", "https://acme.example", organizations["Acme"]["image"])
+    assert (consultant["organization"], consultant["image"]) == (None, None)
+    # a job says what the user was, or where; its kind is one there is; it does not end before it began
+    imported.post_json("/api/jobs", {"kind": "employment"}, status=400)
+    imported.post_json("/api/jobs", {"title": "Intern", "kind": "hobby"}, status=400)
+    imported.post_json("/api/jobs", {"title": "Intern", "started": "2001-13"}, status=400)
+    imported.post_json("/api/jobs", {"title": "Intern", "started": "2001-03", "ended": "2000"}, status=400)
+    # as far as both are known: begun and ended in the same year
+    edited = imported.put_json(f"/api/jobs/{consultant['id']}", {"title": "Consultant", "organization_id": organizations["Acme"]["id"], "started": "2021-01", "ended": "2021"}).json
+    assert (edited["name"], edited["ended"]) == ("Consultant at Acme", "2021")
+    degrees = imported.get("/api/degrees").json
+    assert [(d["name"], d["field"], d["organization"]["name"], d["started"], d["ended"]) for d in degrees] == [("BSc", "Mathematics", "Old School", "1990", "1993")]
+    imported.post_json("/api/degrees", {"field": "Philosophy"}, status=400)
+    # an organization deleted leaves its jobs and degrees, at no one known
+    imported.delete(f"/api/organizations/{organizations['Old School']['id']}")
+    assert imported.get("/api/degrees").json[0]["organization"] is None
+    assert "Maintainer of grep" in [j["name"] for j in imported.get("/api/jobs").json]
+    stats = imported.get("/api/stats").json
+    assert (stats["jobs"], stats["degrees"]) == (3, 1)
+    # they run again and add only what is missing; an organization the account does not have is added,
+    # a Company, worked at when the job is employment
+    source = write_source(tmp_path / "again")
+    (source / "data" / "yaml" / "jobs.yaml").write_text(JOBS + '  - title: "Engineer"\n    organization: "Garage"\n    kind: employment\n    started: 2003\n', encoding="UTF8")
+    with Session(engine) as session:
+        # the consultant is at Acme now and the maintainer at no one known: as the file says them, they are missing
+        assert import_world.import_jobs(session, owner(session), source) == {"jobs added": 3, "organizations added": 2}
+        assert import_world.import_jobs(session, owner(session), source) == {"jobs added": 0, "organizations added": 0}
+        assert import_world.import_degrees(session, owner(session), source) == {"degrees added": 1, "organizations added": 0}
+        garage = session.scalars(select(Organization).where(Organization.name == "Garage")).one()
+        assert ([t.name for t in garage.types], [r.name for r in garage.relations]) == (["Company"], ["Worked there"])
+        (source / "data" / "yaml" / "jobs.yaml").write_text('items:\n  - title: "Intern"\n    started: "last year"\n', encoding="UTF8")
+        with pytest.raises(import_world.WorldImportError, match="started 'last year'"):
+            import_world.import_jobs(session, owner(session), source)
+
+
+def test_spoken_languages_and_skills(imported: webtest.TestApp, engine: Engine, tmp_path: Path) -> None:
+    spoken = imported.get("/api/spoken-languages").json
+    # the best spoken first
+    assert [(s["name"], s["locale"], s["level"], s["remark"]) for s in spoken] == [("Hebrew", "he", "native", ""), ("English", "en", "proficient", "read more than spoken")]
+    # a language is in an account once, is one of the shared languages, and its level one there is
+    imported.post_json("/api/spoken-languages", {"locale": "he"}, status=409)
+    imported.post_json("/api/spoken-languages", {"locale": "tlh"}, status=400)
+    imported.post_json("/api/spoken-languages", {"locale": "ru", "level": "fluent"}, status=400)
+    russian = imported.post_json("/api/spoken-languages", {"locale": "ru", "level": "beginner"}).json
+    assert (russian["name"], russian["level_sort"]) == ("Russian", 0)
+    skills = imported.get("/api/skills").json
+    # by area, then by name
+    assert [(s["name"], s["area"]) for s in skills] == [("Terraform", "Cloud"), ("Kernel modules", "Linux")]
+    imported.post_json("/api/skills", {"name": "Terraform"}, status=409)
+    stats = imported.get("/api/stats").json
+    assert (stats["spoken_languages"], stats["skills"]) == (3, 2)
+    # they run again and add only what is missing
+    source = write_source(tmp_path / "again")
+    (source / "data" / "yaml" / "skills.yaml").write_text(SKILLS + '  - name: "Kafka"\n    area: "Cloud"\n', encoding="UTF8")
+    with Session(engine) as session:
+        assert import_world.import_spoken_languages(session, owner(session), source) == {"spoken languages added": 0}
+        assert import_world.import_skills(session, owner(session), source) == {"skills added": 1}
+        (source / "data" / "yaml" / "spoken_languages.yaml").write_text('items:\n  - locale: "tlh"\n', encoding="UTF8")
+        with pytest.raises(import_world.WorldImportError, match="no language 'tlh'"):
+            import_world.import_spoken_languages(session, owner(session), source)
 
 
 def test_courses(imported: webtest.TestApp, engine: Engine, tmp_path: Path) -> None:

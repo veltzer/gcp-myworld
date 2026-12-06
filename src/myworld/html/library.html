@@ -854,6 +854,84 @@
 					<button type="submit">Add</button>
 				</div>
 			</form>
+			<form id="job-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="What you were there: CTO, Senior Instructor, Maintainer of GNU grep" class="wide">Title <input name="title" placeholder="e.g. Senior Software Engineer"></label>
+				</div>
+				<div class="row">
+					<label title="The organization it was at, one of Organizations: add a new one there. None for work done on your own" class="wide">At <select name="organization_id" data-picker="organizations" data-placeholder="Type an organization" title="The organization it was at, one of Organizations: add a new one there. None for work done on your own"></select></label>
+					<label title="Employment: a job you were paid for, as an employee or a contractor. Community: time you gave (a free software project, a community)">Kind <select name="kind"><option value=""></option><option value="employment">Employment</option><option value="community">Community</option></select></label>
+				</div>
+				<div class="row">
+					<label title="When it began: how much of the date is known">Began <span class="date-pick"><input type="date" class="date-day" min="1000-01-01" max="2999-12-31"><select class="date-precision" title="How much of the date is known" aria-label="How much of the date is known"><option value="day">Day</option><option value="month">Month only</option><option value="year">Year only</option></select><input type="hidden" name="started"></span></label>
+					<label title="When it ended: how much of the date is known. Empty for one still going">Ended <span class="date-pick"><input type="date" class="date-day" min="1000-01-01" max="2999-12-31"><select class="date-precision" title="How much of the date is known" aria-label="How much of the date is known"><option value="day">Day</option><option value="month">Month only</option><option value="year">Year only</option></select><input type="hidden" name="ended"></span></label>
+				</div>
+				<div class="row">
+					<label title="Where the work was, in words: a city and a country" class="wide">Where <input name="location" placeholder="e.g. Tel Aviv, Israel"></label>
+				</div>
+				<div class="row">
+					<label title="What the work was" class="wide">Work <textarea name="description" rows="4"></textarea></label>
+				</div>
+				<div class="row">
+					<label title="Anything you want to remember about it" class="wide">Remark <input name="remark"></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
+			<form id="degree-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="The degree: BSc, BA, MSc, PhD, Graduate" class="wide">Name <input name="name" required placeholder="e.g. BSc"></label>
+					<label title="What it is in" class="wide">Field <input name="field" placeholder="e.g. Mathematics"></label>
+				</div>
+				<div class="row">
+					<label title="The school, one of Organizations: add a new one there" class="wide">School <select name="organization_id" data-picker="organizations" data-placeholder="Type an organization" title="The school, one of Organizations: add a new one there"></select></label>
+				</div>
+				<div class="row">
+					<label title="When you began it: how much of the date is known">Began <span class="date-pick"><input type="date" class="date-day" min="1000-01-01" max="2999-12-31"><select class="date-precision" title="How much of the date is known" aria-label="How much of the date is known"><option value="day">Day</option><option value="month">Month only</option><option value="year">Year only</option></select><input type="hidden" name="started"></span></label>
+					<label title="When you finished it: how much of the date is known. Empty for one still going">Ended <span class="date-pick"><input type="date" class="date-day" min="1000-01-01" max="2999-12-31"><select class="date-precision" title="How much of the date is known" aria-label="How much of the date is known"><option value="day">Day</option><option value="month">Month only</option><option value="year">Year only</option></select><input type="hidden" name="ended"></span></label>
+				</div>
+				<div class="row">
+					<label title="Anything you want to remember about it" class="wide">Remark <input name="remark"></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
+			<form id="spoken-language-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="The language, one of Languages: an admin adds a new one there" class="wide">Language <select name="locale" data-locales required title="The language, one of Languages: an admin adds a new one there"></select></label>
+					<label title="How well you speak it">Level <select name="level"><option value=""></option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="proficient">Proficient</option><option value="native">Native or bilingual</option></select></label>
+				</div>
+				<div class="row">
+					<label title="Anything you want to remember about it" class="wide">Remark <input name="remark"></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
+			<form id="skill-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="What you know how to do" class="wide">Name <input name="name" required placeholder="e.g. Kernel modules and device drivers"></label>
+				</div>
+				<div class="row">
+					<label title="The area it is of, for the filter: Cloud architecture, Embedded Linux, ..." class="wide">Area <input name="area" placeholder="e.g. Cloud architecture"></label>
+				</div>
+				<div class="row">
+					<label title="Anything you want to remember about it" class="wide">Remark <input name="remark"></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
 			<form id="loan-form" class="dialog-form" hidden>
 				<div class="row">
 					<label title="What you lent: a book's title, or what it is" class="wide">What <input name="name" required placeholder="e.g. The Hobbit"></label>

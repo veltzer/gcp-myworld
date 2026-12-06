@@ -148,6 +148,24 @@ const SORTS = {
 		["name", "Name", (c) => c.name, "asc"],
 		["provider", "Through", (c) => c.provider?.name, "asc"],
 	],
+	jobs: [
+		["date", "Began", (j) => j.date_sort, "desc"],
+		["title", "Title", (j) => j.title, "asc"],
+		["organization", "At", (j) => j.organization?.name, "asc"],
+	],
+	degrees: [
+		["date", "Began", (d) => d.date_sort, "desc"],
+		["name", "Name", (d) => d.name, "asc"],
+		["organization", "School", (d) => d.organization?.name, "asc"],
+	],
+	"spoken-languages": [
+		["level", "Level", (s) => s.level_sort, "desc"],
+		["name", "Name", (s) => s.name, "asc"],
+	],
+	skills: [
+		["area", "Area", (s) => s.area, "asc"],
+		["name", "Name", (s) => s.name, "asc"],
+	],
 	loans: [
 		["date", "Lent", (l) => l.date_sort, "desc"],
 		["name", "What", (l) => l.name, "asc"],

@@ -1,6 +1,6 @@
 """
 JSON API for what the signed-in user keeps: concerts, their museum visits,
-audio courses, audio books, podcasts and their episodes, YouTube videos, chess games, certifications, courses, trips, lectures, rallies, loans, websites, people, organizations and
+audio courses, audio books, podcasts and their episodes, YouTube videos, chess games, certifications, courses, jobs, degrees, spoken languages, skills, trips, lectures, rallies, loans, websites, people, organizations and
 groups; and for what everyone shares: places (and their kinds), visit
 types, cities and countries. For each: what a row looks like as JSON, how a
 request body is applied to it, and the routes that list, add, edit and
@@ -39,6 +39,8 @@ from myworld.models import (
     DEFAULT_LOCALE,
     FILM_KINDS,
     FILM_WATCH_STATUSES,
+    JOB_KINDS,
+    LANGUAGE_LEVELS,
     MUSEUM_KIND,
     MUSEUM_VISIT,
     RATING_MAX,
@@ -57,12 +59,14 @@ from myworld.models import (
     Country,
     Course,
     Currency,
+    Degree,
     Device,
     EpisodeHeard,
     Film,
     FilmWatch,
     Group,
     Image,
+    Job,
     Lecture,
     Loan,
     Organization,
@@ -83,11 +87,14 @@ from myworld.models import (
     Rally,
     Region,
     RelationType,
+    Skill,
+    SpokenLanguage,
     Trip,
     Visit,
     VisitType,
     Website,
     YouTubeVideo,
+    is_point,
     is_shared,
     region_for,
 )
@@ -835,6 +842,61 @@ def website_json(website: Website) -> dict[str, Any]:
     return {"id": website.id, "name": website.name, "url": website.url, "topic": website.topic, "remark": website.remark}
 
 
+def _period_json(row: Job | Degree) -> dict[str, Any]:
+    """ From when to when, and a sortable key: when it began, or ended when that is all that is known. """
+    return {"started": row.started, "ended": row.ended, "date_sort": row.started or row.ended}
+
+
+def job_json(job: Job) -> dict[str, Any]:
+    employer = job.organization
+    return {
+        "id": job.id,
+        # "CTO at Hinbit"
+        "name": job.name,
+        "title": job.title,
+        # the organization it was at, whose logo is the card's picture
+        "organization": _ref(employer),
+        "kind": job.kind,
+        **_period_json(job),
+        "location": job.location,
+        "description": job.description,
+        "remark": job.remark,
+        "url": employer.website if employer else "",
+        "image": image_url(employer.image_id) if employer else None,
+    }
+
+
+def degree_json(degree: Degree) -> dict[str, Any]:
+    school = degree.organization
+    return {
+        "id": degree.id,
+        "name": degree.name,
+        "field": degree.field,
+        # the school, whose logo is the card's picture
+        "organization": _ref(school),
+        **_period_json(degree),
+        "remark": degree.remark,
+        "url": school.website if school else "",
+        "image": image_url(school.image_id) if school else None,
+    }
+
+
+def spoken_language_json(spoken: SpokenLanguage) -> dict[str, Any]:
+    return {
+        "id": spoken.id,
+        "name": spoken.name,
+        "locale": spoken.locale,
+        "level": spoken.level,
+        # the least spoken first
+        "level_sort": LANGUAGE_LEVELS.index(spoken.level) if spoken.level in LANGUAGE_LEVELS else -1,
+        "remark": spoken.remark,
+    }
+
+
+def skill_json(skill: Skill) -> dict[str, Any]:
+    return {"id": skill.id, "name": skill.name, "area": skill.area, "remark": skill.remark}
+
+
 def course_json(course: Course) -> dict[str, Any]:
     # its picture is the logo of the school that gave it, or of the provider when no school did
     pictured = course.school or course.provider
@@ -1274,6 +1336,38 @@ def api_websites() -> flask.Response:
     return flask.jsonify(sorted((website_json(w) for w in flask.g.db.scalars(query)), key=lambda w: (w["name"].casefold(), w["url"])))
 
 
+@bp.route("/api/jobs", methods=["GET"])
+@auth.login_required
+def api_jobs() -> flask.Response:
+    query = select(Job).where(Job.owner_id == flask.g.user.id).options(selectinload(Job.organization))
+    # the latest begun first; those of no known time after them
+    return flask.jsonify(_newest_first([job_json(job) for job in flask.g.db.scalars(query)]))
+
+
+@bp.route("/api/degrees", methods=["GET"])
+@auth.login_required
+def api_degrees() -> flask.Response:
+    query = select(Degree).where(Degree.owner_id == flask.g.user.id).options(selectinload(Degree.organization))
+    # the latest begun first; those of no known time after them
+    return flask.jsonify(_newest_first([degree_json(degree) for degree in flask.g.db.scalars(query)]))
+
+
+@bp.route("/api/spoken-languages", methods=["GET"])
+@auth.login_required
+def api_spoken_languages() -> flask.Response:
+    query = select(SpokenLanguage).where(SpokenLanguage.owner_id == flask.g.user.id).options(selectinload(SpokenLanguage.language))
+    # the best spoken first, then by name
+    return flask.jsonify(sorted((spoken_language_json(s) for s in flask.g.db.scalars(query)), key=lambda s: (-s["level_sort"], s["name"])))
+
+
+@bp.route("/api/skills", methods=["GET"])
+@auth.login_required
+def api_skills() -> flask.Response:
+    query = select(Skill).where(Skill.owner_id == flask.g.user.id)
+    # by area, then by name, whatever their case
+    return flask.jsonify(sorted((skill_json(s) for s in flask.g.db.scalars(query)), key=lambda s: (s["area"].casefold(), s["name"].casefold())))
+
+
 @bp.route("/api/courses", methods=["GET"])
 @auth.login_required
 def api_courses() -> flask.Response:
@@ -1658,6 +1752,71 @@ def _apply_website(website: Website, body: dict[str, Any]) -> None:
     website.url = url
     website.topic = text(body, "topic")
     website.remark = text(body, "remark")
+
+
+def _apply_period(row: Job | Degree, body: dict[str, Any]) -> None:
+    """ From when to when, each as typed: YYYY, YYYY-MM or YYYY-MM-DD, or nothing; it cannot end before it began. """
+    started, ended = text(body, "started"), text(body, "ended")
+    for key, value in (("started", started), ("ended", ended)):
+        if value and not is_point(value):
+            raise ApiError(400, f"{key}: expected YYYY, YYYY-MM or YYYY-MM-DD")
+    # as far as both are known: 2006 does not end before 2006-03 began
+    known = min(len(started), len(ended))
+    if known and ended[:known] < started[:known]:
+        raise ApiError(400, "ended: before it started")
+    row.started, row.ended = started, ended
+
+
+def _apply_job(job: Job, body: dict[str, Any]) -> None:
+    title = text(body, "title")
+    organization = owned_ref(body, "organization_id", Organization, "organization")
+    if not title and organization is None:
+        raise ApiError(400, "title: a job says what you were, or where")
+    kind = text(body, "kind")
+    if kind and kind not in JOB_KINDS:
+        raise ApiError(400, f"kind: one of {', '.join(JOB_KINDS)}, or empty")
+    job.title = title
+    job.organization = organization
+    job.kind = kind
+    job.location = text(body, "location")
+    job.description = text(body, "description")
+    job.remark = text(body, "remark")
+    _apply_period(job, body)
+
+
+def _apply_degree(degree: Degree, body: dict[str, Any]) -> None:
+    degree.name = text(body, "name", required=True)
+    degree.field = text(body, "field")
+    degree.organization = owned_ref(body, "organization_id", Organization, "organization")
+    degree.remark = text(body, "remark")
+    _apply_period(degree, body)
+
+
+def _apply_spoken_language(spoken: SpokenLanguage, body: dict[str, Any]) -> None:
+    code = text(body, "locale", required=True)
+    if code not in languages.known(flask.g.db):
+        raise ApiError(400, f"locale: no language {code!r} (the Languages page lists them)")
+    clash = flask.g.db.execute(select(SpokenLanguage.id).where(
+        SpokenLanguage.owner_id == flask.g.user.id, SpokenLanguage.locale == code, SpokenLanguage.id != spoken.id,
+    )).first()
+    if clash is not None:
+        raise ApiError(409, f"{languages.known(flask.g.db)[code].name} is already in Spoken languages")
+    level = text(body, "level")
+    if level and level not in LANGUAGE_LEVELS:
+        raise ApiError(400, f"level: one of {', '.join(LANGUAGE_LEVELS)}, or empty")
+    spoken.locale = code
+    spoken.level = level
+    spoken.remark = text(body, "remark")
+
+
+def _apply_skill(skill: Skill, body: dict[str, Any]) -> None:
+    name = text(body, "name", required=True)
+    clash = flask.g.db.execute(select(Skill.id).where(Skill.owner_id == flask.g.user.id, Skill.name == name, Skill.id != skill.id)).first()
+    if clash is not None:
+        raise ApiError(409, f"{name} is already in Skills")
+    skill.name = name
+    skill.area = text(body, "area")
+    skill.remark = text(body, "remark")
 
 
 def _apply_course(course: Course, body: dict[str, Any]) -> None:
@@ -2325,6 +2484,10 @@ VIEWS: dict[str, _View] = {
     "chess-games": _View(ChessGame, _apply_chess_game, chess_game_json),
     "certifications": _View(Certification, _apply_certification, certification_json),
     "courses": _View(Course, _apply_course, course_json),
+    "jobs": _View(Job, _apply_job, job_json),
+    "degrees": _View(Degree, _apply_degree, degree_json),
+    "spoken-languages": _View(SpokenLanguage, _apply_spoken_language, spoken_language_json),
+    "skills": _View(Skill, _apply_skill, skill_json),
     "loans": _View(Loan, _apply_loan, loan_json),
     "websites": _View(Website, _apply_website, website_json),
     "trips": _View(Trip, _apply_trip, trip_json),

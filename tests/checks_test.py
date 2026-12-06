@@ -33,11 +33,13 @@ from myworld.models import (
     Concert,
     Country,
     Course,
+    Degree,
     Device,
     DisabledCheck,
     EpisodeHeard,
     Group,
     Image,
+    Job,
     Lecture,
     Loan,
     Login,
@@ -54,6 +56,8 @@ from myworld.models import (
     Read,
     Region,
     RelationType,
+    Skill,
+    SpokenLanguage,
     Trip,
     User,
     UserWork,
@@ -1006,6 +1010,36 @@ def test_course_checks(engine: Engine) -> None:
         assert [(p.subject.split(" (")[0], p.message) for p in checks.CHECKS["course-providers"].run(session).problems] == [("Through no one", "has no provider")]
         # teaching a course is being linked to something
         assert "Gary" not in [p.subject for p in checks.CHECKS["people-used"].run(session).problems]
+
+
+def test_career_checks(engine: Engine) -> None:
+    with Session(engine) as session:
+        alice = User(email="alice@example.com")
+        session.add(alice)
+        session.flush()
+        school = Organization(owner_id=alice.id, name="Old School")
+        session.add_all([
+            Job(owner_id=alice.id, title="CTO", organization=school, kind="employment", started="2005"),
+            Job(owner_id=alice.id, title="Intern"),
+            Degree(owner_id=alice.id, name="BSc", organization=school),
+            Degree(owner_id=alice.id, name="BA"),
+            SpokenLanguage(owner_id=alice.id, locale="he", level="native"),
+            SpokenLanguage(owner_id=alice.id, locale="en"),
+            Skill(owner_id=alice.id, name="Terraform", area="Cloud"),
+            Skill(owner_id=alice.id, name="Kafka"),
+        ])
+        session.commit()
+
+        def found(name: str) -> list[tuple[str, str]]:
+            return [(p.subject.split(" (")[0], p.message) for p in checks.CHECKS[name].run(session).problems]
+
+        assert found("job-periods") == [("Intern", "does not say when it began")]
+        assert found("job-kinds") == [("Intern", "has no kind (employment or community)")]
+        assert found("degree-schools") == [("BA", "has no school")]
+        assert found("spoken-language-levels") == [("English", "has no level (beginner, intermediate, proficient, native)")]
+        assert found("skill-areas") == [("Kafka", "has no area")]
+        intern = checks.CHECKS["job-periods"].run(session).problems[0]
+        assert (intern.subject, intern.link) == (f"Intern (job {intern.link.split('/')[1]}, account {alice.id})", f"jobs/{intern.link.split('/')[1]}")
 
 
 def test_loan_and_website_checks(engine: Engine) -> None:

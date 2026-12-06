@@ -30,6 +30,7 @@ They are loaded by scripts/import_world.py.
 
 import datetime as dt
 import os
+import re
 from typing import TYPE_CHECKING, Any, cast
 
 from sqlalchemy import (
@@ -1349,6 +1350,123 @@ class Website(Base):
     remark: Mapped[str] = mapped_column(Text, nullable=False, default="")
 
 
+# how the user was at a job: employed there (or contracting), or giving their time (a free software project, a community)
+JOB_KINDS = ("employment", "community")
+
+# how well a language is spoken, the least first
+LANGUAGE_LEVELS = ("beginner", "intermediate", "proficient", "native")
+
+
+def is_point(value: str) -> bool:
+    """ Whether the text is a point in time as a period keeps it: "YYYY", "YYYY-MM" or "YYYY-MM-DD", of a real month and day. """
+    if not re.fullmatch(r"\d{4}(-\d{2}){0,2}", value):
+        return False
+    try:
+        dt.date.fromisoformat(value + "-01-01"[len(value) - 4:])
+    except ValueError:
+        return False
+    return True
+
+
+class _Period:
+    """
+    From when to when, each as precisely as it is known: "YYYY", "YYYY-MM"
+    or "YYYY-MM-DD", or "" when it is not known. Something begun and not
+    ended is still going.
+    """
+    started: Mapped[str] = mapped_column(String(10), nullable=False, default="")
+    ended: Mapped[str] = mapped_column(String(10), nullable=False, default="")
+
+
+class Job(_Period, Base):
+    """
+    A job the user had or has: what they were there (title: "CTO"), the
+    organization it was at (one of the user's own, whose logo the card
+    shows; none for work done on their own), what kind it was (JOB_KINDS),
+    from when to when (_Period), where, what the work was (description) and
+    a remark. Imported from a CV (scripts/import_world.py --jobs).
+    """
+    __tablename__ = "jobs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    # an organization deleted leaves its jobs, at no one known
+    organization_id: Mapped[int | None] = mapped_column(
+        ForeignKey("organizations.id", ondelete="SET NULL", name="fk_jobs_organization_id"), nullable=True, index=True,
+    )
+    organization: Mapped[Organization | None] = relationship()
+    kind: Mapped[str] = mapped_column(String(50), nullable=False, default="")
+    location: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+    @property
+    def name(self) -> str:
+        """ What the job is called: "CTO at Hinbit", or the half of it there is. """
+        return " at ".join(part for part in (self.title, self.organization.name if self.organization else "") if part)
+
+
+class Degree(_Period, Base):
+    """
+    A degree the user studied for: its name ("BSc"), in what (field:
+    "Mathematics"), the school (one of the user's organizations, whose logo
+    the card shows), from when to when (_Period) and a remark. Imported
+    from a CV (scripts/import_world.py --degrees).
+    """
+    __tablename__ = "degrees"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(300), nullable=False)
+    field: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    # a school deleted leaves its degrees, from no one known
+    organization_id: Mapped[int | None] = mapped_column(
+        ForeignKey("organizations.id", ondelete="SET NULL", name="fk_degrees_organization_id"), nullable=True, index=True,
+    )
+    organization: Mapped[Organization | None] = relationship()
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+
+class SpokenLanguage(Base):
+    """
+    A language the user speaks: which (one of the shared languages, the
+    locales table), how well (LANGUAGE_LEVELS) and a remark. A language is
+    in an account once. Imported from a CV
+    (scripts/import_world.py --spoken-languages).
+    """
+    __tablename__ = "spoken_languages"
+    __table_args__ = (UniqueConstraint("owner_id", "locale", name="uq_spoken_language_locale"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    locale: Mapped[str] = mapped_column(ForeignKey("locales.code", name="fk_spoken_languages_locale"), nullable=False)
+    language: Mapped[Locale] = relationship()
+    level: Mapped[str] = mapped_column(String(20), nullable=False, default="")
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+    @property
+    def name(self) -> str:
+        return self.language.name
+
+
+class Skill(Base):
+    """
+    Something the user knows how to do: its name ("Kernel modules and device
+    drivers"), the area it is of (area: "Linux and systems programming") and
+    a remark. A skill is in an account once by its name. Imported from a CV
+    (scripts/import_world.py --skills).
+    """
+    __tablename__ = "skills"
+    __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_skill_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(300), nullable=False)
+    area: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+
 class PlaceKind(Base):
     """
     What a place is: "Museum", "Concert venue", ... A place is of any
@@ -2140,7 +2258,7 @@ def make_engine(url: str | None = None) -> Engine:
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0043"
+SCHEMA_REVISION = "0044"
 
 
 def prepare_schema(engine: Engine) -> None:

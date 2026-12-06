@@ -205,6 +205,16 @@ By dataset: the key is the page's name in the app (`#book`) and what
 - `course-providers`: every course names the organization it was taken
   through.
 
+### Jobs, degrees, spoken languages and skills (`jobs`, `degrees`, `spoken-languages`, `skills`)
+
+- `job-periods`: every job says when it began, which its page sorts by.
+- `job-kinds`: every job is of one of the kinds there are (employment or
+  community), which its page filters by.
+- `degree-schools`: every degree names the school it is from.
+- `spoken-language-levels`: every spoken language has one of the levels
+  there are (beginner, intermediate, proficient or native).
+- `skill-areas`: every skill has an area, which its page filters by.
+
 ### Loans and websites (`loans`, `websites`)
 
 - `loan-borrowers`: every loan names the person it was lent to.
