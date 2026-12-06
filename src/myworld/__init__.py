@@ -88,7 +88,8 @@ def mailer() -> verification.Mailer:
 
 
 def create_app(engine: Engine | None = None, mail: verification.Mailer | None = None) -> flask.Flask:
-    app = flask.Flask(__name__)
+    # the static files are next to the package, in src/static
+    app = flask.Flask(__name__, static_folder="../static")
     app.config["SECRET_KEY"] = secret_key()
     if "K_SERVICE" in os.environ and not auth.client_id():
         raise RuntimeError("GOOGLE_CLIENT_ID must be set on Cloud Run (gcp_oauth_client_id in .gcp.conf)")

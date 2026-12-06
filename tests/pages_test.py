@@ -11,8 +11,8 @@ import re
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "myworld"
-WORLDS_JS = (SRC / "static" / "js" / "worlds.js").read_text(encoding="utf-8")
-DIALOG_JS = (SRC / "static" / "js" / "dialog.js").read_text(encoding="utf-8")
+WORLDS_JS = (SRC.parent / "static" / "js" / "worlds.js").read_text(encoding="utf-8")
+DIALOG_JS = (SRC.parent / "static" / "js" / "dialog.js").read_text(encoding="utf-8")
 LIBRARY = (SRC / "html" / "library.html").read_text(encoding="utf-8")
 
 
