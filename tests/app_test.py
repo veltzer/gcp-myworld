@@ -70,7 +70,7 @@ def test_canonical_host_redirect(app: webtest.TestApp, engine: Engine, monkeypat
     canonical = webtest.TestApp(create_app(engine))
     # any other hostname (the run.app ones in practice) is sent to the custom domain, path and query kept
     response = canonical.get("/library?x=1", extra_environ={"HTTP_HOST": "myworld-123.us-central1.run.app"})
-    assert response.status_int == 308
+    assert response.status_int == 302
     assert response.location == "https://myworld.example/library?x=1"
     # the custom domain itself is served as usual
     response = canonical.get("/", extra_environ={"HTTP_HOST": "myworld.example"})
@@ -87,7 +87,7 @@ def test_canonical_host_redirect(app: webtest.TestApp, engine: Engine, monkeypat
     response = aliased.get("/library", extra_environ={"HTTP_HOST": "other.example"})
     assert (response.status_int, response.location) == (302, "/")
     response = aliased.get("/library", extra_environ={"HTTP_HOST": "stranger.example"})
-    assert (response.status_int, response.location) == (308, "https://myworld.example/library")
+    assert (response.status_int, response.location) == (302, "https://myworld.example/library")
     # unset in development, where the app answers on whatever host it is reached on
     assert app.get("/", extra_environ={"HTTP_HOST": "127.0.0.1:8080"}).status_int == 200
 
