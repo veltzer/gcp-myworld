@@ -43,7 +43,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from sqlalchemy import select
 
-from myworld import auth
+from myworld import auth, storage
 from myworld.api import ApiError, json_body, text
 from myworld.models import (
     AudibleConnection,
@@ -540,7 +540,7 @@ def store_library(
                 if image is None:
                     data = cover(asin, _text(item.get("cover_url")).strip() or version.cover_url)
                     if data is not None:
-                        image = Image(owner_id=owner.id, filename=filename, content_type="image/jpeg", sha256=hashlib.sha256(data).hexdigest(), data=data)
+                        image = storage.image(owner_id=owner.id, filename=filename, content_type="image/jpeg", data=data)
                         session.add(image)
                         stored[filename] = image
                         images += 1
@@ -560,7 +560,7 @@ def store_library(
             if image is None:
                 data = cover(asin, _text(item.get("cover_url")).strip())
                 if data is not None:
-                    image = Image(owner_id=owner.id, filename=filename, content_type="image/jpeg", sha256=hashlib.sha256(data).hexdigest(), data=data)
+                    image = storage.image(owner_id=owner.id, filename=filename, content_type="image/jpeg", data=data)
                     session.add(image)
                     stored[filename] = image
                     images += 1

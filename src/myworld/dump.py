@@ -1,7 +1,8 @@
 """
 A copy of the whole database, for an admin (the Schema page's Download a
-dump): every table, every account's rows, the images too, as SQL to load
-into an empty database.
+dump): every table, every account's rows, as SQL to load into an empty
+database. What the images are is in it (the images table); their bytes are
+not, they are in the bucket (myworld.storage).
 
 On Postgres it is pg_dump's (plain SQL, gzipped, without owners or grants,
 so `gunzip -c dump.sql.gz | psql <database>` loads it anywhere), read

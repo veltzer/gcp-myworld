@@ -11,7 +11,7 @@ runs from the Checks page, over every account.
   scripts/check.py --email me@x     skip the checks that account turned off
 
 The database is DATABASE_URL (default: the local sqlite file); for Cloud SQL
-run it through the proxy: scripts/with_cloud_db.sh scripts/check.py. Exits 1
+run it through the proxy: scripts/with_cloud.sh scripts/check.py. Exits 1
 when a check finds a problem, 2 when a name is not a check.
 """
 

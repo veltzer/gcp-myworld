@@ -5,6 +5,7 @@ the newest of them, and one the migrations keep is changed by them alone.
 """
 
 import datetime as dt
+import hashlib
 import os
 import subprocess
 import sys
@@ -543,3 +544,54 @@ def test_an_organization_has_its_one_type_among_its_types(url: str) -> None:
     assert "type_id" not in {column["name"] for column in inspect(engine).get_columns("organizations")}
     engine.dispose()
     assert run(url, "drift").stdout.strip() == "0 differences between the database and the models"
+
+
+def test_the_bytes_of_the_images_go_to_the_store(url: str, tmp_path: Path) -> None:
+    """ 0042 and 0043: the bytes are kept in the store under their hash, then dropped from the table; the old code works in between. """
+    alembic(url, "upgrade", "0041")
+    jpeg, png, late = b"\xff\xd8one", b"\x89PNG\r\n\x1a\ntwo", b"\xff\xd8late"
+    insert = text("INSERT INTO images (id, owner_id, filename, content_type, sha256, data) VALUES (:id, 1, :filename, :type, :sha256, :data)")
+    engine = create_engine(url)
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO users (id, email, name, picture, created_at, role) VALUES (1, '1@example.com', '', '', '2026-01-01', 'admin')"))
+        # the second says a hash that is not its bytes', and the third is the first's bytes again
+        connection.execute(insert, {"id": 1, "filename": "a.jpg", "type": "image/jpeg", "sha256": hashlib.sha256(jpeg).hexdigest(), "data": jpeg})
+        connection.execute(insert, {"id": 2, "filename": "b.png", "type": "image/png", "sha256": "0", "data": png})
+        connection.execute(insert, {"id": 3, "filename": "c.jpg", "type": "image/jpeg", "sha256": hashlib.sha256(jpeg).hexdigest(), "data": jpeg})
+    engine.dispose()
+    store = tmp_path / "images"
+    names = {hashlib.sha256(jpeg).hexdigest() + ".jpg", hashlib.sha256(png).hexdigest() + ".png"}
+    alembic(url, "upgrade", "0042")
+    assert {path.name for path in store.iterdir()} == names
+    assert (store / (hashlib.sha256(png).hexdigest() + ".png")).read_bytes() == png
+    engine = create_engine(url)
+    with engine.begin() as connection:
+        # the table still has the bytes, for the old code, which adds an image as it always did; the new code adds one with none
+        assert connection.execute(text("SELECT id, sha256, data FROM images ORDER BY id")).all() == [
+            (1, hashlib.sha256(jpeg).hexdigest(), jpeg), (2, hashlib.sha256(png).hexdigest(), png), (3, hashlib.sha256(jpeg).hexdigest(), jpeg),
+        ]
+        connection.execute(insert, {"id": 4, "filename": "d.jpg", "type": "image/jpeg", "sha256": hashlib.sha256(late).hexdigest(), "data": late})
+        connection.execute(text("INSERT INTO images (id, owner_id, filename, content_type, sha256) VALUES (5, 1, 'e.png', 'image/png', :sha256)"), {"sha256": hashlib.sha256(png).hexdigest()})
+    engine.dispose()
+    assert run(url, "upgrade").stdout.strip() == f"migrated from 0042 to {SCHEMA_REVISION}"
+    assert {path.name for path in store.iterdir()} == names | {hashlib.sha256(late).hexdigest() + ".jpg"}
+    engine = create_engine(url)
+    assert "data" not in {column["name"] for column in inspect(engine).get_columns("images")}
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM images")).scalar_one() == 5
+    engine.dispose()
+    assert run(url, "drift").stdout.strip() == "0 differences between the database and the models"
+
+
+def test_the_bytes_stay_in_the_table_while_the_store_lacks_an_image(url: str) -> None:
+    """ 0043 drops nothing when a row names bytes the store does not have. """
+    alembic(url, "upgrade", "0042")
+    engine = create_engine(url)
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO users (id, email, name, picture, created_at, role) VALUES (1, '1@example.com', '', '', '2026-01-01', 'admin')"))
+        connection.execute(text("INSERT INTO images (id, owner_id, filename, content_type, sha256) VALUES (7, 1, 'e.png', 'image/png', :sha256)"), {"sha256": "a" * 64})
+    engine.dispose()
+    failed = run(url, "upgrade")
+    assert failed.returncode != 0
+    assert "1 images have no bytes in the store, the first of them image 7" in failed.stderr
+    assert run(url, "state").stdout.strip() == "0042"

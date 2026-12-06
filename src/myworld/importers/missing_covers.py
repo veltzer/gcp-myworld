@@ -10,12 +10,11 @@ before, stays, so a run again asks only about those still missing one.
 One its source has no cover for is said in the log and left as it is.
 """
 
-import hashlib
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 
-from myworld import audible, movies
+from myworld import audible, movies, storage
 from myworld.importers.core import Importer, Report, register
 from myworld.models import AudioBook, AudioBookVersion, Film, Image, User
 
@@ -43,7 +42,7 @@ def unavailable(session: Session, _owner: User) -> str:
 
 
 def _image(owner: User, filename: str, data: bytes) -> Image:
-    return Image(owner_id=owner.id, filename=filename, content_type="image/jpeg", sha256=hashlib.sha256(data).hexdigest(), data=data)
+    return storage.image(owner_id=owner.id, filename=filename, content_type="image/jpeg", data=data)
 
 
 def run(session: Session, owner: User, params: dict[str, Any], report: Report) -> None:

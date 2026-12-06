@@ -434,9 +434,10 @@ what it held. The organizations are those of
 `organizations.yaml` plus every company a person names (the `company`
 field of `people.yaml`) that is not among them. The organization fields
 the app neither shows nor edits (old websites, map points, logo sources,
-...) are kept in `organizations.details`. The photos are stored in the
-database too (the `images` table), so the database, and its Cloud SQL
-backups, hold all of it. The import replaces everything the user had in
+...) are kept in `organizations.details`. What the photos are is in the
+database too (the `images` table); their bytes are in the bucket (see
+*Images*), so the database and its Cloud SQL backups hold all of it but
+those. The import replaces everything the user had in
 these tables in one transaction, and stops on any YAML field it does not
 know rather than dropping it. It is for an empty account: when the account
 has any of these rows already it stops, because replacing them would lose
@@ -814,9 +815,59 @@ a person is written with `type_ids`, a list.
   GIF or WebP by content) uploads a photo; its `id` goes into `image_id`.
   A photo or logo nothing uses any more is deleted with the change that
   dropped it.
-- `GET /api/images/<id>`: a photo or logo, to its owner only. The imported
-  logos are SVG, so images are served with a sandbox
-  Content-Security-Policy.
+  The `image` of a row is where the browser fetches it from: the bucket's
+  address and the image's name there (see *Images*).
+
+## Images
+
+The bytes of the images (photos, covers, posters, flags, logos) are in a
+Cloud Storage bucket (`gcp_bucket` in `.gcp.conf`,
+`src/myworld/storage.py`), not in the database: the `images` table keeps
+whose an image is, its type and the SHA-256 of its bytes. An image is named
+in the bucket by that hash and the extension of its type
+(`<sha256>.jpg`), so:
+
+- a name shows the same picture for ever, and the bucket says so
+  (`Cache-Control: public, max-age=31536000, immutable`): a browser never
+  asks for it twice, and nothing is ever told to forget one;
+- the same picture uploaded twice, by one account or by two, is one object;
+  it is deleted when the last row that names it goes.
+
+The browser fetches an image from the bucket itself
+(`https://storage.googleapis.com/<bucket>/<name>`). **Anyone who has the
+name may fetch it; nobody may list the bucket.** The app gives the address
+only to those who may see the row that shows the image (its owner, the
+visitor of a view that shows it, everyone for a shared row), and a name
+cannot be guessed, but that is all that keeps a private photo private:
+there is no sign-in on the image itself, and an address once given works
+for as long as the image is kept. (Until 2026-12-06 the bytes were in the
+database and the app sent them, to the owner only.)
+
+Who writes: the service and the import job, as the service account
+(`roles/storage.objectAdmin` on this bucket alone), and the scripts that
+add images (`import_world.py`, `fetch_pictures.py`) with your own
+credentials. `scripts/bucket_setup.sh` makes the bucket and grants both;
+run it once, before the first deploy that has `BUCKET`.
+
+A script that reads or writes images on the live site is run through
+`scripts/with_cloud.sh`, which names the database and the bucket together
+(`scripts/migrate.sh`, `import_world_cloud.sh` do); the bucket half uses
+your application default credentials (`gcloud auth application-default
+login`, once). `scripts/with_cloud_db.sh` alone is enough for a script that
+touches no image.
+
+Bytes can be left with no row: an upload never saved, an account deleted
+(the database deletes its rows itself), a delete the bucket refused.
+`scripts/with_cloud.sh scripts/sweep_images.py` deletes those (`--dry-run`
+to look first) and says which rows, if any, have no bytes.
+
+Backups: the Cloud SQL backups and the admin's dump no longer hold the
+pictures. The bucket keeps a deleted object for seven days (Cloud Storage's
+soft delete) and has no other copy.
+
+In development the bytes are files of `db.gi/images/`, beside the sqlite
+file, and the app serves them at `/images/<name>` the way the bucket
+would.
 
 ## Pages and API
 
@@ -1027,7 +1078,11 @@ the order is:
   `scripts/migrate.sh` right after;
 - a change that does both (regions: a table and a column added, the old
   text column dropped) is two steps: `scripts/migrate.sh --to 0003`,
-  deploy, then `scripts/migrate.sh`;
+  deploy, then `scripts/migrate.sh`. The images' move to the bucket was
+  one of these: `--to 0042` copied the bytes there and let a row have
+  none, the deploy brought the code that writes to the bucket, and 0043
+  copied what the old code had added meanwhile and dropped the bytes
+  from the table;
 - a rename (0005: `user_id` became `owner_id`) serves neither the old code
   nor the new in both orders: deploy, then `scripts/migrate.sh` at once.
   The site fails in between, so it is best split into an add and a drop

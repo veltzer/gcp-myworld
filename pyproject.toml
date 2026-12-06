@@ -10,6 +10,8 @@ dependencies = [
     "cryptography",
     "flask",
     "google-auth",
+    # the bucket of the images (src/myworld/storage.py)
+    "google-cloud-storage",
     "gunicorn",
     "pg8000",
     "pycountry",

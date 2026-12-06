@@ -23,7 +23,8 @@ into them: a concert to its place, a visit to the place visited, an
 organization to its city. A person may be linked
 to several organizations, each link of a kind ("Worked at", "Studied at":
 person_organizations, PersonOrganization).
-Their photos live in the images table, so the database alone holds all of it.
+What their photos are is in the images table; the bytes of a photo are in the
+bucket (myworld.storage), named by their hash.
 They are loaded by scripts/import_world.py.
 """
 
@@ -44,7 +45,6 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
-    LargeBinary,
     String,
     Table,
     Text,
@@ -686,7 +686,12 @@ person_type_links = Table(
 
 
 class Image(Base):
-    """ A photo, stored in the database itself; several rows may point at one. """
+    """
+    A photo; several rows may point at one. Its bytes are not here but in
+    the store (myworld.storage), under its hash and the extension of its
+    type: two rows of the same bytes, of one account or of two, are one
+    object there.
+    """
     __tablename__ = "images"
     __table_args__ = (UniqueConstraint("owner_id", "filename", name="uq_image_filename"),)
 
@@ -694,8 +699,7 @@ class Image(Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     filename: Mapped[str] = mapped_column(String(200), nullable=False)
     content_type: Mapped[str] = mapped_column(String(100), nullable=False)
-    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
 
 
 class _Credited:
@@ -2136,7 +2140,7 @@ def make_engine(url: str | None = None) -> Engine:
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0041"
+SCHEMA_REVISION = "0043"
 
 
 def prepare_schema(engine: Engine) -> None:

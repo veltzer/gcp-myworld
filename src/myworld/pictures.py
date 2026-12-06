@@ -1,5 +1,6 @@
 """
-The pictures of everything: serving and uploading the images, the one
+The pictures of everything: uploading the images and saying where they are
+fetched from (their bytes are in the store, myworld.storage), the one
 picture of a row (image_id) with the credit its license asks for, the
 photos of a row that has several, and dropping the images nothing shows.
 """
@@ -10,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 import flask
 from sqlalchemy import select
 
-from myworld import auth
+from myworld import auth, storage
 from myworld.api import ApiError, opt_int, text
 from myworld.logos import SVG_TYPE, SvgError, is_svg, svg_upload
 from myworld.models import (
@@ -41,8 +42,6 @@ bp = flask.Blueprint("pictures", __name__)
 # the rows with one picture and its credit
 type Pictured = City | Country | Group | Device | PersonType | Place | Concert
 
-# images never change once imported (a new photo is a new row), so browsers may keep them
-IMAGE_MAX_AGE = 7 * 24 * 3600
 # uploads: what a browser can show, recognised by its first bytes, not by what the client claims
 IMAGE_MAX_BYTES = 8 * 1024 * 1024
 IMAGE_SIGNATURES: dict[str, tuple[bytes, ...]] = {
@@ -50,18 +49,27 @@ IMAGE_SIGNATURES: dict[str, tuple[bytes, ...]] = {
     "image/png": (b"\x89PNG\r\n\x1a\n",),
     "image/gif": (b"GIF87a", b"GIF89a"),
 }
-IMAGE_EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp", SVG_TYPE: ".svg"}
+IMAGE_EXTENSIONS = storage.EXTENSIONS
 
 
 def image_url(image_id: int | None) -> str | None:
+    """
+    Where the image is fetched from: the store's address and the image's
+    name there, which is its hash. Whoever is sent a row is sent this, the
+    visitor of a view (sharing.py) like the owner, and nothing checks who
+    asks for the image after that (myworld.storage).
+    """
     if image_id is None:
         return None
-    # read through a view (sharing.py): its visitor fetches the image through the view, by a signed address
-    address = flask.g.get("image_address")
-    if address is not None:
-        url: str = address(image_id)
-        return url
-    return flask.url_for("pictures.api_image", image_id=image_id)
+    # what every image is called, asked once a request: a list shows hundreds of them
+    names: dict[int, str] | None = flask.g.get("image_names")
+    if names is None:
+        rows = flask.g.db.execute(select(Image.id, Image.sha256, Image.content_type))
+        names = flask.g.image_names = {found: storage.name_of(sha256, content_type) for found, sha256, content_type in rows}
+    if image_id not in names:
+        # made since they were asked: an upload of this request
+        names[image_id] = storage.name(flask.g.db.get_one(Image, image_id))
+    return storage.current().address + names[image_id]
 
 
 def picture_json(row: Pictured) -> dict[str, Any]:
@@ -87,20 +95,17 @@ def _may_see(image: Image | None) -> bool:
     return image.owner_id == flask.g.user.id or image.id in set(flask.g.db.scalars(_shared_images()))
 
 
-@bp.route("/api/images/<int:image_id>", methods=["GET"])
-@auth.login_required
-def api_image(image_id: int) -> werkzeug.Response:
-    image = flask.g.db.get(Image, image_id)
-    if not _may_see(image):
+@bp.route(storage.LOCAL_ADDRESS + "<name>", methods=["GET"])
+def local_image(name: str) -> werkzeug.Response:
+    """ An image of the directory development keeps them in, served the way the bucket serves its own: to anyone, by its name. """
+    store = storage.current()
+    if not isinstance(store, storage.Directory) or not storage.NAME.fullmatch(name):
         return flask.Response(status=404)
-    assert image is not None
-    response = flask.Response(image.data, mimetype=image.content_type)
-    response.headers["Cache-Control"] = f"private, max-age={IMAGE_MAX_AGE}"
-    # the imported logos are SVG: opened on their own they must not run scripts on this origin
+    response = flask.send_from_directory(store.directory.resolve(), name, mimetype=storage.content_type_of(name))
+    response.headers["Cache-Control"] = storage.CACHE_CONTROL
+    # the logos are SVG: opened on their own they must not run scripts on this origin
     response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.set_etag(image.sha256)
-    return response.make_conditional(flask.request)
+    return response
 
 
 def sniff(data: bytes) -> str | None:
@@ -235,7 +240,7 @@ def api_images_add() -> tuple[flask.Response, int]:
     image = db.execute(select(Image).where(Image.owner_id == flask.g.user.id, Image.filename == filename)).scalar_one_or_none()
     created = image is None
     if image is None:
-        image = Image(owner_id=flask.g.user.id, filename=filename, content_type=content_type, sha256=sha256, data=data)
+        image = storage.image(owner_id=flask.g.user.id, filename=filename, content_type=content_type, data=data)
         db.add(image)
         db.commit()
     return flask.jsonify({"id": image.id, "url": image_url(image.id)}), 201 if created else 200

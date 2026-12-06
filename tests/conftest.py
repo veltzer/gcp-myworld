@@ -1,6 +1,7 @@
 """
 Give every test a fresh app on an in-memory sqlite database, with Google
-token verification stubbed out.
+token verification stubbed out, and a directory of its own for the bytes of
+the images (myworld.storage).
 """
 
 from typing import TYPE_CHECKING, Any
@@ -8,13 +9,15 @@ from typing import TYPE_CHECKING, Any
 import pytest
 import webtest
 from sqlalchemy import create_engine, select, update
+from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from myworld import auth, create_app
-from myworld.models import ROLE_ADMIN, Base, Login, User
+from myworld import auth, create_app, storage
+from myworld.models import ROLE_ADMIN, Base, Image, Login, User
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
     from sqlalchemy.engine import Engine
 
@@ -44,6 +47,22 @@ class FakeMailer:
 
     def forget(self, email: str) -> None:
         self.forgotten.append(email)
+
+
+@pytest.fixture(name="store", autouse=True)
+def fixture_store(tmp_path: Path) -> Iterator[storage.Directory]:
+    """ Where the bytes of this test's images are kept: every test has a store, whether it asks for it or not. """
+    store = storage.Directory(tmp_path / "images")
+    storage.use(store)
+    yield store
+    storage.use(None)
+
+
+def image_address(app: webtest.TestApp, image_id: int) -> str:
+    """ Where the image of that row is fetched from, as the app says it. """
+    flask_app: Any = app.app
+    with Session(flask_app.config["engine"]) as session:
+        return storage.address(session.get_one(Image, image_id))
 
 
 @pytest.fixture(name="mailer")

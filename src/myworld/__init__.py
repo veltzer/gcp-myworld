@@ -1,8 +1,8 @@
 """
 My World: a per-user library of books, films and other works, and the
 concerts, museum visits and people of its owner, behind a Google sign-in.
-Runs on Cloud Run with Cloud SQL (PostgreSQL) in production and on sqlite
-locally.
+Runs on Cloud Run with Cloud SQL (PostgreSQL) and a Cloud Storage bucket of
+the images in production, and on sqlite and a directory locally.
 """
 
 import datetime as dt

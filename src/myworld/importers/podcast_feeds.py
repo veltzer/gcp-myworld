@@ -17,13 +17,12 @@ skipped. Marking episodes heard is each user's own importer
 """
 
 import dataclasses
-import hashlib
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from myworld import podcasts
+from myworld import podcasts, storage
 from myworld.importers.core import Importer, Param, Report, register
 from myworld.models import Image, Podcast, PodcastEpisode, User
 from myworld.pictures import IMAGE_EXTENSIONS
@@ -67,7 +66,7 @@ def _cover(session: Session, owner: User, podcast: Podcast, url: str) -> bool:
     filename = f"podcast-feed-{podcast.id}{IMAGE_EXTENSIONS[content_type]}"
     image = session.scalars(select(Image).where(Image.owner_id == owner.id, Image.filename == filename)).first()
     if image is None:
-        image = Image(owner_id=owner.id, filename=filename, content_type=content_type, sha256=hashlib.sha256(data).hexdigest(), data=data)
+        image = storage.image(owner_id=owner.id, filename=filename, content_type=content_type, data=data)
         session.add(image)
     podcast.image = image
     return True

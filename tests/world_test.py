@@ -3,6 +3,7 @@ The concerts, museums, people and organizations: the import script and the API.
 """
 
 import gzip
+import hashlib
 import json
 from typing import TYPE_CHECKING, Any
 
@@ -17,7 +18,7 @@ import import_world
 import link_authors
 import owned_from_notes
 import tidy_book_notes
-from myworld import addresses, checks, cities, languages, movies, names, notes
+from myworld import addresses, checks, cities, languages, movies, names, notes, storage
 from myworld.models import (
     SEED_LOCALES,
     AudioBook,
@@ -49,7 +50,7 @@ from myworld.models import (
     person_organizations,
 )
 from myworld.timeutil import naive_utc
-from tests.conftest import sign_in, sign_in_admin
+from tests.conftest import image_address, sign_in, sign_in_admin
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -516,7 +517,7 @@ def fixture_imported(app: webtest.TestApp, engine: Engine, tmp_path: Path) -> we
 
 
 def test_requires_login(app: webtest.TestApp) -> None:
-    for path in ("/api/concert-visits", "/api/museum-visits", "/api/people", "/api/organizations", "/api/organization-types", "/api/images/1"):
+    for path in ("/api/concert-visits", "/api/museum-visits", "/api/people", "/api/organizations", "/api/organization-types"):
         app.get(path, status=401)
 
 
@@ -618,7 +619,7 @@ def test_places(imported: webtest.TestApp) -> None:
     upload = imported.post("/api/images", upload_files=[("file", "barby.jpg", JPEG)]).json
     assert barby["image"] is None
     pictured = imported.put_json(f"/api/places/{barby['id']}", {"name": "Barby", "city_id": tel_aviv["id"], "image_id": upload["id"], "image_license": "CC0"}).json
-    assert (pictured["image"], pictured["image_license"]) == (f"/api/images/{upload['id']}", "CC0")
+    assert (pictured["image"], pictured["image_license"]) == (image_address(imported, upload["id"]), "CC0")
     # one name once in a city; in another city it is another place
     imported.post_json("/api/places", {"name": "Barby", "city_id": tel_aviv["id"]}, status=409)
     imported.post_json("/api/places", {"name": "Barby", "city_id": haifa["id"]}, status=201)
@@ -2073,13 +2074,12 @@ def test_image(imported: webtest.TestApp) -> None:
     response = imported.get(url)
     assert response.content_type == "image/jpeg"
     assert response.body == b"\xff\xd8band"
-    assert response.etag is not None
-    assert "private" in response.headers["Cache-Control"]
-    imported.get(url, headers={"If-None-Match": f'"{response.etag}"'}, status=304)
+    # named by its hash, it never changes
+    assert url == storage.LOCAL_ADDRESS + hashlib.sha256(response.body).hexdigest() + ".jpg"
+    assert "immutable" in response.headers["Cache-Control"]
 
 
 def test_other_users_see_nothing(imported: webtest.TestApp, engine: Engine) -> None:
-    url = imported.get("/api/concert-visits").json[0]["image"]
     imported.post("/auth/logout")
     sign_in(imported, sub="someone-else")
     assert imported.get("/api/concert-visits").json == []
@@ -2088,7 +2088,6 @@ def test_other_users_see_nothing(imported: webtest.TestApp, engine: Engine) -> N
     assert imported.get("/api/organizations").json == []
     assert imported.get("/api/organization-types").json == []
     assert imported.get("/api/person-types").json == []
-    imported.get(url, status=404)
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(Concert)) == 3
 
@@ -2576,17 +2575,17 @@ def test_a_book_has_covers(imported: webtest.TestApp, engine: Engine) -> None:
     """ A book may have several covers; the first is the one its card shows, and the check asks for at least one. """
     first, second, third = (imported.post("/api/images", upload_files=[("file", f"cover{n}.jpg", JPEG + bytes([n]))]).json["id"] for n in range(3))
     book = imported.post_json("/api/library-entries", {"kind": "book", "title": "Two Editions", "covers": [first, second]}).json
-    assert (book["image"], [c["id"] for c in book["covers"]]) == (f"/api/images/{first}", [first, second])
-    assert [c["image"] for c in book["covers"]] == [f"/api/images/{first}", f"/api/images/{second}"]
+    assert (book["image"], [c["id"] for c in book["covers"]]) == (image_address(imported, first), [first, second])
+    assert [c["image"] for c in book["covers"]] == [image_address(imported, first), image_address(imported, second)]
     url = f"/api/library-entries/{book['work_id']}"
     # covers not sent stay; image_id alone is a new first cover
     assert [c["id"] for c in imported.put_json(url, {"rating": 7}).json["covers"]] == [first, second]
     assert [c["id"] for c in imported.put_json(url, {"image_id": third}).json["covers"]] == [third, second]
     # covers sent are all of them, in their order: the first taken away, the next is the one shown
     kept = imported.put_json(url, {"covers": [second, first]}).json
-    assert (kept["image"], [c["id"] for c in kept["covers"]]) == (f"/api/images/{second}", [second, first])
+    assert (kept["image"], [c["id"] for c in kept["covers"]]) == (image_address(imported, second), [second, first])
     only = imported.put_json(url, {"covers": [first]}).json
-    assert (only["image"], [c["id"] for c in only["covers"]]) == (f"/api/images/{first}", [first])
+    assert (only["image"], [c["id"] for c in only["covers"]]) == (image_address(imported, first), [first])
     for wrong in ({"covers": first}, {"covers": [first, first]}, {"covers": [999999]}, {"covers": ["x"]}):
         imported.put_json(url, wrong, status=400)
 
@@ -2614,17 +2613,17 @@ def test_a_city_has_photos(imported: webtest.TestApp) -> None:
     one, two = (imported.post("/api/images", upload_files=[("file", f"city{n}.jpg", JPEG + bytes([n]))]).json["id"] for n in range(2))
     credit = {"image_source": "https://commons.wikimedia.org/wiki/File:Haifa.jpg", "image_license": "CC BY 4.0", "image_author": "Dana"}
     haifa = imported.post_json("/api/cities", {"name": "Haifa", "photos": [{"image_id": one, **credit}, {"image_id": two, "image_author": "Noa"}]}, status=201).json
-    assert (haifa["image"], haifa["image_author"]) == (f"/api/images/{one}", "Dana")
+    assert (haifa["image"], haifa["image_author"]) == (image_address(imported, one), "Dana")
     assert haifa["photos"] == [
-        {"id": one, "image": f"/api/images/{one}", **credit},
-        {"id": two, "image": f"/api/images/{two}", "image_source": "", "image_license": "", "image_author": "Noa"},
+        {"id": one, "image": image_address(imported, one), **credit},
+        {"id": two, "image": image_address(imported, two), "image_source": "", "image_license": "", "image_author": "Noa"},
     ]
     url = f"/api/cities/{haifa['id']}"
     # photos not sent stay (the one photo and its credit are then the first, as before)
     assert len(imported.put_json(url, {"name": "Haifa", **credit}).json["photos"]) == 2
     # the first taken away: the next is the one shown, with its own credit
     left = imported.put_json(url, {"name": "Haifa", "photos": [{"image_id": two, "image_author": "Noa"}]}).json
-    assert (left["image"], left["image_author"], len(left["photos"])) == (f"/api/images/{two}", "Noa", 1)
+    assert (left["image"], left["image_author"], len(left["photos"])) == (image_address(imported, two), "Noa", 1)
     none = imported.put_json(url, {"name": "Haifa", "photos": []}).json
     assert (none["image"], none["image_author"], none["photos"]) == (None, "", [])
     for wrong in ("x", [one], [{"image_id": 999999}], [{"image_id": one}, {"image_id": one}]):
@@ -2634,7 +2633,7 @@ def test_a_city_has_photos(imported: webtest.TestApp) -> None:
 def test_a_picture_can_be_taken_away(imported: webtest.TestApp) -> None:
     upload = imported.post("/api/images", upload_files=[("file", "flag.jpg", JPEG)]).json
     land = imported.post_json("/api/countries", {"name": "Ruritania", "image_id": upload["id"]}, status=201).json
-    assert land["image"] == f"/api/images/{upload['id']}"
+    assert land["image"] == image_address(imported, upload["id"])
     url = f"/api/countries/{land['id']}"
     # not sent, it stays; image_remove takes it away
     assert imported.put_json(url, {"name": "Ruritania"}).json["image"] is not None
@@ -2840,14 +2839,14 @@ def test_a_person_has_photos(imported: webtest.TestApp, engine: Engine) -> None:
     ann = imported.post_json("/api/people", {"first_name": "Ann", "photos": [
         {"image_id": first, "image_source": "https://example.com/ann", "image_license": "CC BY 4.0", "image_author": "Bo"}, {"image_id": second},
     ]}, status=201).json
-    assert (ann["image"], [p["id"] for p in ann["photos"]]) == (f"/api/images/{first}", [first, second])
+    assert (ann["image"], [p["id"] for p in ann["photos"]]) == (image_address(imported, first), [first, second])
     assert (ann["photos"][0]["image_source"], ann["photos"][0]["image_license"], ann["photos"][0]["image_author"]) == ("https://example.com/ann", "CC BY 4.0", "Bo")
     url = f"/api/people/{ann['id']}"
     # photos not sent stay; sent in another order, the first is the default, and each keeps its credit
     assert [p["id"] for p in imported.put_json(url, {"first_name": "Ann"}).json["photos"]] == [first, second]
     third = imported.post("/api/images", upload_files=[("file", "face2.jpg", JPEG + bytes([42]))]).json["id"]
     swapped = imported.put_json(url, {"first_name": "Ann", "photos": [{"image_id": second}, {**ann["photos"][0], "image_id": first}, {"image_id": third}]}).json
-    assert (swapped["image"], [p["id"] for p in swapped["photos"]]) == (f"/api/images/{second}", [second, first, third])
+    assert (swapped["image"], [p["id"] for p in swapped["photos"]]) == (image_address(imported, second), [second, first, third])
     assert swapped["photos"][1]["image_author"] == "Bo"
     for wrong in ({"photos": [{"image_id": first}, {"image_id": first}]}, {"photos": [{"image_id": 10**9}]}, {"photos": "x"}):
         imported.put_json(url, {"first_name": "Ann", **wrong}, status=400)

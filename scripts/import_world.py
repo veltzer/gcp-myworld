@@ -157,7 +157,7 @@ import yaml
 from sqlalchemy import delete, func, insert, select
 from sqlalchemy.orm import Session, selectinload
 
-from myworld import audible, languages, movies
+from myworld import audible, languages, movies, storage
 from myworld import names as naming
 from myworld.addresses import parse_address
 from myworld.cities import city_key, country_name, parse_location
@@ -736,10 +736,7 @@ def import_world(session: Session, owner: User, source: Path, *, replace: bool =
         content_type = mimetypes.guess_type(filename)[0]
         if content_type is None or not content_type.startswith("image/"):
             raise WorldImportError(f"{path}: not an image type")
-        images[filename] = Image(
-            owner_id=owner.id, filename=filename, content_type=content_type,
-            sha256=hashlib.sha256(data).hexdigest(), data=data,
-        )
+        images[filename] = storage.image(owner_id=owner.id, filename=filename, content_type=content_type, data=data)
         session.add(images[filename])
         return images[filename]
 
@@ -981,7 +978,7 @@ def import_audio_courses(session: Session, owner: User, source: Path) -> dict[st
         if cover is not None and cover.sha256 != sha256:
             raise WorldImportError(f"{path}: an image of that name is stored already, with other contents")
         if cover is None:
-            cover = Image(owner_id=owner.id, filename=path.name, content_type="image/jpeg", sha256=sha256, data=data)
+            cover = storage.image(owner_id=owner.id, filename=path.name, content_type="image/jpeg", data=data)
             session.add(cover)
             stored[path.name] = cover
             images += 1
@@ -1270,7 +1267,7 @@ def import_books(session: Session, owner: User, source: Path) -> dict[str, int]:
         if cover is not None and cover.sha256 != sha256:
             raise WorldImportError(f"{path}: an image of that name is stored already, with other contents")
         if cover is None:
-            cover = Image(owner_id=owner.id, filename=name, content_type="image/jpeg", sha256=sha256, data=data)
+            cover = storage.image(owner_id=owner.id, filename=name, content_type="image/jpeg", data=data)
             session.add(cover)
             session.flush()
             stored[name] = cover
@@ -1454,7 +1451,7 @@ def import_podcasts(session: Session, owner: User, source: Path) -> dict[str, in
         cover = image_dir / f"podcast-{item['internal_id']}.jpg" if "internal_id" in item else None
         if podcast.image_id is None and podcast.image is None and cover is not None and cover.exists():
             data = cover.read_bytes()
-            podcast.image = Image(owner_id=owner.id, filename=cover.name, content_type="image/jpeg", sha256=hashlib.sha256(data).hexdigest(), data=data)
+            podcast.image = storage.image(owner_id=owner.id, filename=cover.name, content_type="image/jpeg", data=data)
             counts["covers added"] += 1
         if not any(row.owner_id == owner.id for row in podcast.heard):
             podcast.heard.append(PodcastHeard(owner_id=owner.id, rating=item.get("rating"), review=item.get("review", "")))
@@ -1869,7 +1866,7 @@ def import_films(session: Session, owner: User, source: Path) -> dict[str, int]:
             poster = image_dir / f"{prefix}-{imdb.removeprefix('tt')}.jpg"
             if poster.exists():
                 data = poster.read_bytes()
-                found.image = Image(owner_id=owner.id, filename=poster.name, content_type="image/jpeg", sha256=hashlib.sha256(data).hexdigest(), data=data)
+                found.image = storage.image(owner_id=owner.id, filename=poster.name, content_type="image/jpeg", data=data)
                 counts["posters added"] += 1
         return found
 
@@ -1947,7 +1944,7 @@ def import_films(session: Session, owner: User, source: Path) -> dict[str, int]:
             found.year = found.year if found.year is not None else facts["year"]
             found.tmdb_id = found.tmdb_id if found.tmdb_id is not None else facts["tmdb_id"]
             if data is not None:
-                found.image = Image(owner_id=owner.id, filename=f"tmdb-{found.imdb_id}.jpg", content_type="image/jpeg", sha256=hashlib.sha256(data).hexdigest(), data=data)
+                found.image = storage.image(owner_id=owner.id, filename=f"tmdb-{found.imdb_id}.jpg", content_type="image/jpeg", data=data)
                 counts["posters added"] += 1
             counts["films filled from TMDB"] += 1
     nameless = [f.imdb_id for f in films.values() if not f.name]

@@ -58,7 +58,7 @@ names the country, so "Arad" in Israel is not Arad in Romania. A row with
 no article found keeps no picture; each line says what was taken.
 
 The database is DATABASE_URL (default: the local sqlite file); for Cloud SQL
-run it through the proxy: scripts/with_cloud_db.sh scripts/fetch_pictures.py.
+run it through the proxy: scripts/with_cloud.sh scripts/fetch_pictures.py.
 """
 
 import argparse
@@ -82,6 +82,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from myworld import storage
 from myworld.models import (
     ROLE_ADMIN,
     City,
@@ -578,10 +579,12 @@ def main() -> int:
             sha256 = hashlib.sha256(data).hexdigest()
             filename = f"{kind_of(row)}-{row.id}-{sha256[:16]}.{EXTENSIONS[content_type]}"
             # a shared row's picture (a place's, a city's, a country's flag) is kept as the first admin's
-            owner = getattr(row, "owner_id", None) or admin
+            owner: int | None = getattr(row, "owner_id", None) or admin
+            if owner is None:
+                raise SystemExit(f"{what}: a shared row, and there is no admin to keep its picture as")
             image = session.scalars(select(Image).where(Image.owner_id == owner, Image.filename == filename)).first()
             if image is None:
-                image = Image(owner_id=owner, filename=filename, content_type=content_type, sha256=sha256, data=data)
+                image = storage.image(owner_id=owner, filename=filename, content_type=content_type, data=data)
                 session.add(image)
                 session.flush()
             if isinstance(row, Person):

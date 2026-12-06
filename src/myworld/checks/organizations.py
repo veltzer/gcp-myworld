@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 
+from myworld import storage
 from myworld.checks.core import (
     Problem,
     Result,
@@ -38,10 +39,12 @@ def check_logos(session: Session) -> Result:
     for image_id, name, organization_id in session.execute(select(Organization.image_id, Organization.name, Organization.id).order_by(Organization.name)):
         users_of.setdefault(image_id, []).append((name, organization_id))
     images = session.execute(
-        select(Image.id, Image.owner_id, Image.filename, Image.data).where(Image.content_type == "image/svg+xml").order_by(Image.id),
+        select(Image.id, Image.owner_id, Image.filename, Image.sha256).where(Image.content_type == SVG_TYPE).order_by(Image.id),
     ).all()
+    files = storage.fetch([storage.name_of(sha256, SVG_TYPE) for _, _, _, sha256 in images])
     problems = []
-    for image_id, owner_id, filename, data in images:
+    for image_id, owner_id, filename, sha256 in images:
+        data = files[storage.name_of(sha256, SVG_TYPE)]
         users = users_of.get(image_id, [])
         names = ", ".join(name for name, _ in users) or "no organization"
         subject = f"{filename} (image {image_id}, account {owner_id}: {names})"

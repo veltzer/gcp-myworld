@@ -15,7 +15,7 @@ import pytest
 from sqlalchemy import create_engine, delete, select, update
 from sqlalchemy.orm import Session
 
-from myworld import checks
+from myworld import checks, storage
 from myworld.checks import logo_problems
 from myworld.models import (
     KINDS,
@@ -135,9 +135,9 @@ def fill(engine: Engine) -> None:
         bob = User(email="bob@example.com")
         session.add_all([alice, bob])
         session.flush()
-        good = Image(owner_id=alice.id, filename="acme.svg", content_type="image/svg+xml", sha256="", data=GOOD)
-        bad = Image(owner_id=bob.id, filename="evil.svg", content_type="image/svg+xml", sha256="", data=svg(body="<script/>"))
-        photo = Image(owner_id=bob.id, filename="photo.jpg", content_type="image/jpeg", sha256="", data=b"\xff\xd8\xff")
+        good = storage.image(owner_id=alice.id, filename="acme.svg", content_type="image/svg+xml", data=GOOD)
+        bad = storage.image(owner_id=bob.id, filename="evil.svg", content_type="image/svg+xml", data=svg(body="<script/>"))
+        photo = storage.image(owner_id=bob.id, filename="photo.jpg", content_type="image/jpeg", data=b"\xff\xd8\xff")
         session.add_all([
             Organization(owner_id=alice.id, name="Acme", image=good, website="https://acme.example"),
             Organization(owner_id=bob.id, name="Evil", image=bad, website="https://web.archive.org/web/2009/http://evil.example/"),
@@ -323,7 +323,7 @@ def test_audio_courses(engine: Engine) -> None:
         session.flush()
         lecturer = Person(owner_id=alice.id, first_name="Robert", surname="Greenberg")
         phone = Device(owner_id=alice.id, name="Samsung S10")
-        cover = Image(owner_id=alice.id, filename="c.jpg", content_type="image/jpeg", sha256="0" * 64, data=b"\xff\xd8")
+        cover = storage.image(owner_id=alice.id, filename="c.jpg", content_type="image/jpeg", data=b"\xff\xd8")
         good = {"lecturers": [lecturer], "device": phone, "image": cover, "great_courses_slug": "x"}
         session.add_all([
             # every rule kept: finished, rated and reviewed
@@ -367,7 +367,7 @@ def test_audio_books(engine: Engine) -> None:
         alice = User(email="alice@example.com")
         session.add(alice)
         session.flush()
-        cover = Image(owner_id=alice.id, filename="c.jpg", content_type="image/jpeg", sha256="0" * 64, data=b"\xff\xd8")
+        cover = storage.image(owner_id=alice.id, filename="c.jpg", content_type="image/jpeg", data=b"\xff\xd8")
         good = {"authors": "Sam Harris"}
 
         def heard(name: str, *, finished: bool = False, rating: int | None = None, review: str = "", percent: float | None = None, **book: object) -> AudioBook:
@@ -415,7 +415,7 @@ def test_podcasts(engine: Engine) -> None:
         alice = User(email="alice@example.com")
         session.add(alice)
         session.flush()
-        cover = Image(owner_id=alice.id, filename="p.jpg", content_type="image/jpeg", sha256="0" * 64, data=b"\xff\xd8")
+        cover = storage.image(owner_id=alice.id, filename="p.jpg", content_type="image/jpeg", data=b"\xff\xd8")
         good = Podcast(name="Good", rss_feed="https://feeds.example.com/good", image=cover)
         bare = Podcast(name="Bare")
         trailer = PodcastEpisode(podcast=good, name="Trailer", guid="g1")
@@ -454,7 +454,7 @@ def test_books(engine: Engine) -> None:
         bob = User(email="bob@example.com")
         session.add_all([alice, bob])
         session.flush()
-        cover = Image(owner_id=alice.id, filename="b.jpg", content_type="image/jpeg", sha256="0" * 64, data=b"\xff\xd8")
+        cover = storage.image(owner_id=alice.id, filename="b.jpg", content_type="image/jpeg", data=b"\xff\xd8")
         # the authors are each account's own people
         ann, bobs_ann = Person(owner_id=alice.id, first_name="Ann"), Person(owner_id=bob.id, first_name="Ann")
         works = {
@@ -704,7 +704,7 @@ def test_concerts(engine: Engine) -> None:
         session.add(alice)
         session.flush()
         band = Person(owner_id=alice.id, first_name="The Band")
-        photo = Image(owner_id=alice.id, filename="p.jpg", content_type="image/jpeg", sha256="0" * 64, data=b"\xff\xd8")
+        photo = storage.image(owner_id=alice.id, filename="p.jpg", content_type="image/jpeg", data=b"\xff\xd8")
         barby = Place(name="Barby", city=City(name="Tel Aviv"))
         good = {"place": barby, "performers": [band], "image": photo}
         session.add_all([
@@ -865,7 +865,7 @@ def test_more_checks(engine: Engine) -> None:
         session.add(alice)
         session.flush()
         me = alice.id
-        photo = Image(owner_id=me, filename="p.jpg", content_type="image/jpeg", sha256="1" * 64, data=b"\xff\xd8")
+        photo = storage.image(owner_id=me, filename="p.jpg", content_type="image/jpeg", data=b"\xff\xd8")
         session.add(photo)
         session.flush()
         france, israel = Country(name="France"), Country(name="Israel")

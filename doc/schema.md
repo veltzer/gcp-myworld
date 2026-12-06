@@ -18,7 +18,8 @@ locally) through `GET /api/schema`.
   `scripts/migrate.sh` step still to run), one the database has and the
   code does not (left behind), and whole tables either way.
 - **Download a dump of the database:** the whole database, every table
-  and every account's rows, images too, as SQL, gzipped
+  and every account's rows, as SQL, gzipped; the bytes of the images
+  are not in it, they are in the bucket (`deploy.md`, *Images*)
   (`myworld-<when>.sql.gz`, `GET /api/admin/dump`, admins only, 403 for
   anyone else). In production it is `pg_dump --no-owner --no-privileges`
   (the image installs Debian's `postgresql-client`, the server's major

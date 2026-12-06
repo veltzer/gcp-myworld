@@ -75,7 +75,6 @@ Visitor's (no sign-in needed):
 | `GET /view/<username>/<viewname>`                 | the page                                                                                                              |
 | `GET /api/views/<username>/<viewname>`            | the page's configuration: the vocabularies, whose view it is, its data sets                                           |
 | `GET /api/views/<username>/<viewname>/data/<api>` | `GET /api/<api>` answered as the owner would see it, if `<api>` belongs to a data set the view enables; 404 otherwise |
-| `.../data/images/<id>?sig=...`                    | an image a row of the view shows, by the signed address the view gave it                                              |
 
 The data endpoint does not have endpoints of its own: it finds the library
 endpoint `<api>` names and runs it as the owner, read only, after checking it
@@ -90,14 +89,13 @@ private until it is added there.
 - A view's rows are the JSON the owner's own page gets. Fields the owner
   would not want shown (a remark, who they were with, a review) are shown
   too. See *Open questions*: per-field choices.
-- Images: a visitor gets an image only by the address the view put in the
-  rows it sent, which carries a signature (`?sig=`): an HMAC, under the
-  app's secret key, of the view, the data sets it shows and the image id.
-  Trying other ids gets nothing, though ids are sequential. Taking a data
-  set out of the view (or deleting the view) makes the addresses it gave
-  stop working; putting it back makes them work again. Whoever copied an
-  address keeps that one image while the view still shows it, as with
-  anything shown in public. Changing the secret key changes every address.
+- Images: the rows a view sends say where their images are fetched from,
+  as they say it to the owner: the image's address in the bucket, which is
+  the hash of its bytes (`deploy.md`, *Images*). A visitor reaches no other
+  image of the owner's, since a hash cannot be guessed. But the bucket asks
+  nobody who they are: an address once given keeps working after the data
+  set is taken out of the view, or the view deleted, for as long as the
+  owner keeps the image.
 - Search engines: the page is a script, nothing is indexed today; a
   `noindex` choice per view is cheap to add.
 - Logging: who opens a view is not recorded beyond the request log.
@@ -182,10 +180,12 @@ round trip, and every way of signing in ends there. Only a local path is
 taken (`next` must start with `/` and not `//`), so the link cannot send
 anyone to another site.
 
-**Images.** An image of a private view is checked as now (the signature),
-and `_visited` runs first, so its address works only for those who may open
-the view: copying it to someone else gives them nothing. The signature
-need not change.
+**Images.** An image is fetched from the bucket by its name, by anyone who
+has it (`deploy.md`, *Images*): a private view keeps its rows to its
+members, and so the addresses of their images, but a member who copies an
+address to someone else gives them that image. Keeping the images of a
+private view to its members would take addresses the app signs for a short
+while, or sending those images through the app again.
 
 **Caching.** A private view's page and every answer of its API carry
 `Cache-Control: private, no-store` (a public one keeps `no-cache`), so no

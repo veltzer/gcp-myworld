@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from myworld import podcasts
+from myworld import podcasts, storage
 from myworld.importers import core, jobs
 from myworld.models import EpisodeHeard, Image, Podcast, PodcastEpisode
 from myworld.timeutil import naive_utc
@@ -180,7 +180,7 @@ def test_a_feed_brings_every_episode_and_fills_what_is_empty(app: webtest.TestAp
         shared = session.scalars(select(Podcast)).one()
         assert shared.url == "https://history.example.com"
         assert shared.image is not None
-        assert (shared.image.data, shared.image.filename) == (COVER, f"podcast-feed-{shared.id}.jpg")
+        assert (storage.current().get(storage.name(shared.image)), shared.image.filename) == (COVER, f"podcast-feed-{shared.id}.jpg")
     # the cover is everyone's to see
     sign_in(app, sub="someone")
     assert app.get(app.get("/api/podcasts").json[0]["image"]).body == COVER

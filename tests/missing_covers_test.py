@@ -11,9 +11,9 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from myworld import audible, movies
+from myworld import audible, movies, storage
 from myworld.importers import core, jobs
-from myworld.models import AudioBook, AudioBookVersion, Film, Image
+from myworld.models import AudioBook, AudioBookVersion, Film
 from tests.conftest import sign_in, sign_in_admin
 
 if TYPE_CHECKING:
@@ -68,7 +68,7 @@ def run(app: webtest.TestApp) -> Any:
 def test_what_has_no_cover_is_given_one(app: webtest.TestApp, engine: Engine, asked: list[str]) -> None:
     sign_in_admin(app, engine)
     with Session(engine) as session:
-        kept = Image(owner_id=1, filename="mine.jpg", content_type="image/jpeg", sha256="0", data=JPEG + b"mine")
+        kept = storage.image(owner_id=1, filename="mine.jpg", content_type="image/jpeg", data=JPEG + b"mine")
         book = AudioBook(name="Letter", authors="Sam Harris")
         session.add_all([
             AudioBookVersion(book=book, kind="audible", asin="B1", genres=[], cover_url="https://m.media-amazon.com/images/I/B1.jpg"),
@@ -91,10 +91,10 @@ def test_what_has_no_cover_is_given_one(app: webtest.TestApp, engine: Engine, as
         versions = {v.asin: v for v in session.scalars(select(AudioBookVersion))}
         films = {f.name: f for f in session.scalars(select(Film))}
         assert versions["B1"].image is not None
-        assert versions["B1"].image.data == JPEG + b"audible"
+        assert storage.current().get(storage.name(versions["B1"].image)) == JPEG + b"audible"
         assert versions["B2"].image is None
         assert versions["B3"].image is not None
-        assert versions["B3"].image.data == JPEG + b"mine"
+        assert storage.current().get(storage.name(versions["B3"].image)) == JPEG + b"mine"
         assert films["Interstellar"].image is not None
         assert films["Interstellar"].tmdb_id == 157336
         assert films["Unknown"].image is None

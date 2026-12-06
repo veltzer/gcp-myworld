@@ -15,13 +15,12 @@ the user's people have is left as the book's author text only. It only
 ever adds: a book taken off the shelf since stays.
 """
 
-import hashlib
 import re
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 
-from myworld import goodreads, languages
+from myworld import goodreads, languages, storage
 from myworld import names as naming
 from myworld.importers.core import Importer, Param, ParamError, Report, register
 from myworld.models import DEFAULT_LOCALE, Image, Person, PersonType, Read, User, UserWork, Work
@@ -105,10 +104,7 @@ def _cover(session: Session, owner: User, book: goodreads.Book) -> Image | None:
     if fetched is None:
         return None
     data, content_type = fetched
-    image = Image(
-        owner_id=owner.id, filename=f"book-goodreads-{book.goodreads_id}{IMAGE_EXTENSIONS[content_type]}",
-        content_type=content_type, sha256=hashlib.sha256(data).hexdigest(), data=data,
-    )
+    image = storage.image(owner_id=owner.id, filename=f"book-goodreads-{book.goodreads_id}{IMAGE_EXTENSIONS[content_type]}", content_type=content_type, data=data)
     session.add(image)
     return image
 

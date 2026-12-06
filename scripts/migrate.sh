@@ -4,7 +4,9 @@
 # which it is at (its alembic_version table), so each step runs once. Safe
 # and cheap to run any time: it ends with one line saying what was done.
 #
-#   scripts/migrate.sh          the Cloud SQL database from .gcp.conf
+#   scripts/migrate.sh          the Cloud SQL database from .gcp.conf, and the
+#                               bucket of its images (scripts/with_cloud.sh):
+#                               a step that moves images needs both
 #   scripts/migrate.sh --local  the local sqlite file (db.gi/myworld.sqlite or DATABASE_URL)
 #   scripts/migrate.sh [--local] --drift   only say how the database differs from the models
 #   scripts/migrate.sh [--local] --to 0003 stop at that step: when a change adds
@@ -24,7 +26,7 @@ set -euo pipefail
 
 cd "$(dirname "${0}")/.."
 
-run=(scripts/with_cloud_db.sh)
+run=(scripts/with_cloud.sh)
 legacy=()
 step="upgrade"
 target=()

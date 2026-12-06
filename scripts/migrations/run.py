@@ -8,7 +8,9 @@ local sqlite file), one step at a time:
   run.py upgrade [REVISION]
                   apply the migrations it lacks (up to REVISION, when one is
                   named), make the oldest account an admin when no account
-                  is one, and say what was done
+                  is one, and say what was done. Once the bytes of the
+                  images have left the table (0043) a PostgreSQL database
+                  writes the table afresh, to give back the room they took
   run.py baseline mark a database the legacy script has brought up to date
                   as being at the first migration, then upgrade
   run.py drift    how the database differs from what the models declare
@@ -24,13 +26,15 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import create_engine, inspect, select, update
+from sqlalchemy import create_engine, inspect, select, text, update
 from sqlalchemy.orm import Session
 
 from myworld.models import ROLE_ADMIN, Base, User, database_url
 
 HERE = Path(__file__).resolve().parent
 BASELINE = "0001"
+# the migration that takes the bytes of the images out of their table
+IMAGES_GONE = "0043"
 STEPS = {
     "state": "where the database is: empty, legacy, or its revision",
     "upgrade": "apply the migrations the database lacks",
@@ -69,9 +73,26 @@ def upgrade(target: str = "head") -> None:
         sys.exit("run.py upgrade: this database is from before the migrations kept count: scripts/migrate.sh brings it up to date first")
     command.upgrade(config(), target)
     after = state()
+    if before != "empty" and before < IMAGES_GONE <= after:
+        reclaim()
     made = first_admin()
     said = f"nothing to migrate: the database is at {after}" if before == after else f"migrated from {before} to {after}"
     print(said + (f"; user {made} made the first admin" if made is not None else ""))
+
+
+def reclaim() -> None:
+    """
+    Write the images table afresh, without the room its bytes took: only
+    PostgreSQL keeps it. VACUUM runs in no transaction, so on a connection
+    of its own that begins none.
+    """
+    engine = create_engine(database_url(), isolation_level="AUTOCOMMIT")
+    try:
+        if engine.dialect.name == "postgresql":
+            with engine.connect() as connection:
+                connection.execute(text("VACUUM FULL images"))
+    finally:
+        engine.dispose()
 
 
 def first_admin() -> int | None:

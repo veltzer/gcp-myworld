@@ -39,7 +39,7 @@ scripts/check.py logos                  # only these
 scripts/check.py --dataset book         # one dataset's, as its page runs them
 scripts/check.py --list                 # what there is, by dataset
 scripts/check.py --email me@example.com # skip the checks that account turned off
-scripts/with_cloud_db.sh scripts/check.py   # production
+scripts/with_cloud.sh scripts/check.py   # production
 ```
 
 `scripts/with_cloud_db.sh` runs any command with `DATABASE_URL` pointing
