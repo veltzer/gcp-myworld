@@ -657,3 +657,22 @@ def test_what_adds_to_a_list_comes_in_with_its_plus() -> None:
     # so has a name: its language and its parts
     assert '<div class="adder" id="person-name-row" hidden>' in page
     assert page.count('data-pictures="many"') == 3
+
+
+def test_security_headers(app: webtest.TestApp) -> None:
+    # every page says what it may load and that it may not be framed; the other headers go on every response
+    page = app.get("/")
+    csp = page.headers["Content-Security-Policy"]
+    assert csp.startswith("default-src 'self'; ")
+    assert csp.endswith("object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+    # Google's sign-in button is the one thing from another origin that runs in a page
+    assert "script-src 'self' https://accounts.google.com/gsi/client" in csp
+    icon = app.get("/static/favicon.svg")
+    # an SVG keeps its inline styles: no CSP on what is not a page
+    assert "Content-Security-Policy" not in icon.headers
+    for response in (page, icon):
+        assert response.headers["X-Frame-Options"] == "DENY"
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert response.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
+        # https only is said on Cloud Run, never in development
+        assert "Strict-Transport-Security" not in response.headers

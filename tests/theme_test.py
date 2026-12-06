@@ -29,5 +29,7 @@ def test_each_user_picks_their_own_theme(app: webtest.TestApp) -> None:
 
 
 def test_every_page_is_drawn_in_the_kept_theme_from_the_start(app: webtest.TestApp) -> None:
+    # a plain script in the head, loaded before the page is laid out (not inline: the page's policy allows no inline script)
     for page in ("/", "/privacy"):
-        assert 'localStorage.getItem("theme")' in app.get(page).text
+        assert '<script src="/static/js/theme.js"></script>' in app.get(page).text
+    assert 'localStorage.getItem("theme")' in app.get("/static/js/theme.js").text

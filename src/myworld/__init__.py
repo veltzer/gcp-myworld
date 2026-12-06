@@ -87,6 +87,30 @@ def mailer() -> verification.Mailer:
     return verification.LogMailer()
 
 
+# What a page may load and do (the Content-Security-Policy of every HTML page).
+# Google's sign-in button (Google Identity Services) is Google's own script,
+# stylesheet and frame, and it talks to Google: the four sources Google's
+# documentation lists. The pictures are the page's own plus the profile
+# pictures of the Google and GitHub accounts.
+# The libraries (Tom Select, chess.js, Leaflet, Mermaid) come from cdnjs, each
+# pinned by its hash where it is loaded; Mermaid writes a <style> into the
+# diagram it draws, which is what 'unsafe-inline' styles are for. Pictures
+# come from anywhere over https: map tiles, film posters, video thumbnails
+# and the covers of catalogues, besides the user's own.
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self' https://accounts.google.com/gsi/client https://cdnjs.cloudflare.com; "
+    "style-src 'self' https://accounts.google.com/gsi/style https://cdnjs.cloudflare.com 'unsafe-inline'; "
+    "frame-src https://accounts.google.com/gsi/; "
+    "connect-src 'self' https://accounts.google.com/gsi/; "
+    "img-src 'self' data: blob: https:; "
+    "object-src 'none'; "
+    "base-uri 'none'; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'"
+)
+
+
 def create_app(engine: Engine | None = None, mail: verification.Mailer | None = None) -> flask.Flask:
     # the static files are next to the package, in src/static
     app = flask.Flask(__name__, static_folder="../static")
@@ -154,6 +178,25 @@ def create_app(engine: Engine | None = None, mail: verification.Mailer | None = 
             response.set_data(gzip.compress(response.get_data(), compresslevel=6))
             response.headers["Content-Encoding"] = "gzip"
             response.vary.add("Accept-Encoding")
+        return response
+
+    @app.after_request
+    def security_headers(response: flask.Response) -> flask.Response:
+        """
+        Headers every response carries. The CSP goes on HTML pages only: an SVG
+        under /static has its own inline <style>, which the policy would block.
+        A response that already set one of these (a user's file, served
+        sandboxed) keeps its own.
+        """
+        headers = response.headers
+        if response.mimetype == "text/html":
+            headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+        headers.setdefault("X-Frame-Options", "DENY")
+        headers.setdefault("X-Content-Type-Options", "nosniff")
+        headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        # browsers remember to use https only; said on Cloud Run, never in development
+        if "K_SERVICE" in os.environ:
+            headers.setdefault("Strict-Transport-Security", "max-age=31536000")
         return response
 
     app.register_error_handler(ApiError, handle_api_error)
