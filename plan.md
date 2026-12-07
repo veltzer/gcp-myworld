@@ -1,0 +1,439 @@
+# Importing the old MySQL database
+
+A plan for bringing everything in the old local MySQL database `myworld`
+(MySQL 8.4, 47 tables, last written in May 2019) into My World, in stages,
+without losing any of it. Nothing here is done yet.
+
+## What "nothing lost" means
+
+Four rules hold through every stage:
+
+1. **Every row lands first, as it is.** Stage 2 copies every row of every
+   table into My World unchanged (`legacy_rows`), before anything is
+   interpreted. From then on the old data is in My World whatever happens
+   to the later stages, and those stages no longer need MySQL.
+2. **Every row is accounted for.** Each landed row ends in exactly one
+   state: *imported* (it points at the row it became), *merged* (it points
+   at the row it was folded into, e.g. an organization already there) or
+   *kept as landed* (it has no page of its own yet). The plan is finished
+   only when no row is left without a state.
+3. **Every column is accounted for.** The ledger below names where each
+   column goes. A column with no place of its own stays readable in the
+   landed row; it is never dropped.
+4. **Nothing existing is overwritten.** The importers follow the rules of
+   `doc/imports.md`: they add what is missing, fill what is empty, keep
+   every id, never change what was typed in the UI, and may be run again.
+
+The MySQL database itself is not touched by this plan: no stage writes to
+it or drops it.
+
+## What is in the old database
+
+Exact row counts on 2026-12-07:
+
+| Area | Tables | Rows |
+| --- | --- | --- |
+| Works | `TbWkWork` | 5,456 |
+| Other titles | `TbWkWorkAlias` | 4,637 |
+| Chapters (file paths) | `TbWkWorkChapter` | 39,166 (5,302 distinct) |
+| Ids on other sites | `TbWkWorkExternal` | 5,472 |
+| Credits | `TbWkWorkContrib` | 1,981 |
+| How a work is known | `TbWkWorkAuthorization` | 2,214 |
+| Viewings | `TbWkWorkView` | 6,697 |
+| Who viewed | `TbWkWorkViewPerson` | 7,015 |
+| Reviews | `TbWkWorkReview` | 3,382 |
+| People | `TbIdPerson` | 996 |
+| People's ids on other sites | `TbIdPersonExternal` | 1,046 |
+| Group members | `TbIdGrpPerson` (one group, `TbIdGrp`) | 35 |
+| Organizations | `TbOrganization` | 111 |
+| Logos | `TbImage` (three blobs each) | 104 |
+| Activity log | `TbTdDone` | 4,890 |
+| Activities | `TbTdActivity` | 104 |
+| Music played | `TbMsHearing` | 1,495 |
+| Graph samples | `TbGraphData` (one graph, `TbGraph`) | 1,223 |
+| Colours | `TbRsColor` | 753 |
+| Languages | `TbLanguage` | 486 |
+| Courses taught | `TbBsCourses` | 156 |
+| Site kinds | `TbExternalType` | 94 |
+| Locations | `TbLocation` | 63 |
+| Devices | `TbDevice` | 36 |
+| Small lookups | `TbWkWorkType` 17, `TbWkWorkContribType` 16, `TbAuthorization` 15, `TbGenre` 19, `TbMedia` 11, `TbRating` 10, `TbIdHonorific` 7, `TbClCalendar` 7, `TbBackup` 27, `TbTgTagGrp` 1 | 130 |
+| Empty | `TbClEvent`, `TbClEventPeriod`, `TbMsLilypond`, `TbRsConfig`, `TbRsTag`, `TbRsText`, `TbTgTag`, `TbTgTagGrpMembers`, `TbTgTagRelation`, `TbWgWord`, `TbWgWordGroup` | 0 |
+
+Works by type: 4,722 video movies, 535 video clips, 108 audio courses,
+47 audio books, 15 text books, 13 video courses, 10 text articles,
+3 audio lectures, 2 audio shows, 1 audio essay.
+
+## What My World already has
+
+Compared on the same day, read only:
+
+| Old data | Already in My World |
+| --- | --- |
+| 4,722 films (by IMDb id) | 27 |
+| 481 YouTube videos (by video id) | 66 |
+| 91 Great Courses ids | 1 (no course name matches exactly) |
+| 47 audio books (by name) | 8 |
+| 25 books and articles (by title) | 0 |
+| 111 organizations (by name) | 108 |
+| 989 distinct people's names | 43 |
+| 36 devices (by name) | 3 |
+| 63 locations (by name) | 2 |
+
+So most of the old database is new to My World, and where the two overlap
+the old rows must be matched to the existing ones, never added twice.
+
+## What the old data needs that My World lacks
+
+These are the new tables and columns the stages add. Each is an added
+migration, run before its deploy (`doc/deploy.md`).
+
+| New | For |
+| --- | --- |
+| `legacy_rows` | every old row as landed, and what it became |
+| `locations` | the 63 locations (name, slug, remark, video flag), which My World keeps only as text on each watch |
+| `external_kinds`, `external_ids` | the 94 kinds of id on other sites, with their URL templates, and the 6,518 ids of works and people |
+| `credit_roles`, `credits` | the 16 roles and the 1,981 credits (a person or an organization, on a work) |
+| `evidence_kinds`, `evidence` | the 15 ways a work is known (seen in a cinema, owned on VHS, checked on IMDb) and the 2,214 marks |
+| `film_titles` | the 4,637 other titles of films |
+| `media_files` | the chapters: 5,302 file paths, in order, of 173 works |
+| `recordings` | works with no table of their own: video clips that are not on YouTube, video courses, audio lectures, shows and essays |
+| `activities`, `activity_log` | the 104 activities and the 4,890 things done |
+| `music_plays` | the 1,495 tracks played |
+| `taught_courses` | the 156 courses taught, by category |
+| `graphs`, `graph_points` | the one graph and its 1,223 samples |
+| `colors` | the 753 named colours |
+| `iso_languages` | the 486 ISO 639-2 languages (most have no two-letter code, so they cannot be `locales`) |
+| columns on `films` | length |
+| columns on `film_watches` | the language it was watched in, a remark, when the review was written, how many tickets |
+| columns on `devices` | slug and the four flags (video, audio, text, browser) |
+| columns on `people` | ordinal ("the 2nd") |
+| columns on `audio_courses` | length, size, parts |
+
+## Stages
+
+Each stage that changes code ends the usual way: tests, the cold build,
+commit, push, migrate, deploy, check `/app/version`, then a dry run of its
+import against production, then the import, then the stage's own check.
+Each stage is one or a few commits and leaves production consistent, so the
+work can stop between any two.
+
+### Stage 0: freeze and archive
+
+- Dump the whole database, schema and data, with `mysqldump
+  --single-transaction --hex-blob`, and record its SHA-256 and the row
+  count of every table.
+- Keep the dump outside this repository, which is public: in the private
+  `~/git/data` repository, and a second copy in the project's private
+  bucket.
+- Restore the dump into a scratch MySQL schema and compare the counts, to
+  know the archive is whole.
+- Check done: the dump restores, and its counts equal the live counts.
+
+### Stage 1: the importer's frame
+
+- `scripts/import_mysql.py`: reads MySQL (the local socket, no password),
+  writes to `DATABASE_URL`, so it runs locally and through
+  `scripts/with_cloud_db.sh`. Flags: `--email`, `--dry-run`, and one flag
+  per stage. A MIT-licensed driver (`pymysql`) joins the dev dependency
+  group.
+- The `legacy_rows` table and its migration: source table, source id, the
+  row as JSON, state (landed, imported, merged, kept), and the table and id
+  it became. Unique by source table and id, so landing twice adds nothing.
+- `scripts/check_mysql_import.py`: prints, per source table, how many rows
+  MySQL has, how many are landed, and how many are in each state. It exits
+  non-zero while any row is missing or has no state.
+- Tests with a small MySQL-shaped fixture, as `tests/world_test.py` does
+  for the YAML importers.
+- Check done: an empty run works, locally and as a dry run on production.
+
+### Stage 2: land every row
+
+- Copy all 47 tables into `legacy_rows`, every column, values unchanged
+  (dates as the text MySQL prints, NULL as null). The eleven empty tables
+  are recorded as empty.
+- Blobs are the exception in form, not in content: each of the 312 image
+  blobs goes to the image bucket under its hash (as every image does), and
+  the landed row holds the hash, size and type in place of the bytes.
+- An admin-only read-only page (or `/api/admin/legacy`) lists the landed
+  rows by table, so they can be seen before they have pages.
+- Check done: `check_mysql_import.py` shows 100% landed for every table,
+  and a hash of each table's rows computed from MySQL equals the one
+  computed from `legacy_rows`.
+
+After this stage the data is safe in My World. Everything below turns
+landed rows into rows of real tables.
+
+### Stage 3: reference lists
+
+- **Languages** (`TbLanguage`, 486): into the new shared `iso_languages`
+  (the three codes and the name), each linked to its `locales` row when it
+  has a two-letter code. The three languages the old data uses (English,
+  Hebrew, Russian) are already locales.
+- **Site kinds** (`TbExternalType`, 94): into the shared `external_kinds`
+  (name, label, URL template, remark). All 94 are in use.
+- **Roles** (`TbWkWorkContribType`, 16): into the shared `credit_roles`.
+- **Ways of knowing** (`TbAuthorization`, 15): into `evidence_kinds`.
+- **Honorifics** (`TbIdHonorific`, 7): no table; each becomes the text of
+  `people.honorific` in stage 5, and the rows are *merged* into that
+  column.
+- **Ratings** (`TbRating`, 10 rows, 1 to 10): *merged* into the integer
+  rating My World already keeps in the same range.
+- **Work types** (`TbWkWorkType`, 17): decide which table each type goes
+  to (see the stages below); the rows are *merged* into that routing.
+- **Genres** (`TbGenre`, 19) and **media** (`TbMedia`, 11): nothing in the
+  old database points at them. They stay *kept as landed* unless stage 13
+  finds a use.
+
+### Stage 4: organizations and logos
+
+- Match the 111 organizations to the 132 in My World by name and by the
+  old id and slug that `organizations.details` already holds (121 have
+  one). 108 match by name; the other three look like certifications and
+  one university, to be matched by hand before the run.
+- Fill only what is empty: website, remark, `from_date`. The three flags
+  (taught at, consulted for, certified by) become the user's relation
+  types, added where missing.
+- Logos (`TbImage`, 104 rows): the original of each becomes an `images`
+  row. It becomes the organization's logo only where there is none; an
+  organization that has a logo keeps it. The small and large renditions
+  were made from the original; they stay in the bucket and in the landed
+  row (see *Open questions*).
+- Check done: 111 rows in a state, and no existing organization changed
+  except in empty fields (the dry run lists every field it would fill).
+
+### Stage 5: people
+
+- The 996 people, in name parts as My World has them: honorific, first
+  name, surname, other name as the middle name, remark as the
+  description, and the new `ordinal`.
+- Matching: 43 names are already there, and names are not unique in
+  either database. The importer matches only an exact, unambiguous name;
+  the dry run prints the ambiguous ones, and a small hand-written file
+  (old id to My World id, or "new") settles them.
+- Person 1 is the account's own person (`is_self`), never a new row.
+- The one group ("friends", 35 members) becomes a profession-like person
+  type, "Friend", on those people.
+- Their 1,046 ids on other sites go to `external_ids` with the date each
+  was checked.
+- Types from what they did are added in stage 7 and later (Film Director,
+  Lecturer, Author, Narrator).
+- Check done: 996 + 1,046 + 35 + 1 rows in a state.
+
+### Stage 6: locations and devices
+
+- `locations` table, with a page in every layout, filled from the 63 old
+  locations and from the texts My World already has in `watched_at` and
+  `listened_at`. Each watch table gains `location_id` beside its text; the
+  text columns are dropped in a later migration, after the deploy that
+  stops reading them.
+- Devices: the 36 old ones, matched by name to the 15 there (3 match),
+  with their slug, description and four flags.
+- Check done: 63 + 36 rows in a state; every existing watch that had a
+  location text now points at a location of the same name.
+
+### Stage 7: films
+
+The largest stage: 4,722 films with 5,950 viewings.
+
+- **Films**: shared `films` rows by IMDb id (`tt` and the seven digits
+  the old database holds); the 27 already there are matched, not added.
+  Name and length from the old row. Year, poster and genres are not in
+  the old data; the existing film enrichment and the Checks page cover
+  them afterwards.
+- **Other titles** (4,637) into `film_titles`.
+- **Directors** (1,625 credits): each a `credits` row to the person, who
+  gains the type "Film Director"; the film's `directors` text is filled
+  from them where empty.
+- **How it is known** (2,214) into `evidence`.
+- **Viewings** into `film_watches`: device, location, the language, the
+  remark, and the people other than the user as companions (286 viewings
+  have more than one viewer).
+- **Dates**: the old times are local Israel time (its "unknown" is the
+  epoch at 02:00). They are stored in UTC with `Asia/Jerusalem` as the
+  time zone. 2,203 viewings have no end date and 12 have the epoch: those
+  watches have no date. The one viewing with a start date keeps it in its
+  remark.
+- **Reviews** (3,382, kept per work, not per viewing): a film with one
+  viewing and one review, the common case, gets the rating and review on
+  that watch, with the review's own date in the new column. Where the
+  counts differ (70 works have several reviews; 2,156 have none), reviews
+  are paired with viewings in date order, and a review left over becomes
+  a watch of its own with no date. The dry run lists every such film.
+- **Tickets** (92 films, 1 to 5) into the new column on the watch.
+- One viewing does not include the user at all; the dry run names it, to
+  be settled by hand.
+- Run it in batches (by old id range), each a transaction, so a failure
+  loses nothing and a rerun continues.
+- Check done: every film, alias, credit, mark, viewing, viewer and review
+  of a film is in a state; the number of watches equals viewings plus
+  left-over reviews.
+
+### Stage 8: video clips and video courses
+
+- The 481 clips with a YouTube id into `youtube_videos` (66 are there:
+  filled, not added), with their viewings, ratings and reviews.
+- The other clips (31 TED talks and a few by URL) and the 13 video
+  courses into the new `recordings`, each with its kind, its page, its
+  viewings and its credits (38 on video courses).
+- Check done: 548 + 13 viewings and their works in a state.
+
+### Stage 9: audio courses
+
+- The 108 audio courses into `audio_courses`, matched to the 52 there by
+  Great Courses id, then by a hand-checked name list (no name matches
+  exactly today, so this needs eyes).
+- Lecturers (credits) into the course's lecturers, creating no second
+  person for one who is there; the producing organization as a credit.
+- Length, size and parts into the new columns; the chapter file paths
+  into `media_files`.
+- A course heard twice has two viewings: the second becomes a second row,
+  as My World already allows.
+- Check done: 108 works and their viewings, credits, ids and chapters in
+  a state.
+
+### Stage 10: audio books and the other audio
+
+- The 47 audio books into the shared `audio_books`, each with an MP3
+  version (minutes, parts), the user's rating and review, and a listen.
+  8 match by name.
+- A version can be listened to once per account today. A book with
+  several viewings needs that rule relaxed (a listen per time), which is
+  its own small migration; decide before the run.
+- Authors and narrators (72 credits) into the book's texts and into
+  `credits`.
+- The 3 audio lectures, 2 audio shows and 1 audio essay into
+  `recordings`.
+- Chapters into `media_files`. The 39,166 chapter rows are 5,302 distinct
+  ones repeated; each distinct one is imported, and its repeats are
+  *merged* into it.
+- Check done: all remaining audio works, and all of `TbWkWorkChapter`, in
+  a state.
+
+### Stage 11: books and articles
+
+- The 15 text books and 10 articles into the library (`library_works`,
+  `library_entries`), articles as a kind of their own.
+- Each viewing becomes a reading (`library_reads`: day, language, rating,
+  review); authors (22 credits) become the entry's authors.
+- ISBN and Goodreads ids fill the columns the library has; the rest go to
+  `external_ids`.
+- Check done: `TbWkWork` is 100% in a state, and with it every alias,
+  external id, credit, mark, viewing, viewer and review.
+
+### Stage 12: the activity log
+
+- `activities` (104) and `activity_log` (4,890: when, which activity,
+  where, a remark), with a page in every layout, sorting, filters, a
+  dialog, a Stats tile and checks.
+- Dates as in stage 7; every entry is the user's own.
+
+### Stage 13: the smaller sets
+
+One page each, the same way:
+
+- `music_plays` (1,495: title, track, artist, album, year, genre,
+  comment, file, when).
+- `taught_courses` (156, by category).
+- `graphs` and `graph_points` (1,223 samples of one graph).
+- `colors` (753 named colours).
+- The 7 calendar names and the 27 backup dates: no table is planned;
+  they stay *kept as landed* (see *Open questions*).
+
+### Stage 14: reconcile
+
+- `check_mysql_import.py` must show every row of every table in a state,
+  and exit zero.
+- Totals that must agree between MySQL and My World: works per type,
+  viewings per type, sum of ratings, number of non-empty reviews, credits
+  per role, ids per site kind, viewings per viewer, activity entries per
+  activity.
+- Spot checks in the UI: ten films, five courses, five books, picked at
+  random, compared field by field with MySQL.
+- A second full run must add nothing and change nothing.
+
+### Stage 15: enrich and document
+
+- Run the existing enrichers on what arrived (film details and posters,
+  book details, pictures of people and devices). What stays missing is
+  for the Checks page to show.
+- Geocode locations that are places.
+- Document: `doc/imports.md` (the importer), `doc/deploy.md` (the
+  migrations), `doc/views.md` and `doc/checks.md` (the new pages and
+  checks).
+
+### Stage 16: retire the source
+
+Only on an explicit decision, and not part of the import:
+
+- Keep the archive of stage 0 for good.
+- Keep `legacy_rows` in production: it is the proof, and small.
+- The local MySQL database can then be left as it is or removed by hand.
+
+## The ledger
+
+Where every table goes. "Landed" means the row stays readable in
+`legacy_rows` and has no other home.
+
+| Old table | Goes to | Stage |
+| --- | --- | --- |
+| `TbWkWork` | `films`, `youtube_videos`, `recordings`, `audio_courses`, `audio_books` and versions, `library_works`, by type | 7 to 11 |
+| `TbWkWorkAlias` | `film_titles` | 7 |
+| `TbWkWorkExternal` | the id columns My World has, and `external_ids` | 7 to 11 |
+| `TbWkWorkContrib` | `credits`, and the lecturer, author and director fields | 7 to 11 |
+| `TbWkWorkAuthorization` | `evidence` | 7 |
+| `TbWkWorkChapter` | `media_files` | 9, 10 |
+| `TbWkWorkView` | `film_watches`, `youtube_videos`, `recordings`, `audio_courses`, `audio_book_listens`, `library_reads` | 7 to 11 |
+| `TbWkWorkViewPerson` | companions of the watch; the user's own row is the watch itself | 7 to 11 |
+| `TbWkWorkReview` | rating and review of the watch, listen or reading | 7 to 11 |
+| `TbWkWorkType` | the routing above | 3 |
+| `TbWkWorkContribType` | `credit_roles` | 3 |
+| `TbAuthorization` | `evidence_kinds` | 3 |
+| `TbExternalType` | `external_kinds` | 3 |
+| `TbRating` | the rating integer | 3 |
+| `TbGenre`, `TbMedia` | landed | 3 |
+| `TbLanguage` | `iso_languages`, linked to `locales` | 3 |
+| `TbOrganization` | `organizations` | 4 |
+| `TbImage` | `images` and the bucket | 2, 4 |
+| `TbIdPerson` | `people` | 5 |
+| `TbIdHonorific` | `people.honorific` | 5 |
+| `TbIdPersonExternal` | `external_ids` | 5 |
+| `TbIdGrp`, `TbIdGrpPerson` | a person type and its people | 5 |
+| `TbLocation` | `locations` | 6 |
+| `TbDevice` | `devices` | 6 |
+| `TbTdActivity`, `TbTdDone` | `activities`, `activity_log` | 12 |
+| `TbMsHearing` | `music_plays` | 13 |
+| `TbBsCourses` | `taught_courses` | 13 |
+| `TbGraph`, `TbGraphData` | `graphs`, `graph_points` | 13 |
+| `TbRsColor` | `colors` | 13 |
+| `TbClCalendar`, `TbBackup` | landed | 13 |
+| `TbTgTagGrp` (one row, used by 56 works) | landed; the works' link to it stays in their landed rows | 2 |
+| the eleven empty tables | recorded as empty; their definitions are in the archive | 0, 2 |
+
+Columns that get no column of their own and stay in the landed row: the
+"last checked" and "last updated" dates on works and credits, the slugs of
+lookups, and the two generated renditions of each logo.
+
+## Open questions
+
+Decisions that are the user's, each with what the plan assumes until told
+otherwise:
+
+1. **Logo renditions.** The small and large copies of each logo were
+   generated from the original. Assumed: kept in the bucket and the landed
+   row, not shown.
+2. **Standard lists.** The 486 languages and 753 colours look like
+   standard lists (ISO 639-2, the X11 colour names), not personal data.
+   Assumed: imported anyway, as asked.
+3. **Tickets.** The `tickets` number on 92 films is assumed to be how
+   many cinema tickets were bought.
+4. **Time zone.** Old times are assumed to be Israel local time.
+5. **Calendar names and backup dates.** Assumed: landed only, no page.
+6. **Locations as a table.** Stage 6 turns the location text on every
+   watch into a reference. Assumed wanted; the alternative is to keep the
+   text and store the old slugs and remarks only in the landed rows.
+7. **One table or several for the leftovers.** `recordings` holds five
+   small kinds of work together. Assumed acceptable; the alternative is a
+   table for each.
+8. **Where the archive lives.** Assumed: `~/git/data` and the private
+   bucket.
