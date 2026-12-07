@@ -123,29 +123,55 @@ said.
 
 ## YouTube playlists
 
-`youtube-playlists` adds the videos of playlists of the user's own YouTube
-account to their YouTube videos, as videos they watched. Its parameter is
-the playlists, any number of them, picked from the account's own (their
-liked videos first, then every playlist by title); the page starts with
-those of the user's last run picked, but for any deleted on YouTube since. A video they do not have is added with what
-YouTube says of it; one they have gets YouTube's details as they are now. A
-video YouTube no longer has (deleted, private) is added with its id only,
-marked unavailable; one the user has keeps what was known of it and is
-marked unavailable. It only ever adds: a video taken out of a playlist
-since stays. A playlist does not say when a video was watched, only when
-it was put in the playlist, so a video it adds has no date.
+`youtube-playlists` brings in new videos: it adds the videos of playlists
+of the user's own YouTube account to their YouTube videos, as videos they
+watched. Its parameter is the playlists, any number of them, picked from
+the account's own (their liked videos first, then every playlist by
+title); the page starts with those of the user's last run picked, but for
+any deleted on YouTube since.
+
+For each video in the picked playlists:
+
+- One the user does not have is added with what YouTube says of it (name,
+  channel, category, length, upload day, views). A playlist does not say
+  when a video was watched, only when it was put in the playlist, so a
+  video it adds has no date.
+- One the user has is not added again. Its channel, category, length,
+  upload day and views are set to what YouTube says now, and it gets
+  YouTube's name only when it has none; what the user wrote (name, rating,
+  review, device, date) is kept.
+- One YouTube no longer has (deleted, private) is added with its id only,
+  marked unavailable; one the user has keeps what was known of it and is
+  marked unavailable.
+
+It never removes: a video taken out of a playlist since stays.
 
 ## YouTube details
 
-`youtube-details` gives YouTube's details (channel, category, length,
-upload day, views) to the user's YouTube videos that have none: no channel,
-or no length. Those are videos that came with a name only (a watch history
-that had no details for them), and the ones YouTube no longer had, asked
-about again in case it has them back. It takes no parameters and adds
-nothing; a video YouTube does not have is marked unavailable and keeps what
-was known of it, and what the user wrote is never changed. It reads YouTube
-through the same connection as the playlists, so a run again asks only
-about the videos still without details.
+`youtube-details` brings in no videos: it completes the ones the user
+already has. It takes no parameters. It picks every YouTube video of the
+user's that has no channel or no length, whatever it came from and
+whatever playlist it is in, and asks YouTube about exactly those. They are
+the videos that came with a name only (a watch history that had no details
+for them) and the ones YouTube did not have at an earlier run, asked about
+again in case it has them back.
+
+Each is then treated as a video the user has is treated by
+`youtube-playlists`, by the same code: YouTube's details are set, a name is
+given only to one without, a video YouTube does not have is marked
+unavailable and keeps what was known of it, and what the user wrote is
+never changed. It reads YouTube through the same connection as the
+playlists. A video that got its details is not asked about again; one
+YouTube still does not have is, at every run.
+
+## Which of the two
+
+| | YouTube playlists | YouTube details |
+| --- | --- | --- |
+| Adds videos | yes, those of the picked playlists | never |
+| Which videos it looks at | every video in the picked playlists | the user's own that have no channel or no length |
+| Parameters | the playlists | none |
+| Details of a video the user has | set to YouTube's, for those in the picked playlists | set to YouTube's, for those that lack them |
 
 ## Connecting YouTube
 

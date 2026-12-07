@@ -124,9 +124,12 @@ IMPORTER = register(Importer(
     name="youtube-playlists",
     title="YouTube playlists",
     description=(
-        "The videos of playlists of your YouTube account, as videos you watched. Only the ones you do not have are "
-        "added; the ones you have get YouTube's details as they are now and keep your rating, review and date. "
-        "Safe to run again: it only ever adds."
+        "Brings in new videos. You pick playlists of your YouTube account (your liked videos among them), and every "
+        "video in them that you do not have here is added, as a video you watched, with no date: a playlist does not "
+        "say when you watched it. The videos in them that you already have are not added again; they get YouTube's "
+        "channel, category, length, upload day and views as they are now, and keep your name, rating, review, device "
+        "and date. A video taken out of a playlist stays here. To fill in videos you already have, whatever playlist "
+        "they are in, use YouTube details instead."
     ),
     dataset="youtube",
     params=(
