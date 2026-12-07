@@ -97,7 +97,7 @@ migration, run before its deploy (`doc/deploy.md`).
 | `evidence_kinds`, `evidence` | the 15 ways a work is known (seen in a cinema, owned on VHS, checked on IMDb) and the 2,214 marks |
 | `film_titles` | the 4,637 other titles of films |
 | `media_files` | the chapters: 5,302 file paths, in order, of 173 works |
-| `recordings` | works with no table of their own: video clips that are not on YouTube, video courses, audio lectures, shows and essays |
+| a home for the 74 works left for the end | video clips that are not on YouTube, video courses, audio lectures, shows and an essay: which tables they go to is decided in stage 14 |
 | `activities`, `activity_log` | the 104 activities and the 4,890 things done |
 | `music_plays` | the 1,495 tracks played |
 | `taught_courses` | the 156 courses taught, by category |
@@ -268,14 +268,14 @@ The largest stage: 4,722 films with 5,950 viewings.
   of a film is in a state; the number of watches equals viewings plus
   left-over reviews.
 
-### Stage 8: video clips and video courses
+### Stage 8: YouTube video clips
 
-- The 481 clips with a YouTube id into `youtube_videos` (66 are there:
-  filled, not added), with their viewings, ratings and reviews.
-- The other clips (31 TED talks and a few by URL) and the 13 video
-  courses into the new `recordings`, each with its kind, its page, its
-  viewings and its credits (38 on video courses).
-- Check done: 548 + 13 viewings and their works in a state.
+- The 480 clips with a YouTube id into `youtube_videos` (those already
+  there are filled, not added), with their 492 viewings, ratings and
+  reviews.
+- The 55 clips with no YouTube id and the 13 video courses are left for
+  stage 14.
+- Check done: 480 clips and their 492 viewings in a state.
 
 ### Stage 9: audio courses
 
@@ -301,13 +301,12 @@ The largest stage: 4,722 films with 5,950 viewings.
   its own small migration; decide before the run.
 - Authors and narrators (72 credits) into the book's texts and into
   `credits`.
-- The 3 audio lectures, 2 audio shows and 1 audio essay into
-  `recordings`.
+- The 3 audio lectures, 2 audio shows and 1 audio essay are left for
+  stage 14.
 - Chapters into `media_files`. The 39,166 chapter rows are 5,302 distinct
   ones repeated; each distinct one is imported, and its repeats are
   *merged* into it.
-- Check done: all remaining audio works, and all of `TbWkWorkChapter`, in
-  a state.
+- Check done: the audio books, and all of `TbWkWorkChapter`, in a state.
 
 ### Stage 11: books and articles
 
@@ -317,8 +316,8 @@ The largest stage: 4,722 films with 5,950 viewings.
   review); authors (22 credits) become the entry's authors.
 - ISBN and Goodreads ids fill the columns the library has; the rest go to
   `external_ids`.
-- Check done: `TbWkWork` is 100% in a state, and with it every alias,
-  external id, credit, mark, viewing, viewer and review.
+- Check done: the books and articles, and every alias, external id,
+  credit, mark, viewing, viewer and review of theirs, in a state.
 
 ### Stage 12: the activity log
 
@@ -339,7 +338,31 @@ One page each, the same way:
 - The 7 calendar names and the 27 backup dates: no table is planned;
   they stay *kept as landed* (see *Open questions*).
 
-### Stage 14: reconcile
+### Stage 14: the works left for the end
+
+The user decided on 2026-12-07 to deal with these last. They are 74
+works that fit no table My World has, landed since stage 2 and waiting:
+
+| Kind | Works | Viewings | What they are |
+| --- | --- | --- | --- |
+| Video clips with no YouTube id | 55 | 56 | 31 TED talks, 18 Google Video links (dead since 2012), 5 Linux conference talks from free-electrons.com, 1 BBC programme |
+| Video courses | 13 | 13 | 12 Great Courses titles (11 by Great Courses id, 1 by Amazon id) and 1 YouTube playlist; 38 credits |
+| Audio lectures | 3 | 3 | 5 credits |
+| Audio shows | 2 | 2 | one has a YouTube video id; 2 credits |
+| Audio essay | 1 | 1 | 1 credit |
+
+Where they go is decided when this stage is reached. The choices seen so
+far:
+
+- one new table, `recordings`, holding every kind, with a page;
+- or homes that are mostly there: the Great Courses video courses beside
+  the audio courses, marked as video; the show and the playlist that are
+  on YouTube in the YouTube tables; and a table of talks for the rest.
+
+Check done: `TbWkWork` is 100% in a state, and with it every alias,
+external id, credit, mark, viewing, viewer and review.
+
+### Stage 15: reconcile
 
 - `check_mysql_import.py` must show every row of every table in a state,
   and exit zero.
@@ -351,7 +374,7 @@ One page each, the same way:
   random, compared field by field with MySQL.
 - A second full run must add nothing and change nothing.
 
-### Stage 15: enrich and document
+### Stage 16: enrich and document
 
 - Run the existing enrichers on what arrived (film details and posters,
   book details, pictures of people and devices). What stays missing is
@@ -361,7 +384,7 @@ One page each, the same way:
   migrations), `doc/views.md` and `doc/checks.md` (the new pages and
   checks).
 
-### Stage 16: retire the source
+### Stage 17: retire the source
 
 Only on an explicit decision, and not part of the import:
 
@@ -376,13 +399,13 @@ Where every table goes. "Landed" means the row stays readable in
 
 | Old table | Goes to | Stage |
 | --- | --- | --- |
-| `TbWkWork` | `films`, `youtube_videos`, `recordings`, `audio_courses`, `audio_books` and versions, `library_works`, by type | 7 to 11 |
+| `TbWkWork` | `films`, `youtube_videos`, `audio_courses`, `audio_books` and versions, `library_works`, by type; the 74 left for the end as stage 14 decides | 7 to 11, 14 |
 | `TbWkWorkAlias` | `film_titles` | 7 |
 | `TbWkWorkExternal` | the id columns My World has, and `external_ids` | 7 to 11 |
 | `TbWkWorkContrib` | `credits`, and the lecturer, author and director fields | 7 to 11 |
 | `TbWkWorkAuthorization` | `evidence` | 7 |
 | `TbWkWorkChapter` | `media_files` | 9, 10 |
-| `TbWkWorkView` | `film_watches`, `youtube_videos`, `recordings`, `audio_courses`, `audio_book_listens`, `library_reads` | 7 to 11 |
+| `TbWkWorkView` | `film_watches`, `youtube_videos`, `audio_courses`, `audio_book_listens`, `library_reads`; those of the 74 left for the end as stage 14 decides | 7 to 11, 14 |
 | `TbWkWorkViewPerson` | companions of the watch; the user's own row is the watch itself | 7 to 11 |
 | `TbWkWorkReview` | rating and review of the watch, listen or reading | 7 to 11 |
 | `TbWkWorkType` | the routing above | 3 |
@@ -428,9 +451,6 @@ otherwise:
    many cinema tickets were bought.
 4. **Time zone.** Old times are assumed to be Israel local time.
 5. **Calendar names and backup dates.** Assumed: landed only, no page.
-6. **One table or several for the leftovers.** `recordings` holds five
-   small kinds of work together. Assumed acceptable; the alternative is a
-   table for each.
 
 ## Decided
 
@@ -440,3 +460,6 @@ Settled by the user on 2026-12-07:
   watch into a reference to `locations`.
 - **The archive is not committed to git.** The dump of stage 0 goes into
   no repository; it is kept in the project's private bucket.
+- **The works that fit no table are dealt with at the end.** The 74 of
+  stage 14 wait, landed, until every other stage is done; whether they
+  get one table or several is decided then.
