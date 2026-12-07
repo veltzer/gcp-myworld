@@ -46,7 +46,7 @@ IMPORTER = register(Importer(
     name="youtube-details",
     title="YouTube details",
     description=(
-        "Brings in no videos; it completes the ones already here. It takes every YouTube video of yours that has no "
+        "Brings in no new videos; it only completes the ones already here. It takes every YouTube video of yours that has no "
         "channel or no length, wherever it came from (a watch history that had only its name, or one YouTube did not "
         "have last time), and asks YouTube for its channel, category, length, upload day and views, and for its name "
         "when it has none. A video YouTube no longer has is marked so and keeps what was known. Your name, rating, "

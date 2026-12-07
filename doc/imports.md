@@ -148,7 +148,7 @@ It never removes: a video taken out of a playlist since stays.
 
 ## YouTube details
 
-`youtube-details` brings in no videos: it completes the ones the user
+`youtube-details` brings in no new videos: it only completes the ones the user
 already has. It takes no parameters. It picks every YouTube video of the
 user's that has no channel or no length, whatever it came from and
 whatever playlist it is in, and asks YouTube about exactly those. They are
