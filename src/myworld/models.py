@@ -2226,6 +2226,47 @@ class SharedView(Base):
     owner: Mapped[User] = relationship()
 
 
+# what became of a row of the old database: landed (here as it was, and no more yet), imported (it became
+# a row of a table of ours), merged (it was folded into a row that was there), kept (it stays as landed, for good)
+LEGACY_LANDED = "landed"
+LEGACY_IMPORTED = "imported"
+LEGACY_MERGED = "merged"
+LEGACY_KEPT = "kept"
+LEGACY_STATES = (LEGACY_LANDED, LEGACY_IMPORTED, LEGACY_MERGED, LEGACY_KEPT)
+# the states that say a row is accounted for: one that is only landed still waits
+LEGACY_SETTLED = (LEGACY_IMPORTED, LEGACY_MERGED, LEGACY_KEPT)
+
+
+class LegacyRow(Base):
+    """
+    A row of the old MySQL database (plan.md), as it was: the table it was
+    in (source_table), its id there (source_id) and all its columns (data),
+    values unchanged. Landed by scripts/import_mysql.py before anything is
+    read out of it, so nothing of the old database is lost whatever becomes
+    of the rest of the import. A row is here once, by its table and id, so
+    landing again adds nothing.
+
+    state says what became of it, and target_table and target_id which row
+    it became (imported) or was folded into (merged); both are empty while
+    it is only landed, and for one kept as landed. The import is whole when
+    no row is left landed (scripts/check_mysql_import.py).
+    """
+    __tablename__ = "legacy_rows"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "source_table", "source_id", name="uq_legacy_row_source"),
+        CheckConstraint(f"state IN ({', '.join(repr(s) for s in LEGACY_STATES)})", name="ck_legacy_row_state"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    source_table: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    data: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    state: Mapped[str] = mapped_column(String(10), nullable=False, default=LEGACY_LANDED)
+    target_table: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    target_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
 def database_url() -> str:
     """
     Where the data lives.
@@ -2258,7 +2299,7 @@ def make_engine(url: str | None = None) -> Engine:
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0044"
+SCHEMA_REVISION = "0045"
 
 
 def prepare_schema(engine: Engine) -> None:

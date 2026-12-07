@@ -1079,6 +1079,9 @@ The Imports page and its API are in `imports.md`.
   importers (a sealed refresh token), `audible_connections`: the Audible
   account (My World's device's sealed tokens), and `import_runs`, each run of an
   importer (see `imports.md`).
+    - `legacy_rows`: the rows of the old MySQL database as they were,
+  each with what became of it (`plan.md`; `scripts/import_mysql.py`
+  lands them, `scripts/check_mysql_import.py` counts them).
     - the user's own enumerations: `organization_types`, `person_types`,
   `relation_types`, `person_relation_types`, `devices`.
     - `person_relations`: one person's relation to another (`person_id`

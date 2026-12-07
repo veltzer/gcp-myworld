@@ -2,7 +2,7 @@
 
 A plan for bringing everything in the old local MySQL database `myworld`
 (MySQL 8.4, 47 tables, last written in May 2019) into My World, in stages,
-without losing any of it. Stage 0 is done; nothing after it is.
+without losing any of it. Stages 0 and 1 are done; nothing after them is.
 
 ## What "nothing lost" means
 
@@ -168,6 +168,27 @@ work can stop between any two.
 - Tests with a small MySQL-shaped fixture, as `tests/world_test.py` does
   for the YAML importers.
 - Check done: an empty run works, locally and as a dry run on production.
+
+**Done on 2026-12-07.**
+
+- `legacy_rows` (migration 0045, an add): the account it is of, the
+  source table, the id there, the row as JSON, the state, and the table
+  and id it became. A row is there once per account by table and id.
+  Every table of the old database has an integer `id` as its primary
+  key, so the source id is an integer.
+- `scripts/legacy.py` is what the two scripts share: the old database as
+  a source (its tables, the ids of a table's rows), read through
+  `pymysql`, and the tally of each table. The tests give it a source
+  that is not MySQL.
+- `scripts/import_mysql.py --email ...` with no stage flag says what the
+  old database has and what is here, and changes nothing. A stage is a
+  flag, a line of help and a function; there is none yet, stage 2 adds
+  the first. `--dry-run` does the stages and rolls them back.
+- `scripts/check_mysql_import.py --email ...` prints, per table, the
+  rows of the source, those here in each state, those missing, and those
+  here that the source does not have (unknown), and ends with 1 until
+  nothing is missing, merely landed or unknown.
+- `tests/legacy_test.py`.
 
 ### Stage 2: land every row
 

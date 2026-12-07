@@ -23,10 +23,13 @@ dependencies = [
 dev = [
     "alembic",
     "chess",
+    # reads the old MySQL database (scripts/import_mysql.py, plan.md); MIT
+    "pymysql",
     "pyrefly",
     "pytest",
     "pyyaml",
     "ruff",
+    "types-PyMySQL",
     "types-PyYAML",
     "types-WebTest",
     "types-requests",

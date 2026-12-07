@@ -1,0 +1,104 @@
+#!/usr/bin/env python
+
+"""
+Bring the old MySQL database into My World, for one user, in stages (plan.md).
+
+  scripts/import_mysql.py --email me@example.com                 only say what the old database has and what is here
+  scripts/import_mysql.py --email me@example.com --STAGE ...     do these stages, in the order of the plan
+  scripts/import_mysql.py --email me@example.com --dry-run ...   do it all and say what was done, then roll it back
+
+Every row of the old database lands first, as it was (legacy_rows), and is
+then turned into rows of the tables of My World; scripts/check_mysql_import.py
+says how far that is. The stages add what is missing and fill what is empty:
+they keep every id, change nothing that was typed in the app, and may be run
+again. The old database is only read.
+
+The old database is the local MySQL one (--mysql-socket, --mysql-user,
+--mysql-database), read as the user running this. The database written is
+DATABASE_URL (default: the local sqlite file); for Cloud SQL run it through
+the proxy: scripts/with_cloud_db.sh scripts/import_mysql.py ...
+"""
+
+import argparse
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+# the myworld package is in src/, not installed: find it from any directory, no PYTHONPATH needed
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from sqlalchemy.orm import Session
+
+import legacy
+from myworld.models import make_engine
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+    from sqlalchemy.engine import Engine
+
+    from myworld.models import User
+
+
+@dataclass(frozen=True)
+class Stage:
+    """ A stage of the plan: the flag that asks for it, what it does in a line, and the function that does it (it does not commit) and counts what it did. """
+
+    flag: str
+    what: str
+    run: Callable[[Session, User, legacy.Source], dict[str, int]]
+
+
+# the stages there are, in the order they are done in. None is written yet: stage 2 of the plan is the first
+STAGES: tuple[Stage, ...] = ()
+
+
+def import_mysql(engine: Engine, source: legacy.Source, email: str, stages: Sequence[Stage], *, dry_run: bool) -> int:
+    """ Do the stages for the account of email, say what the old database has and what is here, and commit (or roll back, for a dry run). """
+    with Session(engine) as session:
+        try:
+            owner = legacy.find_owner(session, email)
+            done = [(stage, stage.run(session, owner, source)) for stage in stages]
+            session.flush()
+            whole = legacy.total(legacy.tallies(session, owner, source))
+        except legacy.LegacyError as e:
+            print(f"import_mysql: {e}", file=sys.stderr)
+            return 1
+        who = f"{owner.email} (account {owner.id})"
+        if dry_run:
+            session.rollback()
+        else:
+            session.commit()
+    print(f"{source.describe()} into {engine.url.render_as_string(hide_password=True)}, for {who}")
+    for stage, counts in done:
+        print(f"--{stage.flag}: {', '.join(f'{count:,} {what}' for what, count in counts.items()) or 'nothing to do'}")
+    if not done:
+        print(f"no stage was asked for, so nothing was changed. The stages: {', '.join('--' + stage.flag for stage in STAGES) or 'none is written yet'}")
+    print(f"{whole.table}, {legacy.summary(whole)}{' (dry run: rolled back)' if dry_run and done else ''}")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0].strip() if __doc__ else None)
+    parser.add_argument("--email", required=True, help="email of the account the old database is of")
+    parser.add_argument("--dry-run", action="store_true", help="do it all and print what was done, then roll it back")
+    legacy.add_source_arguments(parser)
+    for stage in STAGES:
+        parser.add_argument(f"--{stage.flag}", action="store_true", help=stage.what)
+    args = parser.parse_args()
+    try:
+        source = legacy.open_source(args)
+    except legacy.LegacyError as e:
+        print(f"import_mysql: {e}", file=sys.stderr)
+        return 1
+    try:
+        return import_mysql(
+            make_engine(), source, args.email, [stage for stage in STAGES if getattr(args, stage.flag.replace("-", "_"))], dry_run=args.dry_run
+        )
+    finally:
+        source.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
