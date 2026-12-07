@@ -123,9 +123,8 @@ work can stop between any two.
 - Dump the whole database, schema and data, with `mysqldump
   --single-transaction --hex-blob`, and record its SHA-256 and the row
   count of every table.
-- Keep the dump outside this repository, which is public: in the private
-  `~/git/data` repository, and a second copy in the project's private
-  bucket.
+- Keep the dump out of git altogether: it is committed to no repository,
+  public or private. It lives in the project's private bucket.
 - Restore the dump into a scratch MySQL schema and compare the counts, to
   know the archive is whole.
 - Check done: the dump restores, and its counts equal the live counts.
@@ -429,11 +428,15 @@ otherwise:
    many cinema tickets were bought.
 4. **Time zone.** Old times are assumed to be Israel local time.
 5. **Calendar names and backup dates.** Assumed: landed only, no page.
-6. **Locations as a table.** Stage 6 turns the location text on every
-   watch into a reference. Assumed wanted; the alternative is to keep the
-   text and store the old slugs and remarks only in the landed rows.
-7. **One table or several for the leftovers.** `recordings` holds five
+6. **One table or several for the leftovers.** `recordings` holds five
    small kinds of work together. Assumed acceptable; the alternative is a
    table for each.
-8. **Where the archive lives.** Assumed: `~/git/data` and the private
-   bucket.
+
+## Decided
+
+Settled by the user on 2026-12-07:
+
+- **Locations are a table.** Stage 6 turns the location text on every
+  watch into a reference to `locations`.
+- **The archive is not committed to git.** The dump of stage 0 goes into
+  no repository; it is kept in the project's private bucket.
