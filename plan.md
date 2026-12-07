@@ -2,7 +2,7 @@
 
 A plan for bringing everything in the old local MySQL database `myworld`
 (MySQL 8.4, 47 tables, last written in May 2019) into My World, in stages,
-without losing any of it. Nothing here is done yet.
+without losing any of it. Stage 0 is done; nothing after it is.
 
 ## What "nothing lost" means
 
@@ -128,6 +128,29 @@ work can stop between any two.
 - Restore the dump into a scratch MySQL schema and compare the counts, to
   know the archive is whole.
 - Check done: the dump restores, and its counts equal the live counts.
+
+**Done on 2026-12-07.**
+
+- The dump is `myworld.sql.gz` in
+  `gs://veltzer-myworld-id-archive/mysql-myworld/2026-12-07/`, with a
+  `MANIFEST.txt` beside it: how it was made, its hashes, and the row count
+  and `CHECKSUM TABLE` of every table.
+- SHA-256 of `myworld.sql`, uncompressed (27,113,853 bytes):
+  `4049eac3d269d0f23732c52ba91f2a0631587509480cf20b8a49d9f8718e97f0`.
+  Of `myworld.sql.gz` (9,330,134 bytes):
+  `28d4eed0ada08eb1e2b7a06904ee69400be4d8102e8b2040322c1705e44568b3`.
+  Both were computed again from the bucket's copy and agree.
+- 47 tables, 87,744 rows; all InnoDB, with no views, routines, triggers
+  or events.
+- It was restored into a scratch schema (dropped afterwards): the row
+  count and the `CHECKSUM TABLE` of all 47 tables equal the live ones.
+- The project had no private bucket: the images' bucket gives an object
+  to anyone who has its name. The archive has a bucket of its own
+  (`gcp_archive_bucket` in `.gcp.conf`, made by
+  `scripts/archive_bucket_setup.sh`), which nothing can be made public
+  in, which keeps older versions, and which the app has no right on.
+- The dump has no `CREATE DATABASE` or `USE`, so it restores into
+  whichever schema is named: `gunzip -c myworld.sql.gz | mysql <schema>`.
 
 ### Stage 1: the importer's frame
 

@@ -891,6 +891,21 @@ In development the bytes are files of `db.gi/images/`, beside the sqlite
 file, and the app serves them at `/images/<name>` the way the bucket
 would.
 
+## Archives
+
+What is kept whole and for good, and read by nobody but the project's
+owner, is in a second bucket (`gcp_archive_bucket` in `.gcp.conf`,
+`<project>-archive`). `scripts/archive_bucket_setup.sh` makes it; run it
+once. Unlike the images' bucket:
+
+- nothing in it can be made public (public access prevention is enforced)
+- an object written over or deleted is kept as an older version
+- the service account has no right on it: the app never reads or writes
+  it. Archives are written and read with `gcloud storage`, by hand.
+
+The dump of the old MySQL database is there, under `mysql-myworld/`, with
+its manifest (`plan.md`, stage 0). It is in no git repository.
+
 ## Pages and API
 
 The HTML under `src/myworld/html/` is static. The browser side is ES
