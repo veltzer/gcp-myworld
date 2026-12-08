@@ -4080,3 +4080,21 @@ def test_activities_and_their_log(app: webtest.TestApp) -> None:
     app.delete(f"/api/activity-log/{done['id']}")
     app.delete(f"/api/activities/{drums['id']}")
     assert app.get("/api/activities").json == []
+
+
+def test_colors_graphs_and_backups(app: webtest.TestApp) -> None:
+    """A color is told by its #rrggbb or its parts; a graph has its points; a backup is when it was made, in UTC."""
+    sign_in(app)
+    snow = app.post_json("/api/colors", {"name": "snow", "hex": "#FFFAFA"}, status=201).json
+    assert (snow["red"], snow["green"], snow["blue"], snow["hex"]) == (255, 250, 250, "#fffafa")
+    app.post_json("/api/colors", {"name": "snow", "hex": "#000000"}, status=409)
+    app.post_json("/api/colors", {"name": "dark", "hex": "black"}, status=400)
+    app.post_json("/api/colors", {"name": "dark", "red": 300, "green": 0, "blue": 0}, status=400)
+    graph = app.post_json("/api/graphs", {"name": "progress"}, status=201).json
+    assert (graph["count"], graph["points"], graph["first"]) == (0, [], "")
+    backup = app.post_json("/api/backups", {"at": "2011-06-05T03:29:46+03:00"}, status=201).json
+    assert (backup["at"], backup["name"]) == ("2011-06-05T00:29:46", "Backup of 2011-06-05 00:29 UTC")
+    app.post_json("/api/backups", {"at": "soon"}, status=400)
+    app.post_json("/api/music-plays", {"artist": "Wynton Kelly"}, status=400)
+    play = app.post_json("/api/music-plays", {"path": "/music/a/untitled.mp3"}, status=201).json
+    assert play["name"] == "untitled.mp3"

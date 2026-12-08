@@ -59,7 +59,10 @@ from myworld.models import (
     AudioBookListen,
     AudioBookVersion,
     AudioCourse,
+    Backup,
+    Calendar,
     Certification,
+    Color,
     Credit,
     CreditRole,
     Device,
@@ -72,6 +75,8 @@ from myworld.models import (
     FilmTitle,
     FilmWatch,
     Genre,
+    Graph,
+    GraphPoint,
     Image,
     Language,
     LegacyRow,
@@ -79,6 +84,7 @@ from myworld.models import (
     Location,
     MediaFile,
     MediaKind,
+    MusicPlay,
     Organization,
     Person,
     PersonRelation,
@@ -86,6 +92,7 @@ from myworld.models import (
     PersonType,
     Read,
     RelationType,
+    TaughtCourse,
     User,
     UserWork,
     Work,
@@ -2774,6 +2781,128 @@ def activity_log(run: Run) -> dict[str, int]:
     counts["of no time"] = sum(1 for _row_id, row in done if row.date_utcz is None)
     session.expire_all()
     return counts
+
+
+def _bring_keyed[T](
+    run: Run, table: str, model: type[T], key: Callable[[Any], tuple[Any, ...]] | None, make: Callable[[dict[str, Any]], T]
+) -> tuple[int, int]:
+    """
+    The rows of an old table, each the user's row of the same key here or a
+    new one made of it (each a new one, with no key): how many were added,
+    and how many were here already.
+    """
+    session, owner = run.session, run.owner
+    table_of: Any = model
+    have = (
+        {} if key is None else {key(row): row for row in session.scalars(select(table_of).where(table_of.owner_id == owner.id))}
+    )
+    added: list[tuple[int, Any]] = []
+    merged: list[tuple[int, Any]] = []
+    for row_id, old in landed(run, table):
+        new = make(old)
+        found = None if key is None else have.get(key(new))
+        if found is None:
+            session.add(new)
+            if key is not None:
+                have[key(new)] = new
+            added.append((row_id, new))
+        else:
+            merged.append((row_id, found))
+    session.flush()
+    settle_many(run, LEGACY_IMPORTED, table_of.__tablename__, [(row_id, row.id, "") for row_id, row in added])
+    settle_many(run, LEGACY_MERGED, table_of.__tablename__, [(row_id, row.id, "") for row_id, row in merged])
+    return len(added), len(merged)
+
+
+def smaller_sets(run: Run) -> dict[str, int]:
+    """
+    Stage 13 of the plan: the smaller sets. The music the user played (a
+    row each, when, what its tags say and its file), the courses they teach
+    (each the one of its category and name here, or a new one), the graph
+    and its points, the named colors, the calendars (each by its name) and
+    the backups (each by when it was made).
+    """
+    owner = run.owner
+    counts: dict[str, int] = {}
+
+    def play(old: dict[str, Any]) -> MusicPlay:
+        when = old_time(old["date"])
+        return MusicPlay(
+            owner_id=owner.id,
+            **{tag: (old[tag] or "").strip() for tag in ("title", "track", "artist", "album", "year", "genre", "comment")},
+            path=old["filename"] or "",
+            date_utcz=when,
+            date_timezone=ISRAEL.key if when is not None else "",
+        )
+
+    # a play is never one here already: each time is its own
+    counts["music plays added"], _ = _bring_keyed(run, "TbMsHearing", MusicPlay, None, play)
+    counts["courses taught added"], counts["courses taught already there"] = _bring_keyed(
+        run,
+        "TbBsCourses",
+        TaughtCourse,
+        lambda c: (names.key(c.category), names.key(c.name)),
+        lambda old: TaughtCourse(owner_id=owner.id, category=old["category"].strip(), name=old["name"].strip()),
+    )
+    counts["graphs added"], counts["graphs already there"] = _bring_keyed(
+        run,
+        "TbGraph",
+        Graph,
+        lambda g: (g.name,),
+        lambda old: Graph(owner_id=owner.id, name=old["name"], description=old["description"] or "", remark=old["remark"] or ""),
+    )
+    counts["graph points added"] = _bring_graph_points(run)
+    counts["colors added"], counts["colors already there"] = _bring_keyed(
+        run,
+        "TbRsColor",
+        Color,
+        lambda c: (c.name,),
+        lambda old: Color(
+            owner_id=owner.id,
+            name=old["name"],
+            red=old["red"],
+            green=old["green"],
+            blue=old["blue"],
+            added_utcz=old_time(old["added"]),
+        ),
+    )
+    counts["calendars added"], counts["calendars already there"] = _bring_keyed(
+        run,
+        "TbClCalendar",
+        Calendar,
+        lambda c: (names.key(c.name),),
+        lambda old: Calendar(owner_id=owner.id, name=old["name"].strip()),
+    )
+
+    def backup(old: dict[str, Any]) -> Backup:
+        when = old_time(old["backupDate"])
+        if when is None:
+            raise LegacyError(f"TbBackup {old['id']}: a backup that says no time")
+        return Backup(owner_id=owner.id, at_utcz=when)
+
+    counts["backups added"], counts["backups already there"] = _bring_keyed(
+        run, "TbBackup", Backup, lambda b: (b.at_utcz,), backup
+    )
+    run.session.expire_all()
+    return counts
+
+
+def _bring_graph_points(run: Run) -> int:
+    """Each sample of an old graph a point of the graph it became: when, its value and its tag."""
+    graphs = targets(run, "TbGraph")
+    points: list[tuple[int, GraphPoint]] = []
+    for row_id, old in landed(run, "TbGraphData"):
+        if old["graphId"] not in graphs:
+            raise LegacyError(f"TbGraphData {old['id']}: its graph {old['graphId']} is not here")
+        when = old_time(old["dt"])
+        if when is None:
+            raise LegacyError(f"TbGraphData {old['id']}: a point that says no time")
+        point = GraphPoint(graph_id=graphs[old["graphId"]], at_utcz=when, value=old["value"], tag=old["tag"] or "")
+        run.session.add(point)
+        points.append((row_id, point))
+    run.session.flush()
+    settle_many(run, LEGACY_IMPORTED, GraphPoint.__tablename__, [(row_id, point.id, "") for row_id, point in points])
+    return len(points)
 
 
 def books_and_articles(run: Run) -> dict[str, int]:

@@ -1905,6 +1905,136 @@ class ActivityDone(_Dated, Base):
     remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
 
 
+class MusicPlay(_Dated, Base):
+    """
+    A track of music the user played, and when (_Dated): what its file's
+    tags say (title, track, artist, album, year, genre, comment) and the
+    file itself (path, where the user keeps it). The Music played page;
+    brought from the old MySQL database (plan.md, stage 13).
+    """
+
+    __tablename__ = "music_plays"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(300), nullable=False, default="", server_default="")
+    # as the tags write them: "1", "01/12"; a year "1963"
+    track: Mapped[str] = mapped_column(String(100), nullable=False, default="", server_default="")
+    artist: Mapped[str] = mapped_column(String(300), nullable=False, default="", server_default="")
+    album: Mapped[str] = mapped_column(String(300), nullable=False, default="", server_default="")
+    year: Mapped[str] = mapped_column(String(20), nullable=False, default="", server_default="")
+    genre: Mapped[str] = mapped_column(String(100), nullable=False, default="", server_default="")
+    comment: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    path: Mapped[str] = mapped_column(String(1024), nullable=False, default="", server_default="")
+
+    @property
+    def name(self) -> str:
+        """The title, or the file's name for a track with none."""
+        return self.title or self.path.rsplit("/", 1)[-1]
+
+
+class TaughtCourse(Base):
+    """
+    A course the user teaches, in its category: "Java" "Programming",
+    "Linux" "Device drivers". The Courses taught page; brought from the old
+    MySQL database (plan.md, stage 13).
+    """
+
+    __tablename__ = "taught_courses"
+    __table_args__ = (UniqueConstraint("owner_id", "category", "name", name="uq_taught_course"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    category: Mapped[str] = mapped_column(String(100), nullable=False, default="", server_default="")
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+
+
+class Graph(Base):
+    """
+    A series of numbers the user measured over time ("openbook_progress"),
+    each a GraphPoint. The Graphs page draws it; brought from the old MySQL
+    database (plan.md, stage 13).
+    """
+
+    __tablename__ = "graphs"
+    __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_graph_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    points: Mapped[list[GraphPoint]] = relationship(
+        back_populates="graph", cascade="all, delete-orphan", order_by=lambda: (GraphPoint.at_utcz, GraphPoint.id)
+    )
+
+
+class GraphPoint(Base):
+    """One sample of a graph: when (UTC), its value, and the tag it was taken at (the old database's: a commit's hash)."""
+
+    __tablename__ = "graph_points"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    graph_id: Mapped[int] = mapped_column(
+        ForeignKey("graphs.id", ondelete="CASCADE", name="fk_graph_points_graph_id"), nullable=False, index=True
+    )
+    graph: Mapped[Graph] = relationship(back_populates="points")
+    at_utcz: Mapped[dt.datetime] = mapped_column(DateTime, nullable=False)
+    value: Mapped[int] = mapped_column(Integer, nullable=False)
+    tag: Mapped[str] = mapped_column(String(256), nullable=False, default="", server_default="")
+
+
+class Color(Base):
+    """
+    A named color ("ghost white": 248, 248, 255), and when it was added.
+    The Colors page; brought from the old MySQL database (plan.md, stage
+    13), which had the X11 color names.
+    """
+
+    __tablename__ = "colors"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "name", name="uq_color_name"),
+        CheckConstraint(
+            "red BETWEEN 0 AND 255 AND green BETWEEN 0 AND 255 AND blue BETWEEN 0 AND 255", name="ck_color_components"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    red: Mapped[int] = mapped_column(Integer, nullable=False)
+    green: Mapped[int] = mapped_column(Integer, nullable=False)
+    blue: Mapped[int] = mapped_column(Integer, nullable=False)
+    added_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class Calendar(Base):
+    """A calendar the user keeps ("Personal", "Tasks"): its name. The Calendars page; from the old MySQL database (plan.md, stage 13)."""
+
+    __tablename__ = "calendars"
+    __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_calendar_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+
+
+class Backup(Base):
+    """A backup the user made, when (UTC), and a remark. The Backups page; from the old MySQL database (plan.md, stage 13)."""
+
+    __tablename__ = "backups"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    at_utcz: Mapped[dt.datetime] = mapped_column(DateTime, nullable=False)
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+
+    @property
+    def name(self) -> str:
+        """When it was made, in UTC, to the minute."""
+        return f"Backup of {self.at_utcz:%Y-%m-%d %H:%M} UTC"
+
+
 def location_named(session: Session, owner_id: int, name: str) -> Location | None:
     """
     The owner's location of that name, made (and added to the session) the
@@ -3037,7 +3167,7 @@ def make_engine(url: str | None = None) -> Engine:
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0057"
+SCHEMA_REVISION = "0058"
 
 
 def prepare_schema(engine: Engine) -> None:

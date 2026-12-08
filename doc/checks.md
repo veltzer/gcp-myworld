@@ -235,6 +235,27 @@ By dataset: the key is the page's name in the app (`#book`) and what
 - `activity-log-places`: every logged activity says where it was done.
 - `activities-done`: every activity was done at least once.
 
+### Music played (`music-plays`)
+
+- `music-play-titles`: every track played has a title (some files the old
+  log read had none in their tags).
+- `music-play-genres`: every track played has a genre, which its page
+  filters by.
+
+### Graphs (`graphs`)
+
+- `graph-points`: every graph has at least one point to draw.
+
+### Courses taught, colors, calendars and backups (`taught-courses`, `colors`, `calendars`, `backups`)
+
+- `taught-course-categories`: every course taught is in a category, which
+  its page filters by.
+- `color-names`: no color is the same one twice under a name written two
+  ways ("ghost white" and
+  `GhostWhite`).
+- `calendar-names`: no two calendars have one name but for case and spaces.
+- `backup-times`: no backup is recorded twice (two in the same minute).
+
 ### Trips, lectures and rallies (`trips`, `lectures`, `rallies`)
 
 - `trip-company`, `lecture-company`, `rally-company`: every trip, lecture

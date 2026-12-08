@@ -29,7 +29,10 @@ from myworld.models import (
     AudioBookListen,
     AudioBookVersion,
     AudioCourse,
+    Backup,
+    Calendar,
     Certification,
+    Color,
     Credit,
     CreditRole,
     Device,
@@ -40,6 +43,8 @@ from myworld.models import (
     Film,
     FilmWatch,
     Genre,
+    Graph,
+    GraphPoint,
     Image,
     Language,
     LegacyRow,
@@ -48,12 +53,14 @@ from myworld.models import (
     Login,
     MediaFile,
     MediaKind,
+    MusicPlay,
     Organization,
     Person,
     PersonRelation,
     PersonRelationType,
     Read,
     RelationType,
+    TaughtCourse,
     User,
     UserWork,
     Work,
@@ -488,7 +495,7 @@ def test_a_run_with_no_stage_reads_both_and_changes_nothing(
     assert out[0] == f"a fake MySQL into sqlite://, for {EMAIL} (account {owner_id})"
     assert (
         out[1]
-        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations, --films, --youtube, --courses, --books, --library, --activities"
+        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations, --films, --youtube, --courses, --books, --library, --activities, --smaller"
     )
     assert out[2] == "4 tables, 6 rows: 0 landed, 0 imported, 0 merged, 0 kept, 6 not here yet"
 
@@ -2522,6 +2529,129 @@ def test_a_dry_run_of_the_activity_log_adds_none(engine: Engine) -> None:
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(ActivityDone)) == 0
     assert became(engine, "TbTdDone")[1][0] == LEGACY_LANDED
+
+
+# ─── stage 13: the smaller sets ──────────────────────────────────────────────
+
+SMALLER = [stage for stage in import_mysql.STAGES if stage.flag == "smaller"]
+
+TRACK = "/music/Wynton Kelly/Comin' In The Back Door/01 Little Tracy.mp3"
+
+# old: two tracks played, three courses (one here), a graph of two points, two colors, two calendars (one here), a backup
+SMALL: dict[str, list[dict[str, Any]]] = {
+    "TbMsHearing": [
+        {
+            "id": 1,
+            "title": "Little Tracy",
+            "track": "1",
+            "artist": "Wynton Kelly",
+            "album": "Comin' In The Back Door",
+            "comment": "",
+            "year": "1963",
+            "genre": "Jazz",
+            "filename": TRACK,
+            "date": "2011-04-24 09:42:12",
+        },
+        {
+            "id": 2,
+            "title": None,
+            "track": None,
+            "artist": "Wynton Kelly",
+            "album": None,
+            "comment": None,
+            "year": None,
+            "genre": None,
+            "filename": "/music/untitled.mp3",
+            "date": "2011-04-24 09:44:52",
+        },
+    ],
+    "TbBsCourses": [
+        {"id": 1, "category": "Java", "name": "Programming"},
+        {"id": 2, "category": "Java", "name": "Extreme"},
+        {"id": 3, "category": "Linux", "name": "Programming"},
+    ],
+    "TbGraph": [{"id": 40, "name": "openbook_progress", "description": None, "remark": None}],
+    "TbGraphData": [
+        {"id": 24950, "dt": "2010-06-25 21:12:19", "value": 37, "tag": "d207d350", "graphId": 40},
+        {"id": 24951, "dt": "2010-06-25 21:12:41", "value": 35, "tag": "4624d93d", "graphId": 40},
+    ],
+    "TbRsColor": [
+        {"id": 1, "name": "snow", "added": "2010-02-11 05:47:26", "red": 255, "green": 250, "blue": 250},
+        {"id": 2, "name": "ghost white", "added": "2010-02-11 05:47:26", "red": 248, "green": 248, "blue": 255},
+    ],
+    "TbClCalendar": [{"id": 1, "name": "Interbit"}, {"id": 6, "name": "Personal"}],
+    "TbBackup": [{"id": 1, "backupDate": "2011-06-05 00:29:46"}],
+}
+
+
+def run_smaller(engine: Engine, *, dry_run: bool = False) -> int:
+    return import_mysql.import_mysql(engine, FakeSource(SMALL), EMAIL, SMALLER, dry_run=dry_run)
+
+
+@pytest.fixture(name="small")
+def fixture_small(engine: Engine, admin_id: int) -> dict[str, int]:
+    """The smaller sets landed, and ours: the course Java Programming and the calendar Personal."""
+    with Session(engine) as session:
+        java = TaughtCourse(owner_id=admin_id, category="Java", name="programming")
+        personal = Calendar(owner_id=admin_id, name="personal")
+        session.add_all([java, personal])
+        session.commit()
+        ids = {"java": java.id, "personal": personal.id}
+    land = [stage for stage in import_mysql.STAGES if stage.flag == "land"]
+    assert import_mysql.import_mysql(engine, FakeSource(SMALL), EMAIL, land, dry_run=False) == 0
+    return ids
+
+
+def test_the_smaller_sets_are_each_a_table_of_ours(engine: Engine, small: dict[str, int]) -> None:
+    assert run_smaller(engine) == 0
+    with Session(engine) as session:
+        plays = session.scalars(select(MusicPlay).order_by(MusicPlay.id)).all()
+        assert [(p.name, p.artist, p.genre, p.path, str(p.date_utcz)) for p in plays] == [
+            ("Little Tracy", "Wynton Kelly", "Jazz", TRACK, "2011-04-24 06:42:12"),
+            ("untitled.mp3", "Wynton Kelly", "", "/music/untitled.mp3", "2011-04-24 06:44:52"),
+        ]
+        courses = session.scalars(select(TaughtCourse).order_by(TaughtCourse.id)).all()
+        assert [(c.id == small["java"], c.category, c.name) for c in courses] == [
+            (True, "Java", "programming"),
+            (False, "Java", "Extreme"),
+            (False, "Linux", "Programming"),
+        ]
+        [graph] = session.scalars(select(Graph)).all()
+        assert [(str(p.at_utcz), p.value, p.tag) for p in graph.points] == [
+            ("2010-06-25 18:12:19", 37, "d207d350"),
+            ("2010-06-25 18:12:41", 35, "4624d93d"),
+        ]
+        assert [(c.name, c.red, c.green, c.blue) for c in session.scalars(select(Color).order_by(Color.id))] == [
+            ("snow", 255, 250, 250),
+            ("ghost white", 248, 248, 255),
+        ]
+        assert sorted(c.name for c in session.scalars(select(Calendar))) == ["Interbit", "personal"]
+        assert [str(b.at_utcz) for b in session.scalars(select(Backup))] == ["2011-06-04 21:29:46"]
+    assert became(engine, "TbBsCourses")[1] == (LEGACY_MERGED, "taught_courses", small["java"], "")
+    assert became(engine, "TbClCalendar")[6] == (LEGACY_MERGED, "calendars", small["personal"], "")
+    assert {state for state, *_ in became(engine, "TbGraphData").values()} == {LEGACY_IMPORTED}
+    assert {table for _state, table, *_ in became(engine, "TbGraphData").values()} == {"graph_points"}
+
+
+@pytest.mark.usefixtures("small")
+def test_the_smaller_sets_again_change_nothing(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run_smaller(engine) == 0
+    capsys.readouterr()
+    assert run_smaller(engine) == 0
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(MusicPlay)) == 2
+        assert session.scalar(select(func.count()).select_from(GraphPoint)) == 2
+    out = capsys.readouterr().out
+    assert "0 music plays added, 0 courses taught added, 0 courses taught already there" in out
+    assert "0 backups added, 0 backups already there" in out
+
+
+@pytest.mark.usefixtures("small")
+def test_a_dry_run_of_the_smaller_sets_adds_none(engine: Engine) -> None:
+    assert run_smaller(engine, dry_run=True) == 0
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(MusicPlay)) == 0
+    assert became(engine, "TbMsHearing")[1][0] == LEGACY_LANDED
 
 
 def test_a_film_says_its_titles_its_people_and_how_it_is_known(app: webtest.TestApp, engine: Engine) -> None:

@@ -108,6 +108,11 @@ STAGES: tuple[Stage, ...] = (
         "stage 12: the activity log: each old activity the one of its name here or a new one, and each thing done a row of the log",
         legacy.activity_log,
     ),
+    Stage(
+        "smaller",
+        "stage 13: the smaller sets: music played, courses taught, the graph and its points, colors, calendars and backups",
+        legacy.smaller_sets,
+    ),
 )
 
 

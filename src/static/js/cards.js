@@ -325,6 +325,80 @@ function loggedActivityCard(item) {
 	return card;
 }
 
+// a track the user played: what its tags say, and when
+function musicPlayCard(item) {
+	const { card, list } = cardShell(item, [item.artist, item.album].filter(Boolean).join(" \u00b7 "));
+	detail(list, "When", formatDate(item));
+	detail(list, "Track", item.track);
+	detail(list, "Year", item.year);
+	detail(list, "Genre", item.genre);
+	detail(list, "Comment", item.comment);
+	detail(list, "File", item.path);
+	return card;
+}
+
+function taughtCourseCard(item) {
+	const { card } = cardShell(item, item.category);
+	return card;
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+
+// a graph's points as a line, oldest at the left, the axis from 0 to its highest value
+function graphLine(points) {
+	const svg = document.createElementNS(SVG, "svg");
+	svg.setAttribute("class", "graph-line");
+	svg.setAttribute("viewBox", "0 0 300 100");
+	svg.setAttribute("preserveAspectRatio", "none");
+	svg.setAttribute("role", "img");
+	const times = points.map((p) => Date.parse(p.at));
+	const [start, end] = [Math.min(...times), Math.max(...times)];
+	const top = Math.max(1, ...points.map((p) => p.value));
+	const line = document.createElementNS(SVG, "polyline");
+	line.setAttribute("points", points.map((p, i) => `${end > start ? ((times[i] - start) / (end - start)) * 300 : 150},${100 - (p.value / top) * 96}`).join(" "));
+	svg.appendChild(line);
+	svg.setAttribute("aria-label", `${points.length} points, from 0 to ${top}`);
+	return svg;
+}
+
+// a graph: its line, how many points it has and over when
+function graphCard(item) {
+	const { card, list } = cardShell(item, item.count ? `${item.count.toLocaleString()} points` : "No points");
+	if (item.points.length) {
+		card.querySelector(".world-body").insertBefore(graphLine(item.points), list);
+		const values = item.points.map((p) => p.value);
+		detail(list, "From", item.first.slice(0, 10));
+		detail(list, "To", item.last.slice(0, 10));
+		detail(list, "Values", `${Math.min(...values)} to ${Math.max(...values)} (last ${values.at(-1)})`);
+	}
+	detail(list, "Description", item.description);
+	detail(list, "Remark", item.remark);
+	return card;
+}
+
+// a named color, shown
+function colorCard(item) {
+	const { card, list } = cardShell(item, item.hex);
+	const swatch = el("div", "color-swatch");
+	swatch.style.backgroundColor = item.hex;
+	swatch.title = `${item.name}: ${item.hex}`;
+	card.querySelector(".world-body").insertBefore(swatch, list);
+	detail(list, "Red, green, blue", `${item.red}, ${item.green}, ${item.blue}`);
+	detail(list, "Added", item.added.slice(0, 10));
+	return card;
+}
+
+function calendarCard(item) {
+	const { card } = cardShell(item, "");
+	return card;
+}
+
+function backupCard(item) {
+	const { card, list } = cardShell(item, "");
+	detail(list, "Remark", item.remark);
+	return card;
+}
+
 function websiteCard(item) {
 	const { card, list } = cardShell(item, item.topic);
 	detail(list, "Address", item.url);
@@ -755,6 +829,12 @@ export const CARDS = {
 	websites: websiteCard,
 	activities: activityCard,
 	"activity-log": loggedActivityCard,
+	"music-plays": musicPlayCard,
+	"taught-courses": taughtCourseCard,
+	graphs: graphCard,
+	colors: colorCard,
+	calendars: calendarCard,
+	backups: backupCard,
 	trips: tripCard,
 	lectures: lectureCard,
 	rallies: rallyCard,

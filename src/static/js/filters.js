@@ -160,6 +160,18 @@ const VALUE_FILTERS = {
 			["returned", "Returned", (l) => [l.returned ? "Returned" : "Not returned"]],
 		],
 	},
+	"music-plays": {
+		all: "All music",
+		groups: [
+			["artist", "Artist", (p) => (p.artist ? [p.artist] : [])],
+			["genre", "Genre", (p) => (p.genre ? [p.genre] : [])],
+			["album", "Album", (p) => (p.album ? [p.album] : [])],
+		],
+	},
+	"taught-courses": {
+		all: "All categories",
+		groups: [["category", "Category", (c) => (c.category ? [c.category] : [])]],
+	},
 	"activity-log": {
 		all: "All activities",
 		groups: [

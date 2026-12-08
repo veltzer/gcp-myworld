@@ -41,6 +41,13 @@ export const WORLDS = {
 	// what the user does again and again, and the log of each time they did it
 	activities: ["Activities", "/api/activities", "activity", "Activities"],
 	"activity-log": ["Activity log", "/api/activity-log", "logged activity", "Activity log"],
+	// the smaller sets of the old database: music played, courses taught, graphs, colors, calendars, backups
+	"music-plays": ["Music played", "/api/music-plays", "music play", "Music played"],
+	"taught-courses": ["Courses taught", "/api/taught-courses", "taught course", "Courses taught"],
+	graphs: ["Graphs", "/api/graphs", "graph", "Graphs"],
+	colors: ["Colors", "/api/colors", "color", "Colors"],
+	calendars: ["Calendars", "/api/calendars", "calendar", "Calendars"],
+	backups: ["Backups", "/api/backups", "backup", "Backups"],
 	// the trips the user took, the lectures and the rallies they went to
 	trips: ["Trips", "/api/trips", "trip", "Trips"],
 	lectures: ["Lectures", "/api/lectures", "lecture", "Lectures"],
@@ -127,6 +134,7 @@ export function canChange(view) {
 // visits to it, count the visits. (items) -> [how many, what they are]; one not here counts its cards
 export const COUNTS = {
 	// "4,890 logged activities", not "4,890 activity log"
+	"music-plays": (items) => [items.length, items.length === 1 ? "track played" : "tracks played"],
 	"activity-log": (items) => [items.length, items.length === 1 ? "logged activity" : "logged activities"],
 	museums: (items) => {
 		const visits = items.reduce((n, museum) => n + museum.visits.length, 0);
@@ -349,7 +357,7 @@ export function websiteButton(card, url, label = "Website") {
 	cornerOf(card).appendChild(linkButton(url, label, WEBSITE_ICON, "website-button"));
 }
 
-// The sites a card links to, each its own mark in one colour like every corner icon (Simple Icons,
+// The sites a card links to, each its own mark in one color like every corner icon (Simple Icons,
 // CC0; Open Library is the Internet Archive's, Simania, which has no mark, its initial, and The Great
 // Courses' the flames of its logo): key -> [site, svg]
 const brand = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;

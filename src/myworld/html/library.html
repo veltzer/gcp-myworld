@@ -1023,6 +1023,95 @@
 					<button type="submit">Add</button>
 				</div>
 			</form>
+			<form id="music-play-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="The track's title, as its tags say" class="wide">Title <input name="title"></label>
+				</div>
+				<div class="row">
+					<label title="Who plays it" class="wide">Artist <input name="artist"></label>
+					<label title="The album it is on" class="wide">Album <input name="album"></label>
+				</div>
+				<div class="row">
+					<label title="Its place on the album: 1, 01/12">Track <input name="track"></label>
+					<label title="The year its tags say">Year <input name="year"></label>
+					<label title="Jazz, Rock, ...: the Music played page filters by it">Genre <input name="genre"></label>
+				</div>
+				<div class="row">
+					<label title="How much of the date is known">When <span class="date-pick"><input type="date" class="date-day" min="1000-01-01" max="2999-12-31"><select class="date-precision" title="How much of the date is known" aria-label="How much of the date is known"><option value="day">Day</option><option value="month">Month only</option><option value="year">Year only</option></select><input type="hidden" name="date"></span></label>
+				</div>
+				<div class="row">
+					<label title="Where the file is, on your disks" class="wide">File <input name="path"></label>
+				</div>
+				<div class="row">
+					<label title="The tags' comment, or yours" class="wide">Comment <input name="comment"></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
+			<form id="taught-course-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="What it is in: Java, Linux, Cloud, ...">Category <input name="category"></label>
+					<label title="The course: Programming, Device drivers, ..." class="wide">Name <input name="name" required></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
+			<form id="graph-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="What the graph measures" class="wide">Name <input name="name" required></label>
+				</div>
+				<div class="row">
+					<label title="What its numbers are" class="wide">Description <input name="description"></label>
+				</div>
+				<div class="row">
+					<label title="Anything worth keeping about it" class="wide">Remark <input name="remark"></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
+			<form id="color-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="The color's name: ghost white, ..." class="wide">Name <input name="name" required></label>
+					<label title="The color itself">Color <input type="color" name="hex"></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
+			<form id="calendar-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="The calendar: Personal, Tasks, ..." class="wide">Name <input name="name" required></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
+			<form id="backup-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="When the backup was made, in UTC">When (UTC) <input type="datetime-local" name="at" step="1" required></label>
+				</div>
+				<div class="row">
+					<label title="What was backed up, and where to" class="wide">Remark <input name="remark"></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
 			<form id="website-form" class="dialog-form" hidden>
 				<div class="row">
 					<label title="The website's name" class="wide">Name <input name="name" required></label>

@@ -54,10 +54,13 @@ from myworld.models import (
     AudioBookListen,
     AudioBookVersion,
     AudioCourse,
+    Backup,
+    Calendar,
     Certification,
     ChessGame,
     City,
     CityPhoto,
+    Color,
     Concert,
     Country,
     Course,
@@ -75,6 +78,7 @@ from myworld.models import (
     FilmTitle,
     FilmWatch,
     Genre,
+    Graph,
     Group,
     Image,
     Job,
@@ -82,6 +86,7 @@ from myworld.models import (
     Loan,
     Location,
     MediaKind,
+    MusicPlay,
     Organization,
     OrganizationType,
     Person,
@@ -102,6 +107,7 @@ from myworld.models import (
     RelationType,
     Skill,
     SpokenLanguage,
+    TaughtCourse,
     Trip,
     Visit,
     VisitType,
@@ -1092,6 +1098,69 @@ def activity_done_json(done: ActivityDone) -> dict[str, Any]:
     }
 
 
+MUSIC_TAGS = ("title", "track", "artist", "album", "year", "genre", "comment", "path")
+
+
+def music_play_json(play: MusicPlay) -> dict[str, Any]:
+    """A track the user played: what its tags say, its file, and when."""
+    return {
+        "id": play.id,
+        "name": play.name,
+        **{tag: getattr(play, tag) for tag in MUSIC_TAGS},
+        **date_json(play),
+        "date_timezone": play.date_timezone,
+    }
+
+
+def taught_course_json(course: TaughtCourse) -> dict[str, Any]:
+    """A course the user teaches, and its category."""
+    return {"id": course.id, "name": course.name, "category": course.category}
+
+
+def _utc_text(when: dt.datetime | None) -> str:
+    """A UTC time as the page reads it: "2010-06-25T21:12:19Z", or "" for none."""
+    return f"{when:%Y-%m-%dT%H:%M:%S}Z" if when is not None else ""
+
+
+def graph_json(graph: Graph) -> dict[str, Any]:
+    """A graph and every point of it, oldest first."""
+    points = [{"at": _utc_text(p.at_utcz), "value": p.value, "tag": p.tag} for p in graph.points]
+    return {
+        "id": graph.id,
+        "name": graph.name,
+        "description": graph.description,
+        "remark": graph.remark,
+        "points": points,
+        "count": len(points),
+        "first": points[0]["at"] if points else "",
+        "last": points[-1]["at"] if points else "",
+    }
+
+
+def color_json(color: Color) -> dict[str, Any]:
+    """A named color: its components and its #rrggbb."""
+    return {
+        "id": color.id,
+        "name": color.name,
+        "red": color.red,
+        "green": color.green,
+        "blue": color.blue,
+        "hex": f"#{color.red:02x}{color.green:02x}{color.blue:02x}",
+        "added": _utc_text(color.added_utcz),
+    }
+
+
+def calendar_json(calendar: Calendar) -> dict[str, Any]:
+    """A calendar the user keeps: its name."""
+    return {"id": calendar.id, "name": calendar.name}
+
+
+def backup_json(backup: Backup) -> dict[str, Any]:
+    """A backup: when it was made (UTC) and a remark."""
+    # as a datetime-local input takes it, in UTC
+    return {"id": backup.id, "name": backup.name, "at": f"{backup.at_utcz:%Y-%m-%dT%H:%M:%S}", "remark": backup.remark}
+
+
 def website_json(website: Website) -> dict[str, Any]:
     return {"id": website.id, "name": website.name, "url": website.url, "topic": website.topic, "remark": website.remark}
 
@@ -1483,6 +1552,57 @@ def api_activity_log() -> flask.Response:
         .options(selectinload(ActivityDone.activity), selectinload(ActivityDone.location))
     )
     return flask.jsonify(_newest_first([activity_done_json(d) for d in flask.g.db.scalars(query)]))
+
+
+def _rows_of_user[T](model: type[T]) -> list[T]:
+    """Every row of a model of the user's."""
+    table: Any = model
+    return list(flask.g.db.scalars(select(table).where(table.owner_id == flask.g.user.id)))
+
+
+@bp.route("/api/music-plays", methods=["GET"])
+@auth.login_required
+def api_music_plays() -> flask.Response:
+    """Every track the user played, newest first."""
+    return flask.jsonify(_newest_first([music_play_json(p) for p in _rows_of_user(MusicPlay)]))
+
+
+@bp.route("/api/taught-courses", methods=["GET"])
+@auth.login_required
+def api_taught_courses() -> flask.Response:
+    """The courses the user teaches, by category, then name."""
+    found = sorted(_rows_of_user(TaughtCourse), key=lambda c: (c.category.casefold(), c.name.casefold(), c.id))
+    return flask.jsonify([taught_course_json(c) for c in found])
+
+
+@bp.route("/api/graphs", methods=["GET"])
+@auth.login_required
+def api_graphs() -> flask.Response:
+    """The user's graphs, by name, each with its points."""
+    query = select(Graph).where(Graph.owner_id == flask.g.user.id).options(selectinload(Graph.points))
+    found = sorted(flask.g.db.scalars(query), key=lambda g: (g.name.casefold(), g.id))
+    return flask.jsonify([graph_json(g) for g in found])
+
+
+@bp.route("/api/colors", methods=["GET"])
+@auth.login_required
+def api_colors() -> flask.Response:
+    """The user's named colors, by name."""
+    return flask.jsonify([color_json(c) for c in sorted(_rows_of_user(Color), key=lambda c: (c.name.casefold(), c.id))])
+
+
+@bp.route("/api/calendars", methods=["GET"])
+@auth.login_required
+def api_calendars() -> flask.Response:
+    """The user's calendars, by name."""
+    return flask.jsonify([calendar_json(c) for c in sorted(_rows_of_user(Calendar), key=lambda c: (c.name.casefold(), c.id))])
+
+
+@bp.route("/api/backups", methods=["GET"])
+@auth.login_required
+def api_backups() -> flask.Response:
+    """The user's backups, newest first."""
+    return flask.jsonify([backup_json(b) for b in sorted(_rows_of_user(Backup), key=lambda b: (b.at_utcz, b.id), reverse=True)])
 
 
 @bp.route("/api/chess-games", methods=["GET"])
@@ -1915,7 +2035,8 @@ def _apply_dates(
     | Trip
     | Lecture
     | Rally
-    | ActivityDone,
+    | ActivityDone
+    | MusicPlay,
     body: dict[str, Any],
 ) -> None:
     """
@@ -2274,6 +2395,72 @@ def _apply_activity_done(done: ActivityDone, body: dict[str, Any]) -> None:
     done.location = owned_ref(body, "location_id", Location, "location")
     done.remark = text(body, "remark")
     _apply_dates(done, body)
+
+
+def _unique_name(model: Any, row: Any, name: str, where: str, *also: Any) -> None:
+    """A name of the user's that only this row has (409 when another has it)."""
+    clash = flask.g.db.execute(
+        select(model.id).where(model.owner_id == flask.g.user.id, model.name == name, model.id != row.id, *also)
+    ).first()
+    if clash is not None:
+        raise ApiError(409, f"{name} is already in {where}")
+
+
+def _apply_music_play(play: MusicPlay, body: dict[str, Any]) -> None:
+    for tag in MUSIC_TAGS:
+        setattr(play, tag, text(body, tag))
+    if not play.title and not play.path:
+        raise ApiError(400, "title: say what was played (its title, or its file)")
+    _apply_dates(play, body)
+
+
+def _apply_taught_course(course: TaughtCourse, body: dict[str, Any]) -> None:
+    name, category = text(body, "name", required=True), text(body, "category")
+    _unique_name(TaughtCourse, course, name, f"Courses taught ({category or 'no category'})", TaughtCourse.category == category)
+    course.name, course.category = name, category
+
+
+def _apply_graph(graph: Graph, body: dict[str, Any]) -> None:
+    name = text(body, "name", required=True)
+    _unique_name(Graph, graph, name, "Graphs")
+    graph.name, graph.description, graph.remark = name, text(body, "description"), text(body, "remark")
+
+
+HEX_COLOR = re.compile(r"#?([0-9a-fA-F]{6})")
+
+
+def _apply_color(color: Color, body: dict[str, Any]) -> None:
+    name = text(body, "name", required=True)
+    _unique_name(Color, color, name, "Colors")
+    color.name = name
+    hex_value = text(body, "hex")
+    if hex_value:
+        match = HEX_COLOR.fullmatch(hex_value)
+        if match is None:
+            raise ApiError(400, "hex: a color as #rrggbb")
+        color.red, color.green, color.blue = (int(match[1][i : i + 2], 16) for i in (0, 2, 4))
+        return
+    red, green, blue = (opt_int(body, part, 0, 255) for part in ("red", "green", "blue"))
+    if red is None or green is None or blue is None:
+        raise ApiError(400, "red, green, blue: each 0 to 255 (or hex: #rrggbb)")
+    color.red, color.green, color.blue = red, green, blue
+
+
+def _apply_calendar(calendar: Calendar, body: dict[str, Any]) -> None:
+    name = text(body, "name", required=True)
+    _unique_name(Calendar, calendar, name, "Calendars")
+    calendar.name = name
+
+
+def _apply_backup(backup: Backup, body: dict[str, Any]) -> None:
+    at = text(body, "at", required=True).removesuffix("Z")
+    try:
+        when = dt.datetime.fromisoformat(at)
+    except ValueError:
+        raise ApiError(400, "at: when it was made, as 2011-06-05T00:29 (UTC)") from None
+    if when.tzinfo is not None:
+        when = when.astimezone(dt.UTC).replace(tzinfo=None)
+    backup.at_utcz, backup.remark = when, text(body, "remark")
 
 
 def _apply_website(website: Website, body: dict[str, Any]) -> None:
@@ -3148,6 +3335,12 @@ VIEWS: dict[str, _View] = {
     "websites": _View(Website, _apply_website, website_json),
     "activities": _View(Activity, _apply_activity, activity_json),
     "activity-log": _View(ActivityDone, _apply_activity_done, activity_done_json),
+    "music-plays": _View(MusicPlay, _apply_music_play, music_play_json),
+    "taught-courses": _View(TaughtCourse, _apply_taught_course, taught_course_json),
+    "graphs": _View(Graph, _apply_graph, graph_json),
+    "colors": _View(Color, _apply_color, color_json),
+    "calendars": _View(Calendar, _apply_calendar, calendar_json),
+    "backups": _View(Backup, _apply_backup, backup_json),
     "trips": _View(Trip, _apply_trip, trip_json),
     "lectures": _View(Lecture, _apply_lecture, lecture_json),
     "rallies": _View(Rally, _apply_rally, rally_json),

@@ -41,6 +41,10 @@ NAMED = {
     "spoken-languages": "Hebrew",
     # a time an activity was done is named by the activity
     "activity-log": "Drums",
+    # a track played is named by its title
+    "music-plays": "Little Tracy",
+    # a backup is named by when it was made
+    "backups": "Backup of 2011-06-05 00:30 UTC",
 }
 
 # the least a row of each page can be added with, and what an edit changes it to
@@ -89,6 +93,12 @@ MINIMAL: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
     "activities": ({"name": "Piano"}, {"name": "Piano workout", "remark": "an hour"}),
     # of an activity of the user's, which minimal() adds first
     "activity-log": ({}, {"date": "2010-11-25", "remark": "rudiments"}),
+    "music-plays": ({"title": "Little Tracy"}, {"title": "Little Tracy", "artist": "Wynton Kelly", "date": "2011-04-24"}),
+    "taught-courses": ({"name": "Programming"}, {"name": "Programming", "category": "Java"}),
+    "graphs": ({"name": "progress"}, {"name": "openbook progress", "description": "lines of the book"}),
+    "colors": ({"name": "snow", "hex": "#fffafa"}, {"name": "snow white", "red": 255, "green": 250, "blue": 250}),
+    "calendars": ({"name": "Tasks"}, {"name": "Personal tasks"}),
+    "backups": ({"at": "2011-06-05T00:29:46"}, {"at": "2011-06-05T00:30:00", "remark": "the whole disk"}),
     "rallies": (
         {"name": "Memorial"},
         {"name": "Rabin memorial", "location": "Kikar Rabin", "review": "Not very interesting", "date": "2016"},

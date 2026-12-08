@@ -362,6 +362,15 @@ const WORLD_BODIES = {
 		...Object.fromEntries(["activity_id", "date", "location_id", "remark"].map((name) => [name, form.elements[name].value])),
 		date_timezone: state.editing?.date_timezone || where(),
 	}),
+	"music-plays": async (form) => ({
+		...Object.fromEntries(["title", "track", "artist", "album", "year", "genre", "comment", "path", "date"].map((name) => [name, form.elements[name].value])),
+		date_timezone: state.editing?.date_timezone || where(),
+	}),
+	"taught-courses": async (form) => Object.fromEntries(["name", "category"].map((name) => [name, form.elements[name].value])),
+	graphs: async (form) => Object.fromEntries(["name", "description", "remark"].map((name) => [name, form.elements[name].value])),
+	colors: async (form) => Object.fromEntries(["name", "hex"].map((name) => [name, form.elements[name].value])),
+	calendars: async (form) => Object.fromEntries(["name"].map((name) => [name, form.elements[name].value])),
+	backups: async (form) => Object.fromEntries(["at", "remark"].map((name) => [name, form.elements[name].value])),
 	websites: async (form) => Object.fromEntries(["name", "url", "topic", "remark"].map((name) => [name, form.elements[name].value])),
 	trips: async (form) => {
 		const value = (name) => form.elements[name].value;

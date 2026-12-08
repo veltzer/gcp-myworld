@@ -185,6 +185,28 @@ const SORTS = {
 		["name", "Activity", (d) => d.name, "asc"],
 		["where", "Where", (d) => d.location?.name, "asc"],
 	],
+	"music-plays": [
+		["date", "When", (p) => p.date_sort, "desc"],
+		["artist", "Artist", (p) => p.artist, "asc"],
+		["album", "Album", (p) => p.album, "asc"],
+		["title", "Title", (p) => p.name, "asc"],
+	],
+	"taught-courses": [
+		["category", "Category", (c) => `${c.category}\u0000${c.name}`, "asc"],
+		["name", "Name", (c) => c.name, "asc"],
+	],
+	graphs: [
+		["name", "Name", (g) => g.name, "asc"],
+		["count", "Points", (g) => g.count, "desc"],
+		["last", "Last point", (g) => g.last, "desc"],
+	],
+	colors: [
+		["name", "Name", (c) => c.name, "asc"],
+		["hex", "Color", (c) => c.hex, "asc"],
+		["brightness", "Brightness", (c) => 0.299 * c.red + 0.587 * c.green + 0.114 * c.blue, "desc"],
+	],
+	calendars: [["name", "Name", (c) => c.name, "asc"]],
+	backups: [["at", "When", (b) => b.at, "desc"]],
 	websites: [
 		["name", "Name", (w) => w.name, "asc"],
 		["topic", "Topic", (w) => w.topic, "asc"],
