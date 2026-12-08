@@ -52,6 +52,8 @@ from myworld.models import (
     RATING_MAX,
     RATING_MIN,
     ROLE_ADMIN,
+    Activity,
+    ActivityDone,
     AudioBook,
     AudioBookHeard,
     AudioBookListen,
@@ -2713,6 +2715,65 @@ def _bring_reading_reviews(run: Run, entries: dict[int, UserWork], counts: dict[
     run.session.flush()
     settle_many(run, LEGACY_MERGED, Read.__tablename__, given)
     counts["reviews"] = len(given)
+
+
+def activity_log(run: Run) -> dict[str, int]:
+    """
+    Stage 12 of the plan: the activity log. Each old activity is the user's
+    activity of its name, or a new one; each thing done a row of the log,
+    the user's own, when it ended (none where the old log says no time),
+    where, and its remark.
+    """
+    session, owner = run.session, run.owner
+    counts = {"activities added": 0, "activities already there": 0}
+    have = {
+        names.key(activity.name): activity for activity in session.scalars(select(Activity).where(Activity.owner_id == owner.id))
+    }
+    olds = landed(run, "TbTdActivity")
+    added: list[tuple[int, Activity]] = []
+    merged: list[tuple[int, Activity]] = []
+    for row_id, old in olds:
+        activity = have.get(names.key(old["name"]))
+        if activity is None:
+            activity = Activity(owner_id=owner.id, name=" ".join(old["name"].split()), remark=old["remark"] or "")
+            session.add(activity)
+            have[names.key(old["name"])] = activity
+            added.append((row_id, activity))
+        else:
+            activity.remark = activity.remark or old["remark"] or ""
+            merged.append((row_id, activity))
+    session.flush()
+    settle_many(run, LEGACY_IMPORTED, Activity.__tablename__, [(row_id, a.id, "") for row_id, a in added])
+    settle_many(run, LEGACY_MERGED, Activity.__tablename__, [(row_id, a.id, "") for row_id, a in merged])
+    counts.update({"activities added": len(added), "activities already there": len(merged)})
+    activities = targets(run, "TbTdActivity")
+    me, people, places = _me(run), targets(run, "TbIdPerson"), targets(run, "TbLocation")
+    done: list[tuple[int, ActivityDone]] = []
+    for row_id, old in landed(run, "TbTdDone"):
+        if people.get(old["personId"]) != me:
+            raise LegacyError(f"TbTdDone {old['id']}: done by someone else, and the activity log is the user's own")
+        if old["activityId"] not in activities or old["locationId"] not in places:
+            raise LegacyError(f"TbTdDone {old['id']}: its activity or its location is not here yet (run --locations first)")
+        when = old_time(old["end"])
+        remark = old["remark"] or ""
+        if old_time(old["start"]) is not None:
+            remark = f"{remark} (started {old['start']})".strip()
+        row = ActivityDone(
+            owner_id=owner.id,
+            activity_id=activities[old["activityId"]],
+            location_id=places[old["locationId"]],
+            date_utcz=when,
+            date_timezone=ISRAEL.key if when is not None else "",
+            remark=remark,
+        )
+        session.add(row)
+        done.append((row_id, row))
+    session.flush()
+    settle_many(run, LEGACY_IMPORTED, ActivityDone.__tablename__, [(row_id, row.id, "") for row_id, row in done])
+    counts["things done added"] = len(done)
+    counts["of no time"] = sum(1 for _row_id, row in done if row.date_utcz is None)
+    session.expire_all()
+    return counts
 
 
 def books_and_articles(run: Run) -> dict[str, int]:

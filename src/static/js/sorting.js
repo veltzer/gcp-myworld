@@ -175,6 +175,16 @@ const SORTS = {
 		["name", "What", (l) => l.name, "asc"],
 		["person", "To", (l) => l.person?.name, "asc"],
 	],
+	activities: [
+		["name", "Name", (a) => a.name, "asc"],
+		["times", "Times done", (a) => a.times, "desc"],
+		["last", "Last done", (a) => a.last, "desc"],
+	],
+	"activity-log": [
+		["date", "When", (d) => d.date_sort, "desc"],
+		["name", "Activity", (d) => d.name, "asc"],
+		["where", "Where", (d) => d.location?.name, "asc"],
+	],
 	websites: [
 		["name", "Name", (w) => w.name, "asc"],
 		["topic", "Topic", (w) => w.topic, "asc"],

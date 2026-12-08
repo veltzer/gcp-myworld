@@ -103,6 +103,11 @@ STAGES: tuple[Stage, ...] = (
         "stage 11: books and articles: each the entry of the library here or a new one, with its authors, ids, readings and reviews",
         legacy.books_and_articles,
     ),
+    Stage(
+        "activities",
+        "stage 12: the activity log: each old activity the one of its name here or a new one, and each thing done a row of the log",
+        legacy.activity_log,
+    ),
 )
 
 

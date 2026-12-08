@@ -307,6 +307,24 @@ function loanCard(item) {
 	return card;
 }
 
+// an activity the user keeps a log of: how many times it was done, and when last
+function activityCard(item) {
+	const { card, list } = cardShell(item, item.times ? `Done ${item.times.toLocaleString()} ${item.times === 1 ? "time" : "times"}` : "Never done");
+	detail(list, "Last done", item.last ? item.last.slice(0, 10) : "");
+	detail(list, "Remark", item.remark);
+	return card;
+}
+
+// one time an activity was done: when, where, and what was done in it
+function loggedActivityCard(item) {
+	const { card, list } = cardShell(item, formatDate(item));
+	linksDetail(list, "Activity", "activities", item.activity ? [item.activity] : []);
+	detail(list, "When", formatDate(item));
+	linksDetail(list, "Where", "locations", item.location ? [item.location] : []);
+	detail(list, "Remark", item.remark);
+	return card;
+}
+
 function websiteCard(item) {
 	const { card, list } = cardShell(item, item.topic);
 	detail(list, "Address", item.url);
@@ -735,6 +753,8 @@ export const CARDS = {
 	skills: skillCard,
 	loans: loanCard,
 	websites: websiteCard,
+	activities: activityCard,
+	"activity-log": loggedActivityCard,
 	trips: tripCard,
 	lectures: lectureCard,
 	rallies: rallyCard,

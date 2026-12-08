@@ -1864,6 +1864,47 @@ class Location(Base):
     film_watches: Mapped[list[FilmWatch]] = relationship(back_populates="location")
 
 
+class Activity(Base):
+    """
+    Something the user does again and again and keeps a log of: "drum
+    training", "night walk with lectures", "upgrade blog". A list the user
+    keeps themselves (the Activities page); each time it was done is an
+    ActivityDone. Brought from the old MySQL database (plan.md, stage 12).
+    """
+
+    __tablename__ = "activities"
+    __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_activity_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    done: Mapped[list[ActivityDone]] = relationship(back_populates="activity")
+
+
+class ActivityDone(_Dated, Base):
+    """
+    One time the user did an activity: when (_Dated; the old log kept the
+    time it ended, and for some no time), where (one of their locations)
+    and a remark ("called my brother"). The Activity log page.
+    """
+
+    __tablename__ = "activity_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    # an activity that was done is not deleted (RESTRICT)
+    activity_id: Mapped[int] = mapped_column(
+        ForeignKey("activities.id", ondelete="RESTRICT", name="fk_activity_log_activity_id"), nullable=False, index=True
+    )
+    activity: Mapped[Activity] = relationship(back_populates="done")
+    location_id: Mapped[int | None] = mapped_column(
+        ForeignKey("locations.id", ondelete="SET NULL", name="fk_activity_log_location_id"), nullable=True, index=True
+    )
+    location: Mapped[Location | None] = relationship()
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+
+
 def location_named(session: Session, owner_id: int, name: str) -> Location | None:
     """
     The owner's location of that name, made (and added to the session) the
@@ -2996,7 +3037,7 @@ def make_engine(url: str | None = None) -> Engine:
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0056"
+SCHEMA_REVISION = "0057"
 
 
 def prepare_schema(engine: Engine) -> None:

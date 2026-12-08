@@ -357,6 +357,11 @@ const WORLD_BODIES = {
 			returned: form.elements.returned.checked,
 		};
 	},
+	activities: async (form) => Object.fromEntries(["name", "remark"].map((name) => [name, form.elements[name].value])),
+	"activity-log": async (form) => ({
+		...Object.fromEntries(["activity_id", "date", "location_id", "remark"].map((name) => [name, form.elements[name].value])),
+		date_timezone: state.editing?.date_timezone || where(),
+	}),
 	websites: async (form) => Object.fromEntries(["name", "url", "topic", "remark"].map((name) => [name, form.elements[name].value])),
 	trips: async (form) => {
 		const value = (name) => form.elements[name].value;

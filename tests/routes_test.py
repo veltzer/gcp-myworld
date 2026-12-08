@@ -39,6 +39,8 @@ NAMED = {
     # a job is named by what the user was there, a spoken language by the language
     "jobs": "CTO",
     "spoken-languages": "Hebrew",
+    # a time an activity was done is named by the activity
+    "activity-log": "Drums",
 }
 
 # the least a row of each page can be added with, and what an edit changes it to
@@ -84,6 +86,9 @@ MINIMAL: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
     ),
     "trips": ({"name": "Kiev"}, {"name": "Kiev and Lviv", "days": 5, "date": "2016-05-04", "alone": True}),
     "lectures": ({"name": "Nietzsche"}, {"name": "Friedrich Nietzsche", "location": "TalkHouse", "rating": 8, "date": "2016-11"}),
+    "activities": ({"name": "Piano"}, {"name": "Piano workout", "remark": "an hour"}),
+    # of an activity of the user's, which minimal() adds first
+    "activity-log": ({}, {"date": "2010-11-25", "remark": "rudiments"}),
     "rallies": (
         {"name": "Memorial"},
         {"name": "Rabin memorial", "location": "Kikar Rabin", "review": "Not very interesting", "date": "2016"},
@@ -127,6 +132,10 @@ def minimal(app: webtest.TestApp, path: str) -> tuple[dict[str, Any], dict[str, 
     if path == "audio-book-listens":
         version = {"version_id": shared_version(app).id}
         return {**first, **version}, {**changed, **version}
+    if path == "activity-log":
+        drums = next((a for a in app.get("/api/activities").json if a["name"] == "Drums"), None)
+        drums = drums or app.post_json("/api/activities", {"name": "Drums"}, status=201).json
+        return {**first, "activity_id": drums["id"]}, {**changed, "activity_id": drums["id"]}
     if path in ("film-watches", "series-watches"):
         film = {"film_id": shared_film(app, series=path == "series-watches").id}
         return {**first, **film}, {**changed, **film}

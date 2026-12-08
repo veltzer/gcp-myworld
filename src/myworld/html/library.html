@@ -993,6 +993,36 @@
 					<button type="submit">Add</button>
 				</div>
 			</form>
+			<form id="activity-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="What you do again and again and keep a log of: drum training, a night walk, ..." class="wide">Name <input name="name" required></label>
+				</div>
+				<div class="row">
+					<label title="Anything worth keeping about it" class="wide">Remark <input name="remark"></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
+			<form id="logged-activity-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="What you did, one of Activities; add a new one on the Activities page" class="wide">Activity <select name="activity_id" data-picker="activities" data-placeholder="Type an activity" title="What you did, one of Activities; add a new one on the Activities page"></select></label>
+				</div>
+				<div class="row">
+					<label title="How much of the date is known">When <span class="date-pick"><input type="date" class="date-day" min="1000-01-01" max="2999-12-31"><select class="date-precision" title="How much of the date is known" aria-label="How much of the date is known"><option value="day">Day</option><option value="month">Month only</option><option value="year">Year only</option></select><input type="hidden" name="date"></span></label>
+					<label title="Where you did it: one of Locations; add a new one on the Locations page">Where <select name="location_id" data-picker="locations" data-placeholder="Type a location" title="Where you did it: one of Locations; add a new one on the Locations page"></select></label>
+				</div>
+				<div class="row">
+					<label title="Anything worth keeping about that time: what you did in it" class="wide">Remark <input name="remark"></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
 			<form id="website-form" class="dialog-form" hidden>
 				<div class="row">
 					<label title="The website's name" class="wide">Name <input name="name" required></label>

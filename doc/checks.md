@@ -228,6 +228,13 @@ By dataset: the key is the page's name in the app (`#book`) and what
 - `loan-borrowers`: every loan names the person it was lent to.
 - `website-topics`: every website has a topic, which its page filters by.
 
+### Activity log and activities (`activity-log`, `activities`)
+
+- `activity-log-dates`: every logged activity says when it was done (the
+  old log had no time for some).
+- `activity-log-places`: every logged activity says where it was done.
+- `activities-done`: every activity was done at least once.
+
 ### Trips, lectures and rallies (`trips`, `lectures`, `rallies`)
 
 - `trip-company`, `lecture-company`, `rally-company`: every trip, lecture

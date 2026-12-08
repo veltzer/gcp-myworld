@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from myworld import auth
 from myworld.api import ApiError, json_body, owned, text
 from myworld.models import (
+    ActivityDone,
     AudioBookListen,
     AudioCourse,
     Device,
@@ -96,6 +97,7 @@ def _type_links(what: str) -> Any:
                 select(FilmWatch.location_id.label("type_id")).where(FilmWatch.owner_id == flask.g.user.id),
                 select(YouTubeVideo.location_id.label("type_id")).where(YouTubeVideo.owner_id == flask.g.user.id),
                 select(Read.location_id.label("type_id")).where(Read.owner_id == flask.g.user.id),
+                select(ActivityDone.location_id.label("type_id")).where(ActivityDone.owner_id == flask.g.user.id),
             )
         )
     if what == "person-organization-types":

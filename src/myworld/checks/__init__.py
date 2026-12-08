@@ -49,6 +49,7 @@ for _module in (
     "certifications",
     "outings",
     "loans",
+    "activities",
     "career",
     "common",
 ):

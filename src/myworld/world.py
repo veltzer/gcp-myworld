@@ -10,6 +10,7 @@ row is changed by admins only, and says nothing personal (what a user
 thinks of a place is in their visits).
 """
 
+import collections
 import dataclasses
 import datetime as dt
 import re
@@ -46,6 +47,8 @@ from myworld.models import (
     RATING_MAX,
     RATING_MIN,
     YOUTUBE_ID_LENGTH,
+    Activity,
+    ActivityDone,
     AudioBook,
     AudioBookHeard,
     AudioBookListen,
@@ -1071,6 +1074,24 @@ def loan_json(loan: Loan) -> dict[str, Any]:
     }
 
 
+def activity_json(activity: Activity, times: int = 0, last: str = "") -> dict[str, Any]:
+    """An activity the user keeps a log of: how many times it was done, and when last (its date_sort)."""
+    return {"id": activity.id, "name": activity.name, "remark": activity.remark, "times": times, "last": last}
+
+
+def activity_done_json(done: ActivityDone) -> dict[str, Any]:
+    """One time an activity was done: what, when, where, and a remark."""
+    return {
+        "id": done.id,
+        "name": done.activity.name,
+        "activity": _ref(done.activity),
+        **date_json(done),
+        "date_timezone": done.date_timezone,
+        "location": _ref(done.location),
+        "remark": done.remark,
+    }
+
+
 def website_json(website: Website) -> dict[str, Any]:
     return {"id": website.id, "name": website.name, "url": website.url, "topic": website.topic, "remark": website.remark}
 
@@ -1428,6 +1449,40 @@ def api_youtube() -> flask.Response:
     )
     videos = flask.g.db.execute(query).scalars().all()
     return flask.jsonify(_newest_first([youtube_video_json(v) for v in videos]))
+
+
+@bp.route("/api/activities", methods=["GET"])
+@auth.login_required
+def api_activities() -> flask.Response:
+    """The user's activities, by name, each with how many times it was done and when last."""
+    me = flask.g.user.id
+    done = list(
+        flask.g.db.scalars(select(ActivityDone).where(ActivityDone.owner_id == me).options(selectinload(ActivityDone.activity)))
+    )
+    times = collections.Counter(d.activity_id for d in done)
+    last: dict[int, str] = {}
+    for d in done:
+        when = date_json(d)["date_sort"]
+        if when and when > last.get(d.activity_id, ""):
+            last[d.activity_id] = when
+    activities = flask.g.db.scalars(select(Activity).where(Activity.owner_id == me))
+    return flask.jsonify(
+        sorted(
+            (activity_json(a, times[a.id], last.get(a.id, "")) for a in activities), key=lambda a: (a["name"].casefold(), a["id"])
+        )
+    )
+
+
+@bp.route("/api/activity-log", methods=["GET"])
+@auth.login_required
+def api_activity_log() -> flask.Response:
+    """Every time the user did an activity, newest first."""
+    query = (
+        select(ActivityDone)
+        .where(ActivityDone.owner_id == flask.g.user.id)
+        .options(selectinload(ActivityDone.activity), selectinload(ActivityDone.location))
+    )
+    return flask.jsonify(_newest_first([activity_done_json(d) for d in flask.g.db.scalars(query)]))
 
 
 @bp.route("/api/chess-games", methods=["GET"])
@@ -1859,7 +1914,8 @@ def _apply_dates(
     | Loan
     | Trip
     | Lecture
-    | Rally,
+    | Rally
+    | ActivityDone,
     body: dict[str, Any],
 ) -> None:
     """
@@ -2197,6 +2253,27 @@ def _apply_loan(loan: Loan, body: dict[str, Any]) -> None:
     loan.returned = body.get("returned") is True
     loan.remark = text(body, "remark")
     _apply_dates(loan, body)
+
+
+def _apply_activity(activity: Activity, body: dict[str, Any]) -> None:
+    name = " ".join(text(body, "name", required=True).split())
+    clash = flask.g.db.execute(
+        select(Activity.id).where(Activity.owner_id == flask.g.user.id, Activity.name == name, Activity.id != activity.id)
+    ).first()
+    if clash is not None:
+        raise ApiError(409, f"{name} is already in Activities")
+    activity.name = name
+    activity.remark = text(body, "remark")
+
+
+def _apply_activity_done(done: ActivityDone, body: dict[str, Any]) -> None:
+    activity = owned_ref(body, "activity_id", Activity, "activity")
+    if activity is None:
+        raise ApiError(400, "activity_id: choose the activity (add a new one on the Activities page)")
+    done.activity = activity
+    done.location = owned_ref(body, "location_id", Location, "location")
+    done.remark = text(body, "remark")
+    _apply_dates(done, body)
 
 
 def _apply_website(website: Website, body: dict[str, Any]) -> None:
@@ -3069,6 +3146,8 @@ VIEWS: dict[str, _View] = {
     "skills": _View(Skill, _apply_skill, skill_json),
     "loans": _View(Loan, _apply_loan, loan_json),
     "websites": _View(Website, _apply_website, website_json),
+    "activities": _View(Activity, _apply_activity, activity_json),
+    "activity-log": _View(ActivityDone, _apply_activity_done, activity_done_json),
     "trips": _View(Trip, _apply_trip, trip_json),
     "lectures": _View(Lecture, _apply_lecture, lecture_json),
     "rallies": _View(Rally, _apply_rally, rally_json),
@@ -3178,6 +3257,9 @@ def api_world_delete(what: str, row_id: int) -> flask.Response:
     # and so does a film someone watched
     if isinstance(row, Film) and row.watches:
         raise ApiError(409, f"{row.name} was watched ({'Series' if row.kind == 'series' else 'Film'} watches): it stays")
+    # and an activity that was done
+    if isinstance(row, Activity) and row.done:
+        raise ApiError(409, f"{row.name} was done {len(row.done)} times (Activity log): it stays")
     if isinstance(row, AudioBookHeard) and _listens_of(row):
         raise ApiError(409, f"you heard {row.book.name} ({_listens_of(row)} listens): delete them first")
     flask.g.db.delete(row)

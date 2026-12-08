@@ -121,6 +121,7 @@ function renderStats(stats) {
 		statTile("Skills", stats.skills, "", "skills"),
 		statTile("Loans", stats.loans, "", "loans"),
 		statTile("Websites", stats.websites, "", "websites"),
+		statTile("Activity log", stats.activity_log, `${stats.activities.toLocaleString()} activities`, "activity-log"),
 		statTile("Places", stats.places, "", "places"),
 		statTile("Podcasts", stats.podcasts, `${stats.podcast_episodes.toLocaleString()} episodes`, "podcasts"),
 		statTile("Audio books", stats.audio_books, `${stats.audio_book_versions.toLocaleString()} versions`, "audio-books"),

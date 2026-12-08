@@ -38,6 +38,9 @@ export const WORLDS = {
 	// what the user lent, and to whom; the websites they keep
 	loans: ["Loans", "/api/loans", "loan", "Loans"],
 	websites: ["Websites", "/api/websites", "website", "Websites"],
+	// what the user does again and again, and the log of each time they did it
+	activities: ["Activities", "/api/activities", "activity", "Activities"],
+	"activity-log": ["Activity log", "/api/activity-log", "logged activity", "Activity log"],
 	// the trips the user took, the lectures and the rallies they went to
 	trips: ["Trips", "/api/trips", "trip", "Trips"],
 	lectures: ["Lectures", "/api/lectures", "lecture", "Lectures"],

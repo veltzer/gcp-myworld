@@ -11,6 +11,8 @@ from sqlalchemy import select
 from myworld.models import (
     AUDIO_BOOK_KINDS,
     KINDS,
+    Activity,
+    ActivityDone,
     AudioBook,
     AudioBookHeard,
     AudioBookListen,
@@ -133,6 +135,8 @@ DATASETS: dict[str, str] = {
     "skills": "Skills",
     "loans": "Loans",
     "websites": "Websites",
+    "activity-log": "Activity log",
+    "activities": "Activities",
     "people": "People",
     "groups": "Groups",
     "places": "Places",
@@ -234,6 +238,8 @@ SUBJECTS: dict[type, tuple[str, str]] = {
     Skill: ("skill", "skills"),
     Loan: ("loan", "loans"),
     Website: ("website", "websites"),
+    ActivityDone: ("logged activity", "activity-log"),
+    Activity: ("activity", "activities"),
     Person: ("person", "people"),
     Organization: ("organization", "organizations"),
     Group: ("group", "groups"),
@@ -302,6 +308,8 @@ def problem(row: Any, message: str) -> Problem:
         name = row.book.name
     elif isinstance(row, AudioBookVersion):
         name = f"{row.book.name} ({AUDIO_BOOK_KINDS.get(row.kind, row.kind)})"
+    elif isinstance(row, ActivityDone):
+        name = row.activity.name
     elif isinstance(row, AudioBookListen):
         name = f"{row.version.book.name} ({AUDIO_BOOK_KINDS.get(row.version.kind, row.version.kind)})"
     else:

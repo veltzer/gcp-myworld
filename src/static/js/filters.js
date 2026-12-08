@@ -160,6 +160,13 @@ const VALUE_FILTERS = {
 			["returned", "Returned", (l) => [l.returned ? "Returned" : "Not returned"]],
 		],
 	},
+	"activity-log": {
+		all: "All activities",
+		groups: [
+			["activity", "Activity", (d) => named(d.activity)],
+			["where", "Where", (d) => named(d.location)],
+		],
+	},
 	websites: {
 		all: "All websites",
 		groups: [["topic", "Topic", (w) => (w.topic ? [w.topic] : [])]],

@@ -9,9 +9,9 @@ import { FILTERED_VIEWS, SHARED_VIEWS, WORLDS, el } from "./worlds.js";
 // the sidebar's groups of views: first what is the user's own (the library's kinds, from the config, ahead
 // of the rest), then what everyone shares (SHARED_VIEWS), apart, under a heading of its own
 const NAV_GROUPS = [
-	["Yours", ["concerts", "museums", "audio-courses", "audio-books-heard", "audio-book-listens", "podcasts-heard", "episodes-heard", "film-watches", "series-watches", "youtube", "chess", "certifications", "courses", "jobs", "degrees", "spoken-languages", "skills", "trips", "lectures", "rallies", "loans", "websites"]],
+	["Yours", ["concerts", "museums", "audio-courses", "audio-books-heard", "audio-book-listens", "podcasts-heard", "episodes-heard", "film-watches", "series-watches", "youtube", "chess", "certifications", "courses", "jobs", "degrees", "spoken-languages", "skills", "trips", "lectures", "rallies", "loans", "websites", "activity-log"]],
 	["Your people", ["people", "groups", "organizations"]],
-	["Your types", ["organization-types", "person-types", "relation-types", "person-relation-types", "person-organization-types", "devices", "locations"]],
+	["Your types", ["organization-types", "person-types", "relation-types", "person-relation-types", "person-organization-types", "devices", "locations", "activities"]],
 	["Shared by everyone", ["places", "podcasts", "podcast-episodes", "audio-books", "audio-book-versions", "films", "series", "cities", "countries", "currencies", "place-kinds", "visit-types", "external-kinds", "credit-roles", "evidence-kinds", "genres", "media-kinds", "work-kinds", "languages"]],
 ];
 
@@ -114,6 +114,7 @@ export async function loadCounts() {
 		"place-kinds": "place_kinds", "visit-types": "visit_types",
 		"external-kinds": "external_kinds", "credit-roles": "credit_roles", "evidence-kinds": "evidence_kinds",
 		genres: "genres", "media-kinds": "media_kinds", "work-kinds": "work_kinds",
+		"activity-log": "activity_log", activities: "activities",
 	};
 	for (const [view, key] of Object.entries(keys)) {
 		setCount(view, stats[key]);

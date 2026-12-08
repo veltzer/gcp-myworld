@@ -4052,3 +4052,31 @@ def test_every_person_has_an_english_name(imported: webtest.TestApp, engine: Eng
         "has neither a name nor a description",
         "the name is written in Hebrew letters, not in English",
     ]
+
+
+def test_activities_and_their_log(app: webtest.TestApp) -> None:
+    """An activity is done again and again: each time is a row of the log, when, where and with a remark."""
+    sign_in(app)
+    drums = app.post_json("/api/activities", {"name": "drum  training"}, status=201).json
+    assert (drums["name"], drums["times"], drums["last"]) == ("drum training", 0, "")
+    app.post_json("/api/activities", {"name": "drum training"}, status=409)
+    home = app.post_json("/api/locations", {"name": "Home"}, status=201).json
+    done = app.post_json(
+        "/api/activity-log",
+        {"activity_id": drums["id"], "date": "2010-11-25", "location_id": home["id"], "remark": "rudiments"},
+        status=201,
+    ).json
+    assert (done["name"], done["date"], done["location"]["name"], done["remark"]) == (
+        "drum training",
+        "2010-11-25",
+        "Home",
+        "rudiments",
+    )
+    app.post_json("/api/activity-log", {"date": "2010-11-26"}, status=400)
+    [listed] = app.get("/api/activities").json
+    assert (listed["times"], listed["last"][:10]) == (1, "2010-11-25")
+    # an activity that was done stays; its log goes first
+    app.delete(f"/api/activities/{drums['id']}", status=409)
+    app.delete(f"/api/activity-log/{done['id']}")
+    app.delete(f"/api/activities/{drums['id']}")
+    assert app.get("/api/activities").json == []

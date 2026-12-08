@@ -22,6 +22,8 @@ from myworld.models import (
     LEGACY_LANDED,
     LEGACY_MERGED,
     ROLE_ADMIN,
+    Activity,
+    ActivityDone,
     AudioBook,
     AudioBookHeard,
     AudioBookListen,
@@ -486,7 +488,7 @@ def test_a_run_with_no_stage_reads_both_and_changes_nothing(
     assert out[0] == f"a fake MySQL into sqlite://, for {EMAIL} (account {owner_id})"
     assert (
         out[1]
-        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations, --films, --youtube, --courses, --books, --library"
+        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations, --films, --youtube, --courses, --books, --library, --activities"
     )
     assert out[2] == "4 tables, 6 rows: 0 landed, 0 imported, 0 merged, 0 kept, 6 not here yet"
 
@@ -2439,6 +2441,87 @@ def test_an_article_says_its_page_and_a_reading_where_it_was(app: webtest.TestAp
         None,
     )
     app.put_json(f"/api/library-entries/{article['work_id']}", {"url": "lwn.net"}, status=400)
+
+
+# ─── stage 12: the activity log ──────────────────────────────────────────────
+
+ACTIVITIES = [stage for stage in import_mysql.STAGES if stage.flag == "activities"]
+
+# old: drum training, done twice at home, once at no time known; and a talk to the family, here already
+LOG: dict[str, list[dict[str, Any]]] = {
+    "TbIdHonorific": [],
+    "TbIdPerson": [old_person(1, "Dana", "Levi")],
+    "TbOrganization": [],
+    "TbImage": [],
+    "TbLocation": [{"id": 2, "slug": "home", "name": "Home", "remark": None, "isVideo": 1}],
+    "TbDevice": [],
+    "TbTdActivity": [{"id": 1, "name": "drum training", "remark": None}, {"id": 5, "name": "Family", "remark": None}],
+    "TbTdDone": [
+        {"id": 1, "start": None, "end": "2010-11-25 00:17:31", "personId": 1, "locationId": 2, "activityId": 1, "remark": None},
+        {"id": 2, "start": None, "end": "1970-01-01 02:00:00", "personId": 1, "locationId": 2, "activityId": 1, "remark": None},
+        {
+            "id": 3,
+            "start": None,
+            "end": "2010-11-26 19:23:25",
+            "personId": 1,
+            "locationId": 2,
+            "activityId": 5,
+            "remark": "called my brother.",
+        },
+    ],
+}
+
+
+def run_activities(engine: Engine, *, dry_run: bool = False) -> int:
+    return import_mysql.import_mysql(engine, FakeSource(LOG), EMAIL, ACTIVITIES, dry_run=dry_run)
+
+
+@pytest.fixture(name="log")
+def fixture_log(engine: Engine, admin_id: int) -> dict[str, int]:
+    """The old activity log landed with the people and locations brought, and ours: the user, and the activity Family."""
+    with Session(engine) as session:
+        me = Person(owner_id=admin_id, first_name="Dana", surname="Levi", is_self=True)
+        family = Activity(owner_id=admin_id, name="family")
+        session.add_all([me, family])
+        session.commit()
+        ids = {"family": family.id}
+    before = [stage for stage in BEFORE_CLIPS if stage.flag != "reference"]
+    assert import_mysql.import_mysql(engine, FakeSource(LOG), EMAIL, before, dry_run=False) == 0
+    return ids
+
+
+def test_the_activity_log_is_the_activities_and_each_time_one_was_done(engine: Engine, log: dict[str, int]) -> None:
+    assert run_activities(engine) == 0
+    with Session(engine) as session:
+        family, drums = session.scalars(select(Activity).order_by(Activity.id)).all()
+        assert (family.id, family.name, drums.name) == (log["family"], "family", "drum training")
+        done = session.scalars(select(ActivityDone).order_by(ActivityDone.id)).all()
+        assert [(d.activity.name, str(d.date_utcz), d.date_timezone, d.location and d.location.name, d.remark) for d in done] == [
+            ("drum training", "2010-11-24 22:17:31", "Asia/Jerusalem", "Home", ""),
+            ("drum training", "None", "", "Home", ""),
+            ("family", "2010-11-26 17:23:25", "Asia/Jerusalem", "Home", "called my brother."),
+        ]
+    assert became(engine, "TbTdActivity")[5] == (LEGACY_MERGED, "activities", log["family"], "")
+    assert became(engine, "TbTdActivity")[1][:2] == (LEGACY_IMPORTED, "activities")
+    assert {state for state, *_ in became(engine, "TbTdDone").values()} == {LEGACY_IMPORTED}
+
+
+@pytest.mark.usefixtures("log")
+def test_the_activity_log_again_changes_nothing(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run_activities(engine) == 0
+    capsys.readouterr()
+    assert run_activities(engine) == 0
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(ActivityDone)) == 3
+    assert "0 activities added, 0 activities already there, 0 things done added" in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("log")
+def test_a_dry_run_of_the_activity_log_adds_none(engine: Engine) -> None:
+    assert run_activities(engine, dry_run=True) == 0
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(ActivityDone)) == 0
+    assert became(engine, "TbTdDone")[1][0] == LEGACY_LANDED
 
 
 def test_a_film_says_its_titles_its_people_and_how_it_is_known(app: webtest.TestApp, engine: Engine) -> None:
