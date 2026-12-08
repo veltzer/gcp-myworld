@@ -58,17 +58,24 @@ do
 	esac
 done
 [[ "$#" -ge 1 ]] || usage
+# the paths are of where this was called from, which is left below: they are made whole here
+sent=()
 for file in "${files[@]}"
 do
-	if [[ ! -r "${file}" ]]
+	if [[ ! -f "${file}" || ! -r "${file}" ]]
 	then
-		echo "${0}: cannot read ${file}" >&2
+		echo "${0}: cannot read the file ${file}" >&2
 		exit 2
 	fi
+	whole="$(realpath "${file}")"
+	sent+=("${whole}")
 done
+if [[ -n "${out}" ]]
+then
+	out="$(realpath --canonicalize-missing "${out}")"
+fi
 
 cd "$(dirname "${0}")/.."
-root="${PWD}"
 
 if [[ ! -f "${1}" || "${1}" != scripts/* ]]
 then
@@ -130,10 +137,9 @@ fi
 
 run="$(date --utc +%Y%m%dT%H%M%SZ)-${RANDOM}"
 place="gs://${gcp_ops_bucket}/runs/${run}"
-for file in "${files[@]}"
+for file in "${sent[@]}"
 do
-	# from where the script was called, not from the root it has moved to
-	gcloud storage cp "${OLDPWD}/${file#"${OLDPWD}/"}" "${place}/in/" > "${log}" 2>&1 || { cat "${log}" >&2; exit 1; }
+	gcloud storage cp "${file}" "${place}/in/" > "${log}" 2>&1 || { cat "${log}" >&2; exit 1; }
 done
 
 argv="$(python -c 'import base64, json, sys; print(base64.b64encode(json.dumps(sys.argv[1:]).encode()).decode())' "$@")"
@@ -153,10 +159,8 @@ fi
 status="$(gcloud storage cat "${place}/out/status" 2> /dev/null || echo 1)"
 if [[ -n "${out}" ]]
 then
-	cd "${OLDPWD}"
 	mkdir -p "${out}"
 	gcloud storage cp --recursive "${place}/out/*" "${out}/" > "${log}" 2>&1 || { cat "${log}" >&2; exit 1; }
-	cd "${root}"
 fi
 if [[ "${status}" == "0" && "${executed}" != "0" ]]
 then
