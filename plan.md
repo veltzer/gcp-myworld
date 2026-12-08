@@ -2,11 +2,12 @@
 
 A plan for bringing everything in the old local MySQL database `myworld`
 (MySQL 8.4, 47 tables, last written in May 2019) into My World, in stages,
-without losing any of it. Stages 0 to 13 are done: every row of the old
+without losing any of it. Stages 0 to 14 are done: every row of the old
 database is in My World, as it was, and the reference lists,
 organizations, people, locations, films, YouTube clips, audio courses,
-audio books, books, articles, the activity log and the smaller sets are
-merged into tables of their own. Stage 14 is next.
+audio books, books, articles, the activity log, the smaller sets, the
+video courses and the talks are merged into tables of their own. Stage
+15 is next.
 
 ## What "nothing lost" means
 
@@ -704,6 +705,29 @@ far:
 
 Check done: `TbWkWork` is 100% in a state, and with it every alias,
 external id, credit, mark, viewing, viewer and review.
+
+**Done on 2026-12-08**, the second way (the user left the choice to
+Claude): every kind went to a home that was there or nearly so.
+
+- `scripts/import_mysql.py --last`, run in the ops job (migration 0059
+  first, which adds `audio_courses.video` and the `talks` table, and a
+  `talk_id` to credits, external ids and media files).
+- The 13 video courses are audio courses marked video, brought by the
+  code of stage 9: 11 Great Courses ids merged into them, 2 other ids (an
+  Amazon id, the YouTube playlist), 25 lecturers, 13 makers, 432 files
+  (3,131 repeats merged), 13 viewings and 13 reviews. The Audio courses
+  page says which are video and filters by it.
+- The other 61 works are talks, a Talks page of their own (under Yours):
+  55 video talks, 3 audio lectures, 2 audio shows and 1 audio essay. Each
+  has its 61 ids on other sites (its page in the card's corner), 8
+  credits, 33 files (297 repeats merged), its viewings (1 talk was watched
+  twice: 2 rows) and 27 reviews. A person's connections show the talks
+  they gave. The show with a YouTube id is a talk too, keeping its files;
+  the id is one of its ids.
+- The Checks page lists 56 talks that credit no one: most old ones say
+  who gave them only in their name.
+- A second run changes nothing. Of the old database, only the one tag
+  group (`TbTgTagGrp`) is still merely landed.
 
 ### Stage 15: reconcile
 
