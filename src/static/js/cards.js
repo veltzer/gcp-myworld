@@ -714,6 +714,9 @@ export const CARDS = {
 	"external-kinds": externalKindCard,
 	"credit-roles": describedCard,
 	"evidence-kinds": describedCard,
+	genres: describedCard,
+	"media-kinds": describedCard,
+	"work-kinds": workKindCard,
 	groups: groupCard,
 	organizations: organizationCard,
 	people: personCard,
@@ -809,6 +812,8 @@ function languageCard(item) {
 	// its picture is its own name in its own script
 	const { card, list } = cardShell(item, item.native);
 	detail(list, "Code", item.code);
+	// its three-letter codes: one when the two are the same
+	detail(list, "ISO 639-2", [...new Set([item.iso_639_2b, item.iso_639_2t].filter(Boolean))].join(", "));
 	detail(list, "Script", item.script);
 	// always shown, 0 too
 	detail(list, "Used by", String(item.count));
@@ -835,11 +840,24 @@ function externalKindCard(item) {
 // A row of a shared list that says what it is in a sentence (credit roles, ways of knowing); a role also has
 // the name it is known by
 function describedCard(item) {
-	const { card, list } = cardShell(item, item.description);
+	const said = "remark" in item ? item.remark : item.description;
+	const { card, list } = cardShell(item, said);
 	if ("slug" in item) {
 		detail(list, "Known as", item.slug);
 	}
-	detail(list, "Description", item.description);
+	detail(list, "remark" in item ? "Remark" : "Description", said);
+	return card;
+}
+
+// what a kind of work can be, each a yes or a no of its row
+const WORK_KIND_FLAGS = { is_video: "Seen", is_audio: "Heard", is_live: "Live", is_text: "Read", is_study: "Studied" };
+
+// A kind of work, as the old database told them apart: what it is, in words
+function workKindCard(item) {
+	const what = Object.entries(WORK_KIND_FLAGS).filter(([flag]) => item[flag]).map(([, word]) => word).join(", ");
+	const { card, list } = cardShell(item, what);
+	detail(list, "What it is", what);
+	detail(list, "Remark", item.remark);
 	return card;
 }
 

@@ -50,13 +50,16 @@ from myworld.models import (
     CreditRole,
     EvidenceKind,
     ExternalKind,
+    Genre,
     Image,
     Language,
     LegacyRow,
     LegacyTable,
+    MediaKind,
     Organization,
     RelationType,
     User,
+    WorkKind,
 )
 
 if TYPE_CHECKING:
@@ -320,22 +323,28 @@ def land(run: Run) -> dict[str, int]:
 # each. A row that is in another state was dealt with, and is left alone:
 # that is what makes a stage safe to run again.
 
-# the kinds of work whose works go to a table of ours, each to which: the kind is said by the table a work is in
-WORK_TYPE_TABLES = {
-    "video movie": "films",
-    "audio course": "audio_courses",
-    "audio book": "audio_books",
-    "text book": "library_works",
-    "text article": "library_works",
-}
+# what a kind of work is, a yes or a no each: the column of the old database, and ours
+WORK_KIND_FLAGS = (
+    ("isVideo", "is_video"),
+    ("isAudio", "is_audio"),
+    ("isLive", "is_live"),
+    ("isText", "is_text"),
+    ("isStudy", "is_study"),
+)
 
 
-def waiting(run: Run, table: str) -> list[LegacyRow]:
-    """The rows of an old table that are still merely landed, in the order of their ids."""
+def waiting(run: Run, table: str, *also: str) -> list[LegacyRow]:
+    """
+    The rows of an old table that are still merely landed, in the order of
+    their ids; and those in the states of also: the rows an earlier run
+    kept as landed, which now go to a table of ours like the rest.
+    """
     return list(
         run.session.scalars(
             select(LegacyRow)
-            .where(LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == table, LegacyRow.state == LEGACY_LANDED)
+            .where(
+                LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == table, LegacyRow.state.in_((LEGACY_LANDED, *also))
+            )
             .order_by(LegacyRow.source_id)
         )
     )
@@ -351,12 +360,13 @@ def bring_shared(
     table: str,
     model: type[Any],
     keys: tuple[str, ...],
-    values: Callable[[dict[str, Any]], dict[str, str]],
+    values: Callable[[dict[str, Any]], dict[str, Any]],
     what: str,
     counts: dict[str, int],
+    rows: list[LegacyRow] | None = None,
 ) -> None:
     """
-    Bring the landed rows of an old table into a shared list of ours. A row
+    Bring the landed rows of an old table (or the rows given) into a shared list of ours. A row
     that is there already (told by the first of keys that finds one: what
     it is known by, then its name) is merged into it: its id stays, what it
     says stays, and only what it leaves empty is filled. One that is not is
@@ -365,7 +375,7 @@ def bring_shared(
     session = run.session
     counts.setdefault(f"{what} added", 0)
     counts.setdefault(f"{what} already there", 0)
-    for row in waiting(run, table):
+    for row in waiting(run, table) if rows is None else rows:
         said = values(row.data)
         found = next(
             (
@@ -389,17 +399,60 @@ def bring_shared(
         counts[f"{what} already there"] += 1
 
 
+def bring_languages(run: Run, counts: dict[str, int]) -> None:
+    """
+    Every language of the old database is a language of ours. One is told
+    by its code: the two-letter one where it has one, as ours are, else the
+    three-letter one of its own name (what a language tag says). One that
+    is here already is merged into it, and gets the three-letter codes it
+    lacks; one that is not is added, with no script said (the Languages
+    page says it, and the language-scripts check asks for it).
+    """
+    session = run.session
+    by_code = {language.code: language for language in session.scalars(select(Language))}
+    names = {language.name for language in by_code.values()}
+    position = max((language.position for language in by_code.values()), default=0)
+    counts.update({"languages added": 0, "languages already there": 0, "languages given their three-letter codes": 0})
+    for row in waiting(run, "TbLanguage", LEGACY_KEPT, LEGACY_MERGED):
+        old = row.data
+        code = old["iso_639_1_code"] or old["iso_639_2T_code"]
+        found = by_code.get(code)
+        if found is None:
+            if old["name"] in names:
+                raise LegacyError(f"TbLanguage {row.source_id}: {old['name']} ({code}) has the name of another language here")
+            position += 1
+            found = Language(
+                code=code,
+                name=old["name"],
+                script="",
+                position=position,
+                iso_639_2b=old["iso_639_2B_code"],
+                iso_639_2t=old["iso_639_2T_code"],
+            )
+            session.add(found)
+            by_code[code] = found
+            names.add(found.name)
+            settle(row, LEGACY_IMPORTED, Language.__tablename__, key=code)
+            counts["languages added"] += 1
+            continue
+        if not found.iso_639_2b or not found.iso_639_2t:
+            found.iso_639_2b = found.iso_639_2b or old["iso_639_2B_code"]
+            found.iso_639_2t = found.iso_639_2t or old["iso_639_2T_code"]
+            counts["languages given their three-letter codes"] += 1
+        if row.state != LEGACY_MERGED:
+            settle(row, LEGACY_MERGED, Language.__tablename__, key=code)
+            counts["languages already there"] += 1
+
+
 def reference(run: Run) -> dict[str, int]:
     """
-    Stage 3 of the plan: the reference lists. The kinds of id on other
-    sites, the roles of a credit and the ways a work is known become rows
-    of the shared lists of ours. A language that is one of ours is merged
-    into it, and the others are kept as landed: nothing of the old database
-    uses them. A rating is merged into the number it is. The genres and the
-    media, which nothing points at, are kept as landed. A kind of work
-    whose works go to a table of ours is merged into that; one no work is
-    of is kept as landed; one whose works are left for the end waits with
-    them. The honorifics wait for the people (stage 5).
+    Stage 3 of the plan: the reference lists. Every row goes to a table of
+    ours: the kinds of id on other sites, the roles of a credit, the ways a
+    work is known, the genres, the media and the kinds of work become rows
+    of the shared lists of ours, and every language a language of ours
+    (bring_languages). A rating is merged into the number it is. The
+    honorifics wait for the people (stage 5). A row an earlier run kept as
+    landed, or merged into no table, goes to its table now.
     """
     session, owner = run.session, run.owner
     if owner.role != ROLE_ADMIN:
@@ -439,17 +492,45 @@ def reference(run: Run) -> dict[str, int]:
         "ways of knowing",
         counts,
     )
-
-    codes = set(session.scalars(select(Language.code)))
-    counts.update({"languages merged": 0, "languages kept as landed": 0})
-    for row in waiting(run, "TbLanguage"):
-        code = row.data["iso_639_1_code"]
-        if code in codes:
-            settle(row, LEGACY_MERGED, Language.__tablename__, key=code)
-            counts["languages merged"] += 1
-        else:
-            settle(row, LEGACY_KEPT)
-            counts["languages kept as landed"] += 1
+    bring_shared(
+        run,
+        "TbGenre",
+        Genre,
+        ("slug", "name"),
+        lambda data: {"slug": data["slug"], "name": data["name"], "remark": data["remark"] or ""},
+        "genres",
+        counts,
+        waiting(run, "TbGenre", LEGACY_KEPT),
+    )
+    bring_shared(
+        run,
+        "TbMedia",
+        MediaKind,
+        ("name",),
+        lambda data: {"name": data["name"], "description": data["description"]},
+        "media",
+        counts,
+        waiting(run, "TbMedia", LEGACY_KEPT),
+    )
+    # a kind of work an earlier run merged into the table its works go to, or kept as landed, is a row of work_kinds like the rest
+    kinds = [
+        row for row in waiting(run, "TbWkWorkType", LEGACY_KEPT, LEGACY_MERGED) if row.target_table != WorkKind.__tablename__
+    ]
+    bring_shared(
+        run,
+        "TbWkWorkType",
+        WorkKind,
+        ("name",),
+        lambda data: {
+            "name": data["name"],
+            "remark": data["remark"] or "",
+            **{ours: bool(data[theirs]) for theirs, ours in WORK_KIND_FLAGS},
+        },
+        "kinds of work",
+        counts,
+        kinds,
+    )
+    bring_languages(run, counts)
 
     counts["ratings merged"] = 0
     for row in waiting(run, "TbRating"):
@@ -460,30 +541,6 @@ def reference(run: Run) -> dict[str, int]:
             )
         settle(row, LEGACY_MERGED, key=f"rating {value}")
         counts["ratings merged"] += 1
-
-    for table, what in (("TbGenre", "genres"), ("TbMedia", "media")):
-        rows = waiting(run, table)
-        for row in rows:
-            settle(row, LEGACY_KEPT)
-        counts[f"{what} kept as landed"] = len(rows)
-
-    used = {
-        data["typeId"]
-        for data in session.scalars(
-            select(LegacyRow.data).where(LegacyRow.owner_id == owner.id, LegacyRow.source_table == "TbWkWork")
-        )
-    }
-    counts.update({"kinds of work merged": 0, "kinds of work kept as landed": 0, "kinds of work left for the end": 0})
-    for row in waiting(run, "TbWkWorkType"):
-        name = row.data["name"]
-        if name in WORK_TYPE_TABLES:
-            settle(row, LEGACY_MERGED, WORK_TYPE_TABLES[name], key=name)
-            counts["kinds of work merged"] += 1
-        elif row.source_id not in used:
-            settle(row, LEGACY_KEPT)
-            counts["kinds of work kept as landed"] += 1
-        else:
-            counts["kinds of work left for the end"] += 1
     session.flush()
     return counts
 

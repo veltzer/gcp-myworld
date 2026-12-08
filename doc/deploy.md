@@ -1056,8 +1056,12 @@ The Imports page and its API are in `imports.md`.
     - `external_kinds` (a kind of id on another site, with the address
   its ids have there), `credit_roles` (what someone did in a work) and
   `evidence_kinds` (a way a work is known to have been seen or to be
-  had): the reference lists of the old MySQL database
-  (`scripts/import_mysql.py --reference`).
+  had), `genres`, `media_kinds` (what a copy of a work is on) and
+  `work_kinds` (the kinds of work it told apart): the reference lists of
+  the old MySQL database (`scripts/import_mysql.py --reference`). Its
+  486 languages are rows of `languages`, each with the two three-letter
+  codes of ISO 639-2 (`iso_639_2b`, `iso_639_2t`); one with no
+  two-letter code is known by the three letters of its own name.
     - `podcasts` (name, page, RSS feed, cover) and `podcast_episodes`
   (everything a podcast's feed says of an episode, brought by the Podcast
   feeds importer): what a user heard and thinks of them is theirs, in

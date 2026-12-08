@@ -97,6 +97,9 @@ MINIMAL: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
     "currencies": ({"code": "ILS", "name": "Shekel"}, {"code": "ILS", "name": "New Shekel"}),
     "place-kinds": ({"name": "Lecture hall"}, {"name": "Auditorium"}),
     "visit-types": ({"name": "Lecture"}, {"name": "Talk"}),
+    "genres": ({"name": "Comedy", "slug": "comedy"}, {"name": "Comedy", "slug": "comedy", "remark": "funny"}),
+    "media-kinds": ({"name": "DVD"}, {"name": "DVD", "description": "Digital Video Disk"}),
+    "work-kinds": ({"name": "video movie"}, {"name": "video movie", "is_video": True, "remark": "a film"}),
     "external-kinds": (
         {"name": "imdb_title_id"},
         {"name": "imdb_title_id", "label": "imdb title id", "template": "http://www.imdb.com/title/tt$external_id/"},

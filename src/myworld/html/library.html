@@ -1331,6 +1331,53 @@
 					<button type="submit">Add</button>
 				</div>
 			</form>
+			<form id="genre-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="What kind of story a work tells: Comedy, Crime" class="wide">Name <input name="name" required maxlength="100" placeholder="Comedy"></label>
+					<label title="What the genre is known by, which never changes: comedy" class="wide">Known as <input name="slug" required maxlength="100" placeholder="comedy"></label>
+				</div>
+				<div class="row">
+					<label title="Anything else worth saying of it" class="wide">Remark <textarea name="remark" rows="2"></textarea></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
+			<form id="medium-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="What a copy of a work is on: DVD, VHS, hd file" class="wide">Name <input name="name" required maxlength="100" placeholder="DVD"></label>
+				</div>
+				<div class="row">
+					<label title="The medium in a few words" class="wide">Description <textarea name="description" rows="2"></textarea></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
+			<form id="kind-of-work-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="A kind of work: video movie, audio course, text book" class="wide">Name <input name="name" required maxlength="100" placeholder="video movie"></label>
+				</div>
+				<div class="row">
+					<label title="Tick when a work of this kind is seen" class="check"><input name="is_video" type="checkbox"> Seen</label>
+					<label title="Tick when a work of this kind is heard" class="check"><input name="is_audio" type="checkbox"> Heard</label>
+					<label title="Tick when a work of this kind happens in front of you" class="check"><input name="is_live" type="checkbox"> Live</label>
+					<label title="Tick when a work of this kind is read" class="check"><input name="is_text" type="checkbox"> Read</label>
+					<label title="Tick when a work of this kind is something you study" class="check"><input name="is_study" type="checkbox"> Studied</label>
+				</div>
+				<div class="row">
+					<label title="Anything else worth saying of it" class="wide">Remark <textarea name="remark" rows="2"></textarea></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
 			<form id="place-form" class="dialog-form" hidden>
 				<div class="row">
 					<label title="What the place is called" class="wide">Name <input name="name" required placeholder="Tmuna Theater"></label>

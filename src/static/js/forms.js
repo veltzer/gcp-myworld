@@ -458,6 +458,12 @@ const WORLD_BODIES = {
 	}),
 	"credit-roles": async (form) => ({ name: form.elements.name.value, slug: form.elements.slug.value, description: form.elements.description.value }),
 	"evidence-kinds": async (form) => ({ name: form.elements.name.value, description: form.elements.description.value }),
+	genres: async (form) => ({ name: form.elements.name.value, slug: form.elements.slug.value, remark: form.elements.remark.value }),
+	"media-kinds": async (form) => ({ name: form.elements.name.value, description: form.elements.description.value }),
+	"work-kinds": async (form) => ({
+		name: form.elements.name.value, remark: form.elements.remark.value,
+		...Object.fromEntries(["is_video", "is_audio", "is_live", "is_text", "is_study"].map((flag) => [flag, form.elements[flag].checked])),
+	}),
 	countries: async (form) => {
 		const value = (name) => form.elements[name].value;
 		return {

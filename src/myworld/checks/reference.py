@@ -1,8 +1,9 @@
 """
 Checks of the reference lists the old MySQL database brought: the kinds of
 id on other sites (Site kinds), what someone did in a work (Credit roles)
-and the ways a work is known to have been seen or to be had (Ways of
-knowing).
+the ways a work is known to have been seen or to be had (Ways of
+knowing), what kind of story a work tells (Genres), what a copy of a work
+is on (Media) and the kinds of work.
 """
 
 from typing import TYPE_CHECKING
@@ -14,7 +15,7 @@ from myworld.checks.core import (
     rows,
     twice,
 )
-from myworld.models import CreditRole, EvidenceKind, ExternalKind
+from myworld.models import CreditRole, EvidenceKind, ExternalKind, Genre, MediaKind, WorkKind
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -79,3 +80,45 @@ def check_evidence_kind_duplicates(session: Session) -> Result:
     """No two ways of knowing have the same name (ignoring case and spaces at the ends)."""
     kinds = rows(session, EvidenceKind)
     return Result(checked=len(kinds), problems=twice(kinds, lambda kind: kind.name.strip().lower(), "name", "way of knowing"))
+
+
+@check("genre-duplicates", "No genre is listed twice", "genres", "genres")
+def check_genre_duplicates(session: Session) -> Result:
+    """No two genres have the same name (ignoring case and spaces at the ends)."""
+    genres = rows(session, Genre)
+    return Result(checked=len(genres), problems=twice(genres, lambda genre: genre.name.strip().lower(), "name", "genre"))
+
+
+@check("media-kind-descriptions", "Every medium is described", "media", "media-kinds")
+def check_media_kind_descriptions(session: Session) -> Result:
+    """Every medium a copy of a work can be on says in a few words what it is."""
+    kinds = rows(session, MediaKind)
+    return Result(
+        checked=len(kinds), problems=[problem(kind, "has no description") for kind in kinds if not kind.description.strip()]
+    )
+
+
+@check("media-kind-duplicates", "No medium is listed twice", "media", "media-kinds")
+def check_media_kind_duplicates(session: Session) -> Result:
+    """No two media have the same name (ignoring case and spaces at the ends)."""
+    kinds = rows(session, MediaKind)
+    return Result(checked=len(kinds), problems=twice(kinds, lambda kind: kind.name.strip().lower(), "name", "medium"))
+
+
+@check("work-kind-says-what-it-is", "Every kind of work says what it is", "kinds of work", "work-kinds")
+def check_work_kind_says_what_it_is(session: Session) -> Result:
+    """Every kind of work is at least one of seen, heard, live or read: one that is none of them says nothing of its works."""
+    kinds = rows(session, WorkKind)
+    problems = [
+        problem(kind, "is neither seen, heard, live nor read")
+        for kind in kinds
+        if not (kind.is_video or kind.is_audio or kind.is_live or kind.is_text)
+    ]
+    return Result(checked=len(kinds), problems=problems)
+
+
+@check("work-kind-duplicates", "No kind of work is listed twice", "kinds of work", "work-kinds")
+def check_work_kind_duplicates(session: Session) -> Result:
+    """No two kinds of work have the same name (ignoring case and spaces at the ends)."""
+    kinds = rows(session, WorkKind)
+    return Result(checked=len(kinds), problems=twice(kinds, lambda kind: kind.name.strip().lower(), "name", "kind of work"))

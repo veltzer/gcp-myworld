@@ -1,5 +1,6 @@
 // Names and titles in languages, and the names of a person.
 
+/* globals TomSelect */
 import { $ } from "./core.js";
 import { adderButton, dialogError, removeButton, toggleAdder } from "./dialog.js";
 import { state } from "./library.js";
@@ -38,7 +39,53 @@ export function fillLanguages() {
 			options.unshift(optionOf("", select.dataset.blank));
 		}
 		select.replaceChildren(...options);
+		// one that is a picker already offers the languages as they are now
+		if (select.tomselect) {
+			select.tomselect.clearOptions();
+			select.tomselect.sync();
+		}
 	}
+}
+
+// The language selects of a dialog become pickers: after its locks are set up, since a picker is built
+// beside its select, inside the box that locks it.
+export function languagePickers(dialog) {
+	for (const select of dialog.querySelectorAll("select[data-languages]")) {
+		languagePicker(select);
+	}
+}
+
+// what a select's value is and how it is set, as every select has it
+const SELECT_VALUE = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+
+// A language select is a picker, as every choice out of a long list is: there are hundreds of
+// languages, and it shows the few that match what is typed (their names, or their codes).
+function languagePicker(select) {
+	if (select.tomselect) {
+		return;
+	}
+	const picker = new TomSelect(select, {
+		maxItems: 1,
+		maxOptions: 12,
+		// the languages are all in memory: filter on every key, so Enter right after typing picks from what was typed
+		refreshThrottle: 0,
+		create: false,
+		// "Not known", "Not said": no language is a choice too
+		allowEmptyOption: true,
+		searchField: ["text", "value"],
+		render: { no_results: (data, esc) => `<div class="no-results">No language matches “${esc(data.input)}”</div>` },
+	});
+	// the forms set a select by its value: the picker then shows what was set
+	Object.defineProperty(select, "value", {
+		configurable: true,
+		get() {
+			return SELECT_VALUE.get.call(this);
+		},
+		set(code) {
+			SELECT_VALUE.set.call(this, code);
+			picker.sync();
+		},
+	});
 }
 
 // a script as the server names it (after Unicode's names of letters: "Cjk" for 中) -> as a regular expression does

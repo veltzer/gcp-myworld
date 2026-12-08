@@ -275,6 +275,9 @@ class Language(Base):
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     # what it is called in itself, in its own script ("עברית"): its picture is this, written out
     native: Mapped[str] = mapped_column(String(100), nullable=False, default="", server_default="")
+    # its three-letter codes, as ISO 639-2 has them: the one of libraries ("ger") and the one of its own name ("deu")
+    iso_639_2b: Mapped[str] = mapped_column(String(10), nullable=False, default="", server_default="")
+    iso_639_2t: Mapped[str] = mapped_column(String(10), nullable=False, default="", server_default="")
 
 
 @event.listens_for(Language.__table__, "after_create")
@@ -2486,6 +2489,55 @@ class EvidenceKind(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
 
 
+class Genre(Base):
+    """
+    What kind of story a work tells: "Comedy", "Crime". slug is what it is
+    known by and never changes. Shared, kept by admins; brought from the
+    old MySQL database (plan.md, stage 3).
+    """
+
+    __tablename__ = "genres"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    slug: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+
+
+class MediaKind(Base):
+    """
+    What a copy of a work is on: "DVD", "VHS", "hd file". Shared, kept by
+    admins; brought from the old MySQL database (plan.md, stage 3).
+    """
+
+    __tablename__ = "media_kinds"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+
+
+class WorkKind(Base):
+    """
+    A kind of work, as the old MySQL database told them apart: "video
+    movie", "audio course", "text book", each with what it is (seen,
+    heard, live, read, studied). Shared, kept by admins; brought from the
+    old MySQL database (plan.md, stage 3). The works of a kind are in the
+    table of ours that kind goes to.
+    """
+
+    __tablename__ = "work_kinds"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    is_video: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    is_audio: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    is_live: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    is_text: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    is_study: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+
+
 # what the images row of a blob of the old database is called starts with this (mysql-<table>-<id>-<column>): no row of
 # ours shows such an image, and it is kept all the same
 LEGACY_IMAGE_PREFIX = "mysql-"
@@ -2589,7 +2641,7 @@ def make_engine(url: str | None = None) -> Engine:
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0048"
+SCHEMA_REVISION = "0049"
 
 
 def prepare_schema(engine: Engine) -> None:

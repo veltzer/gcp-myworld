@@ -13,11 +13,12 @@ Four rules hold through every stage:
    table into My World unchanged (`legacy_rows`), before anything is
    interpreted. From then on the old data is in My World whatever happens
    to the later stages, and those stages no longer need MySQL.
-2. **Every row is accounted for.** Each landed row ends in exactly one
-   state: *imported* (it points at the row it became), *merged* (it points
-   at the row it was folded into, e.g. an organization already there) or
-   *kept as landed* (it has no page of its own yet). The plan is finished
-   only when no row is left without a state.
+2. **Every row goes into a table of ours.** Each landed row ends in one
+   of two states: *imported* (it points at the row it became) or *merged*
+   (it points at the row it was folded into, e.g. an organization already
+   there). Where My World has no table for a kind of data, one is made
+   for it. No row is left only as landed: the plan is finished when every
+   row is imported or merged.
 3. **Every column is accounted for.** The ledger below names where each
    column goes. A column with no place of its own stays readable in the
    landed row; it is never dropped.
@@ -104,6 +105,9 @@ migration, run before its deploy (`doc/deploy.md`).
 | `taught_courses` | the 156 courses taught, by category |
 | `graphs`, `graph_points` | the one graph and its 1,223 samples |
 | `colors` | the 753 named colours |
+| `genres`, `media_kinds`, `work_kinds` | the 19 genres, the 11 media a copy can be on and the 17 kinds of work |
+| `calendars`, `backups` | the 7 calendar names and the 27 backup dates |
+| columns on `languages` | the two three-letter codes of ISO 639-2, so that all 486 languages are rows of it |
 | columns on `films` | length |
 | columns on `film_watches` | the language it was watched in, a remark, when the review was written, how many tickets |
 | columns on `devices` | slug and the four flags (video, audio, text, browser) |
@@ -239,10 +243,12 @@ landed rows into rows of real tables.
 
 ### Stage 3: reference lists
 
-- **Languages** (`TbLanguage`, 486): the 12 that are languages of ours
-  (by their two-letter code) are *merged* into `languages`; the other 474
-  are *kept as landed*, and get no table. The three languages the old data
-  uses (English, Hebrew, Russian) are among the 12.
+- **Languages** (`TbLanguage`, 486): every one is a row of `languages`.
+  A language is known by its two-letter code where it has one, as ours
+  are, and else by the three-letter code of its own name (what a language
+  tag says); `languages` also keeps both three-letter codes of ISO 639-2.
+  The 12 that were languages of ours are *merged* into them, the other
+  474 *imported*.
 - **Site kinds** (`TbExternalType`, 94): into the shared `external_kinds`
   (name, label, URL template, remark). All 94 are in use.
 - **Roles** (`TbWkWorkContribType`, 16): into the shared `credit_roles`.
@@ -252,11 +258,12 @@ landed rows into rows of real tables.
   column.
 - **Ratings** (`TbRating`, 10 rows, 1 to 10): *merged* into the integer
   rating My World already keeps in the same range.
-- **Work types** (`TbWkWorkType`, 17): decide which table each type goes
-  to (see the stages below); the rows are *merged* into that routing.
-- **Genres** (`TbGenre`, 19) and **media** (`TbMedia`, 11): nothing in the
-  old database points at them. They stay *kept as landed* unless stage 13
-  finds a use.
+- **Work types** (`TbWkWorkType`, 17): into the shared `work_kinds`, each
+  with what it is (seen, heard, live, read, studied). Which table the
+  works of a type go to is said by the stages below.
+- **Genres** (`TbGenre`, 19) and **media** (`TbMedia`, 11): into the
+  shared `genres` and `media_kinds`. Nothing in the old database points
+  at them, so no row of ours does yet.
 
 **Done on 2026-12-08.**
 
@@ -278,6 +285,21 @@ landed rows into rows of real tables.
   honorifics wait, landed, for stage 5.
 - Site kinds, Credit roles and Ways of knowing are pages under "Shared by
   everyone".
+
+**Done again on 2026-12-08, by the rule that every row goes into a table
+of ours** (see *Decided*).
+
+- Migration 0049 (an add) made `genres`, `media_kinds` and `work_kinds`,
+  and gave `languages` the two three-letter codes.
+- `--reference` also takes the rows an earlier run kept as landed or
+  merged into no table, and gives each its row: 19 genres, 11 media and
+  all 17 kinds of work imported; 474 languages imported and the 12 that
+  were here given their three-letter codes. No row is kept as landed.
+- A language added has no script said: the Languages page says it, and
+  the `language-scripts` and `language-native-names` checks ask for it.
+- Genres, Media and Kinds of work are pages under "Shared by everyone".
+  With 486 languages, every language choice in a dialog is a picker that
+  shows the few matching what is typed.
 
 ### Stage 4: organizations and logos
 
@@ -450,8 +472,8 @@ One page each, the same way:
 - `taught_courses` (156, by category).
 - `graphs` and `graph_points` (1,223 samples of one graph).
 - `colors` (753 named colours).
-- The 7 calendar names and the 27 backup dates: no table is planned;
-  they stay *kept as landed* (see *Open questions*).
+- The 7 calendar names and the 27 backup dates: a table each
+  (`calendars`, `backups`), as every row goes into a table of ours.
 
 ### Stage 14: the works left for the end
 
@@ -523,13 +545,13 @@ Where every table goes. "Landed" means the row stays readable in
 | `TbWkWorkView` | `film_watches`, `youtube_videos`, `audio_courses`, `audio_book_listens`, `library_reads`; those of the 74 left for the end as stage 14 decides | 7 to 11, 14 |
 | `TbWkWorkViewPerson` | companions of the watch; the user's own row is the watch itself | 7 to 11 |
 | `TbWkWorkReview` | rating and review of the watch, listen or reading | 7 to 11 |
-| `TbWkWorkType` | the routing above | 3 |
+| `TbWkWorkType` | `work_kinds` | 3 |
 | `TbWkWorkContribType` | `credit_roles` | 3 |
 | `TbAuthorization` | `evidence_kinds` | 3 |
 | `TbExternalType` | `external_kinds` | 3 |
 | `TbRating` | the rating integer | 3 |
-| `TbGenre`, `TbMedia` | landed | 3 |
-| `TbLanguage` | `languages` for the 12 of ours; the rest landed | 3 |
+| `TbGenre`, `TbMedia` | `genres`, `media_kinds` | 3 |
+| `TbLanguage` | `languages` | 3 |
 | `TbOrganization` | `organizations` | 4 |
 | `TbImage` | `images` and the bucket | 2, 4 |
 | `TbIdPerson` | `people` | 5 |
@@ -543,7 +565,7 @@ Where every table goes. "Landed" means the row stays readable in
 | `TbBsCourses` | `taught_courses` | 13 |
 | `TbGraph`, `TbGraphData` | `graphs`, `graph_points` | 13 |
 | `TbRsColor` | `colors` | 13 |
-| `TbClCalendar`, `TbBackup` | landed | 13 |
+| `TbClCalendar`, `TbBackup` | `calendars`, `backups` | 13 |
 | `TbTgTagGrp` (one row, used by 56 works) | landed; the works' link to it stays in their landed rows | 2 |
 | the eleven empty tables | recorded as empty; their definitions are in the archive | 0, 2 |
 
@@ -565,7 +587,8 @@ otherwise:
 3. **Tickets.** The `tickets` number on 92 films is assumed to be how
    many cinema tickets were bought.
 4. **Time zone.** Old times are assumed to be Israel local time.
-5. **Calendar names and backup dates.** Assumed: landed only, no page.
+5. **Calendar names and backup dates.** Settled by the rule that every
+   row goes into a table of ours: a table each, in stage 13.
 
 ## Decided
 
@@ -578,9 +601,12 @@ Settled by the user on 2026-12-07:
 - **Logos are SVG** (2026-12-08). An old bitmap logo is traced into an
   SVG, by our convention, only where an organization has no logo; no
   logo there is is replaced.
-- **The old languages get no table** (2026-12-08). The 12 that are
-  languages of ours are merged into `languages`; the other 474 stay as
-  landed rows.
+- **Everything is merged into our own tables** (2026-12-08): "our goal
+  is to merge everything into our own tables and if we are missing data
+  types then create new tables for the incoming data". No row is kept
+  only as landed. This replaces the decision of the same day to keep the
+  474 languages that were not ours as landed rows: all 486 are rows of
+  `languages`.
 - **The works that fit no table are dealt with at the end.** The 74 of
   stage 14 wait, landed, until every other stage is done; whether they
   get one table or several is decided then.

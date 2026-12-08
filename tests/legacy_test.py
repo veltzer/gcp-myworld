@@ -26,13 +26,16 @@ from myworld.models import (
     CreditRole,
     EvidenceKind,
     ExternalKind,
+    Genre,
     Image,
     Language,
     LegacyRow,
     LegacyTable,
+    MediaKind,
     Organization,
     RelationType,
     User,
+    WorkKind,
 )
 from tests.conftest import sign_in, sign_in_admin
 
@@ -669,19 +672,20 @@ LISTS: dict[str, list[dict[str, Any]]] = {
     ],
     "TbAuthorization": [{"id": 15, "name": "view_cinema", "description": "Saw it in a movie theater"}],
     "TbLanguage": [
-        {"id": 1, "iso_639_1_code": "en", "name": "English"},
-        {"id": 2, "iso_639_1_code": "he", "name": "Hebrew"},
-        {"id": 3, "iso_639_1_code": "ab", "name": "Abkhazian"},
-        {"id": 4, "iso_639_1_code": None, "name": "Achinese"},
+        {"id": 1, "iso_639_2B_code": "eng", "iso_639_2T_code": "eng", "iso_639_1_code": "en", "name": "English"},
+        {"id": 2, "iso_639_2B_code": "heb", "iso_639_2T_code": "heb", "iso_639_1_code": "he", "name": "Hebrew"},
+        {"id": 3, "iso_639_2B_code": "abk", "iso_639_2T_code": "abk", "iso_639_1_code": "ab", "name": "Abkhazian"},
+        {"id": 4, "iso_639_2B_code": "ace", "iso_639_2T_code": "ace", "iso_639_1_code": None, "name": "Achinese"},
+        {"id": 5, "iso_639_2B_code": "tib", "iso_639_2T_code": "bod", "iso_639_1_code": None, "name": "Tibetan"},
     ],
     "TbRating": [{"id": 1, "name": 1, "value": 1}, {"id": 10, "name": 10, "value": 10}],
     "TbIdHonorific": [{"id": 2, "name": "Ph.D.", "description": "doctor"}],
     "TbGenre": [{"id": 1, "slug": "drama", "name": "Drama", "remark": None}],
     "TbMedia": [{"id": 1, "name": "dvd", "description": "A DVD"}],
     "TbWkWorkType": [
-        {"id": 1, "name": "audio album"},
-        {"id": 12, "name": "video clip"},
-        {"id": 15, "name": "video movie"},
+        {"id": 1, "name": "audio album", "remark": None, "isVideo": 0, "isAudio": 1, "isLive": 0, "isText": 0, "isStudy": 0},
+        {"id": 12, "name": "video clip", "remark": "short", "isVideo": 1, "isAudio": 0, "isLive": 0, "isText": 0, "isStudy": 0},
+        {"id": 15, "name": "video movie", "remark": None, "isVideo": 1, "isAudio": 0, "isLive": 0, "isText": 0, "isStudy": 1},
     ],
     "TbWkWork": [{"id": 3, "name": "Brazil", "typeId": 15}, {"id": 9, "name": "A clip", "typeId": 12}],
 }
@@ -742,20 +746,45 @@ def test_the_site_kinds_the_roles_and_the_ways_of_knowing_become_shared_rows(
 
 
 @pytest.mark.usefixtures("lists")
-def test_a_language_of_ours_is_merged_and_the_others_are_kept_as_landed(engine: Engine) -> None:
+def test_every_language_is_a_language_of_ours(engine: Engine) -> None:
     with Session(engine) as session:
-        before = sorted(session.scalars(select(Language.code)))
+        before = {
+            language.code: (language.name, language.script, language.position) for language in session.scalars(select(Language))
+        }
     assert {"en", "he"} <= set(before)
     assert "ab" not in before
     assert run_reference(engine) == 0
     assert became(engine, "TbLanguage") == {
         1: (LEGACY_MERGED, "languages", None, "en"),
         2: (LEGACY_MERGED, "languages", None, "he"),
-        3: (LEGACY_KEPT, "", None, ""),
-        4: (LEGACY_KEPT, "", None, ""),
+        # one with a two-letter code is known by it, as ours are; one without, by the three letters of its own name
+        3: (LEGACY_IMPORTED, "languages", None, "ab"),
+        4: (LEGACY_IMPORTED, "languages", None, "ace"),
+        5: (LEGACY_IMPORTED, "languages", None, "bod"),
     }
     with Session(engine) as session:
-        assert sorted(session.scalars(select(Language.code))) == before
+        after = {language.code: language for language in session.scalars(select(Language))}
+        assert set(after) == set(before) | {"ab", "ace", "bod"}
+        # a language that was here is as it was, with the three-letter codes it lacked
+        assert {code: (after[code].name, after[code].script, after[code].position) for code in before} == before
+        assert (after["en"].iso_639_2b, after["he"].iso_639_2t) == ("eng", "heb")
+        tibetan = after["bod"]
+        assert (tibetan.name, tibetan.script, tibetan.iso_639_2b, tibetan.iso_639_2t) == ("Tibetan", "", "tib", "bod")
+        # the new ones come after those that were here, each in a place of its own
+        assert len({language.position for language in after.values()}) == len(after)
+        assert min(after[code].position for code in ("ab", "ace", "bod")) > max(position for _, _, position in before.values())
+
+
+def test_a_language_with_the_name_of_another_stops_the_stage(
+    engine: Engine, admin_id: int, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = {
+        "TbLanguage": [{"id": 7, "iso_639_2B_code": "enm", "iso_639_2T_code": "enm", "iso_639_1_code": None, "name": "English"}]
+    }
+    assert import_mysql.import_mysql(engine, FakeSource(old), EMAIL, LAND, dry_run=False) == 0
+    assert import_mysql.import_mysql(engine, FakeSource(old), EMAIL, REFERENCE, dry_run=False) == 1
+    assert "TbLanguage 7: English (enm) has the name of another language here" in capsys.readouterr().err
+    assert admin_id
 
 
 @pytest.mark.usefixtures("lists")
@@ -776,26 +805,61 @@ def test_a_rating_that_is_not_a_number_of_ours_stops_the_stage(
 
 
 @pytest.mark.usefixtures("lists")
-def test_genres_and_media_are_kept_as_landed_and_honorifics_wait(engine: Engine) -> None:
+def test_genres_media_and_kinds_of_work_become_shared_rows_and_honorifics_wait(
+    engine: Engine, capsys: pytest.CaptureFixture[str]
+) -> None:
     assert run_reference(engine) == 0
-    assert became(engine, "TbGenre") == {1: (LEGACY_KEPT, "", None, "")}
-    assert became(engine, "TbMedia") == {1: (LEGACY_KEPT, "", None, "")}
+    with Session(engine) as session:
+        genre = session.scalars(select(Genre)).one()
+        assert (genre.slug, genre.name, genre.remark) == ("drama", "Drama", "")
+        medium = session.scalars(select(MediaKind)).one()
+        assert (medium.name, medium.description) == ("dvd", "A DVD")
+        kinds = {kind.name: kind for kind in session.scalars(select(WorkKind))}
+        assert sorted(kinds) == ["audio album", "video clip", "video movie"]
+        movie, clip, album = kinds["video movie"], kinds["video clip"], kinds["audio album"]
+        assert (movie.is_video, movie.is_audio, movie.is_study, clip.remark, album.is_audio) == (True, False, True, "short", True)
+        assert became(engine, "TbGenre") == {1: (LEGACY_IMPORTED, "genres", genre.id, "")}
+        assert became(engine, "TbMedia") == {1: (LEGACY_IMPORTED, "media_kinds", medium.id, "")}
+        # every kind of work, whether a work is of it or not
+        assert became(engine, "TbWkWorkType") == {
+            1: (LEGACY_IMPORTED, "work_kinds", album.id, ""),
+            12: (LEGACY_IMPORTED, "work_kinds", clip.id, ""),
+            15: (LEGACY_IMPORTED, "work_kinds", movie.id, ""),
+        }
     assert became(engine, "TbIdHonorific") == {2: (LEGACY_LANDED, "", None, "")}
     # and the works are no reference list
     assert {state for state, *_ in became(engine, "TbWkWork").values()} == {LEGACY_LANDED}
+    assert (
+        "1 genres added, 0 genres already there, 1 media added, 0 media already there, 3 kinds of work added"
+        in capsys.readouterr().out
+    )
 
 
 @pytest.mark.usefixtures("lists")
-def test_a_kind_of_work_goes_where_its_works_go(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+def test_what_an_earlier_run_kept_as_landed_goes_to_its_table(engine: Engine) -> None:
+    # as the stage left them before every row had to go to a table of ours
+    with Session(engine) as session:
+        for row in session.scalars(select(LegacyRow).where(LegacyRow.source_table.in_(("TbGenre", "TbMedia")))):
+            row.state = LEGACY_KEPT
+        for row in session.scalars(select(LegacyRow).where(LegacyRow.source_table == "TbLanguage")):
+            code = row.data["iso_639_1_code"]
+            row.state, row.target_table, row.target_key = (
+                (LEGACY_MERGED, "languages", code) if code in ("en", "he") else (LEGACY_KEPT, "", "")
+            )
+        for row in session.scalars(select(LegacyRow).where(LegacyRow.source_table == "TbWkWorkType")):
+            if row.source_id == 1:
+                row.state = LEGACY_KEPT
+            if row.source_id == 15:
+                row.state, row.target_table, row.target_key = LEGACY_MERGED, "films", "video movie"
+        session.commit()
     assert run_reference(engine) == 0
-    assert became(engine, "TbWkWorkType") == {
-        # no work is an audio album
-        1: (LEGACY_KEPT, "", None, ""),
-        # the clips are left for the end, and their kind with them
-        12: (LEGACY_LANDED, "", None, ""),
-        15: (LEGACY_MERGED, "films", None, "video movie"),
-    }
-    assert "1 kinds of work merged, 1 kinds of work kept as landed, 1 kinds of work left for the end" in capsys.readouterr().out
+    for table in ("TbGenre", "TbMedia", "TbWkWorkType"):
+        assert {state for state, *_ in became(engine, table).values()} == {LEGACY_IMPORTED}, table
+    assert {target for _, target, *_ in became(engine, "TbWkWorkType").values()} == {"work_kinds"}
+    assert [state for state, *_ in became(engine, "TbLanguage").values()] == [LEGACY_MERGED] * 2 + [LEGACY_IMPORTED] * 3
+    with Session(engine) as session:
+        assert session.get_one(Language, "en").iso_639_2t == "eng"
+        assert session.scalar(select(func.count()).select_from(LegacyRow).where(LegacyRow.state == LEGACY_KEPT)) == 0
 
 
 @pytest.mark.usefixtures("lists")

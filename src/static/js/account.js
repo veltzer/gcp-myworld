@@ -3,6 +3,7 @@
 import { $, api, applyTheme } from "./core.js";
 import { state } from "./library.js";
 import { lockFields, setupLocks } from "./locks.js";
+import { languagePickers } from "./names.js";
 import { el } from "./worlds.js";
 
 // how each sign-in method is named, what its own id for the person is called, and its icon (static/<icon>.svg)
@@ -146,6 +147,7 @@ export function setupSettings(user) {
 	let savedLanguage = user.language;
 	let savedTheme = user.theme;
 	setupLocks(dialog);
+	languagePickers(dialog);
 	$("settings-button").onclick = () => {
 		name.value = saved;
 		username.value = user.username || "";

@@ -63,6 +63,10 @@ export const WORLDS = {
 	"external-kinds": ["Site kinds", "/api/external-kinds", "site kind", "Site kinds"],
 	"credit-roles": ["Credit roles", "/api/credit-roles", "credit role", "Credit roles"],
 	"evidence-kinds": ["Ways of knowing", "/api/evidence-kinds", "way of knowing", "Ways of knowing"],
+	// and the lists it had that nothing of it used: what kind of story a work tells, what a copy is on, the kinds of work
+	genres: ["Genres", "/api/genres", "genre", "Genres"],
+	"media-kinds": ["Media", "/api/media-kinds", "medium", "Media"],
+	"work-kinds": ["Kinds of work", "/api/work-kinds", "kind of work", "Kinds of work"],
 	people: ["People", "/api/people", "person", "People"],
 	groups: ["Groups", "/api/groups", "group", "Groups"],
 	organizations: ["Organizations", "/api/organizations", "organization", "Organizations"],
@@ -79,7 +83,7 @@ export const WORLDS = {
 
 // The pages whose rows are shared by everyone: the same for every account, with nothing personal
 // on them, changed by admins only (the server refuses anyone else). The sidebar lists them apart.
-export const SHARED_VIEWS = new Set(["places", "podcasts", "podcast-episodes", "audio-books", "audio-book-versions", "films", "series", "cities", "countries", "currencies", "place-kinds", "visit-types", "external-kinds", "credit-roles", "evidence-kinds", "languages"]);
+export const SHARED_VIEWS = new Set(["places", "podcasts", "podcast-episodes", "audio-books", "audio-book-versions", "films", "series", "cities", "countries", "currencies", "place-kinds", "visit-types", "external-kinds", "credit-roles", "evidence-kinds", "genres", "media-kinds", "work-kinds", "languages"]);
 
 // The pages that are shared data filtered for the user, not rows of their own: view -> what they are.
 // The sidebar marks them with a filter; their rows come by what the user does elsewhere, so + stays, disabled.

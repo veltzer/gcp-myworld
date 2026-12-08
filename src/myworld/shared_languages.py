@@ -5,6 +5,7 @@ language is known by its code, which what is said in it points at, so the
 code never changes; the app's rows have a number, its place in the list.
 """
 
+import collections
 import hashlib
 import html
 import re
@@ -49,7 +50,25 @@ def _language_uses(code: str, owner_id: int | None = None) -> int:
     return sum(flask.g.db.scalar(query if owner_id is None else query.where(owner == owner_id)) or 0 for query, owner in uses)
 
 
-def language_json(language: Language) -> dict[str, Any]:
+def _uses_by_language(owner_id: int) -> collections.Counter[str]:
+    """How much the account says in each language, of every language at once: what _language_uses counts, in a query a column."""
+    columns = (
+        (Work.title_language, select(Work.title_language, func.count()).where(Work.owner_id == owner_id)),
+        (Work.original_language, select(Work.original_language, func.count()).where(Work.owner_id == owner_id)),
+        (WorkTitle.language, select(WorkTitle.language, func.count()).join(Work).where(Work.owner_id == owner_id)),
+        (Read.language, select(Read.language, func.count()).where(Read.owner_id == owner_id)),
+        (Owning.language, select(Owning.language, func.count()).where(Owning.owner_id == owner_id)),
+        (PersonName.language, select(PersonName.language, func.count()).join(Person).where(Person.owner_id == owner_id)),
+        (User.language, select(User.language, func.count()).where(User.id == owner_id)),
+    )
+    uses: collections.Counter[str] = collections.Counter()
+    for column, query in columns:
+        for code, count in flask.g.db.execute(query.where(column.is_not(None)).group_by(column)):
+            uses[code] += count
+    return uses
+
+
+def language_json(language: Language, count: int | None = None) -> dict[str, Any]:
     return {
         "id": language.position,
         "code": language.code,
@@ -59,8 +78,13 @@ def language_json(language: Language) -> dict[str, Any]:
         # its picture: its own name in its own script, drawn (the address changes with what it shows)
         "image": f"/api/languages/{language.position}/picture.svg?v={hashlib.sha256(_language_picture(language).encode()).hexdigest()[:12]}",
         # how much the signed-in account says in it: what the others say is theirs
-        "description": f"{language.code}, written in {language.script} letters",
-        "count": _language_uses(language.code, flask.g.user.id),
+        "description": f"{language.code}, written in {language.script} letters"
+        if language.script
+        else f"{language.code}, its script not said",
+        # its three-letter codes, as ISO 639-2 has them: the one of libraries and the one of its own name
+        "iso_639_2b": language.iso_639_2b,
+        "iso_639_2t": language.iso_639_2t,
+        "count": _language_uses(language.code, flask.g.user.id) if count is None else count,
     }
 
 
@@ -122,7 +146,8 @@ def api_language_picture(row_id: int) -> flask.Response:
 @auth.login_required
 def api_languages() -> flask.Response:
     """The languages, in the order the forms list them, each with how much is said in it."""
-    return flask.jsonify([language_json(language) for language in languages.known(flask.g.db).values()])
+    uses = _uses_by_language(flask.g.user.id)
+    return flask.jsonify([language_json(language, uses[language.code]) for language in languages.known(flask.g.db).values()])
 
 
 @bp.route("/api/languages", methods=["POST"])

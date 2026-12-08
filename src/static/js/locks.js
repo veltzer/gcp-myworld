@@ -6,7 +6,7 @@ import { $, VISIT, api, showError } from "./core.js";
 import { DIALOG_FORMS, dialogError, makePicker, preparePictures, setPickerRows, setPickerValue, syncAlone, worldList } from "./dialog.js";
 import { fillTypes, fillWorldForm, preparePersonLinks, prepareWorkForm, resetForm, setupWorldForm, syncDatePicks } from "./forms.js";
 import { loadEntries, state } from "./library.js";
-import { prepareNames } from "./names.js";
+import { languagePickers, prepareNames } from "./names.js";
 import { refreshWorld } from "./views.js";
 import { prepareVisits } from "./visits.js";
 import { WORLDS, canChange, el, isAdmin, sharedLockedWhy, slug } from "./worlds.js";
@@ -262,6 +262,7 @@ export function setupAddDialog() {
 	for (const select of dialog.querySelectorAll("[data-chips]")) {
 		makePicker(select, () => syncAlone(select.closest("form")));
 	}
+	languagePickers(dialog);
 	for (const select of dialog.querySelectorAll("[data-picker], #relation-person, #organization-link-organization")) {
 		makePicker(select);
 	}

@@ -67,11 +67,13 @@ from myworld.models import (
     ExternalKind,
     Film,
     FilmWatch,
+    Genre,
     Group,
     Image,
     Job,
     Lecture,
     Loan,
+    MediaKind,
     Organization,
     OrganizationType,
     Person,
@@ -96,6 +98,7 @@ from myworld.models import (
     Visit,
     VisitType,
     Website,
+    WorkKind,
     YouTubeVideo,
     is_point,
     is_shared,
@@ -1869,6 +1872,22 @@ def evidence_kind_json(kind: EvidenceKind) -> dict[str, Any]:
     return {"id": kind.id, "name": kind.name, "description": kind.description}
 
 
+def genre_json(genre: Genre) -> dict[str, Any]:
+    return {"id": genre.id, "name": genre.name, "slug": genre.slug, "remark": genre.remark}
+
+
+def media_kind_json(kind: MediaKind) -> dict[str, Any]:
+    return {"id": kind.id, "name": kind.name, "description": kind.description}
+
+
+# what a kind of work is, a yes or a no each: seen, heard, live, read, studied
+WORK_KIND_FLAGS = ("is_video", "is_audio", "is_live", "is_text", "is_study")
+
+
+def work_kind_json(kind: WorkKind) -> dict[str, Any]:
+    return {"id": kind.id, "name": kind.name, "remark": kind.remark, **{flag: getattr(kind, flag) for flag in WORK_KIND_FLAGS}}
+
+
 def _once(model: type[Any], column: Any, value: str, row: Any, what: str) -> str:
     """A value that is in a shared list once (its name, its slug): refused when another row has it."""
     if flask.g.db.execute(select(model.id).where(column == value, model.id != row.id)).first() is not None:
@@ -1892,6 +1911,24 @@ def _apply_credit_role(role: CreditRole, body: dict[str, Any]) -> None:
 def _apply_evidence_kind(kind: EvidenceKind, body: dict[str, Any]) -> None:
     kind.name = _once(EvidenceKind, EvidenceKind.name, text(body, "name", required=True), kind, "Ways of knowing")
     kind.description = text(body, "description")
+
+
+def _apply_genre(genre: Genre, body: dict[str, Any]) -> None:
+    genre.name = _once(Genre, Genre.name, text(body, "name", required=True), genre, "Genres")
+    genre.slug = _once(Genre, Genre.slug, text(body, "slug", required=True), genre, "Genres")
+    genre.remark = text(body, "remark")
+
+
+def _apply_media_kind(kind: MediaKind, body: dict[str, Any]) -> None:
+    kind.name = _once(MediaKind, MediaKind.name, text(body, "name", required=True), kind, "Media")
+    kind.description = text(body, "description")
+
+
+def _apply_work_kind(kind: WorkKind, body: dict[str, Any]) -> None:
+    kind.name = _once(WorkKind, WorkKind.name, text(body, "name", required=True), kind, "Kinds of work")
+    kind.remark = text(body, "remark")
+    for flag in WORK_KIND_FLAGS:
+        setattr(kind, flag, bool(body.get(flag)))
 
 
 def _apply_named(model: type[PlaceKind | VisitType], what: str) -> Callable[[Any, dict[str, Any]], None]:
@@ -2817,10 +2854,17 @@ VIEWS: dict[str, _View] = {
     "external-kinds": _View(ExternalKind, _apply_external_kind, external_kind_json),
     "credit-roles": _View(CreditRole, _apply_credit_role, credit_role_json),
     "evidence-kinds": _View(EvidenceKind, _apply_evidence_kind, evidence_kind_json),
+    # and the lists it had that nothing of it used: what kind of story a work tells, what a copy is on, the kinds of work
+    "genres": _View(Genre, _apply_genre, genre_json),
+    "media-kinds": _View(MediaKind, _apply_media_kind, media_kind_json),
+    "work-kinds": _View(WorkKind, _apply_work_kind, work_kind_json),
 }
 
 
-@bp.route("/api/<any('place-kinds', 'visit-types', 'external-kinds', 'credit-roles', 'evidence-kinds'):what>", methods=["GET"])
+@bp.route(
+    "/api/<any('place-kinds', 'visit-types', 'external-kinds', 'credit-roles', 'evidence-kinds', 'genres', 'media-kinds', 'work-kinds'):what>",
+    methods=["GET"],
+)
 @auth.login_required
 def api_shared_names(what: str) -> flask.Response:
     view = VIEWS[what]
