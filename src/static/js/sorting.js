@@ -195,7 +195,7 @@ const SORTS = {
 		["rating", "Rating", (r) => r.rating, "desc"],
 	],
 	certifications: [
-		["date", "Given", (c) => c.date_sort, "desc"],
+		["date", "Date earned", (c) => c.date_sort, "desc"],
 		["name", "Name", (c) => c.name, "asc"],
 		["organization", "Issued by", (c) => c.organization?.name, "asc"],
 		["kind", "Kind", (c) => c.kind, "asc"],

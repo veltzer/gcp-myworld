@@ -233,7 +233,7 @@ function certificationCard(item) {
 	const { card, list } = cardShell(item, item.organization?.name || "", "logo");
 	linksDetail(list, "Issued by", "organizations", item.organization ? [item.organization] : []);
 	detail(list, "Kind", CERTIFICATION_KINDS[item.kind] || item.kind);
-	detail(list, "Given", formatDate(item));
+	detail(list, "Date earned", formatDate(item));
 	detail(list, "Remark", item.remark);
 	websiteButton(card, item.url);
 	return card;
