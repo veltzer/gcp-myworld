@@ -35,6 +35,7 @@ from myworld.models import (
     Visit,
     VisitType,
     Work,
+    YouTubeVideo,
 )
 from tests.conftest import sign_in
 
@@ -79,6 +80,7 @@ def _everything_names(session: Session, alice: User, bob: Person) -> None:
             Lecture(owner_id=alice.id, name="Bob speaks", lecturers=[bob]),
             Rally(owner_id=alice.id, name="Memorial", people=[bob]),
             FilmWatch(owner_id=alice.id, film=film, people=[bob]),
+            YouTubeVideo(owner_id=alice.id, youtube_id="dQw4w9WgXcQ", name="Watched with Bob", people=[bob]),
             FilmWatch(owner_id=alice.id, film=film, recommended_by=bob),
             Credit(owner_id=alice.id, film=film, person=bob, role=role),
             AudioCourse(owner_id=alice.id, name="Bob's course", lecturers=[bob]),

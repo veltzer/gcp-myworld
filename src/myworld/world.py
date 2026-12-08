@@ -17,7 +17,7 @@ import zoneinfo
 from typing import TYPE_CHECKING, Any
 
 import flask
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true
 from sqlalchemy.orm import selectinload
 
 from myworld import auth, connections, languages, names, pgn
@@ -380,6 +380,25 @@ def audio_course_json(course: AudioCourse) -> dict[str, Any]:
         "started": _stamp_json(course.started_utcz),
         "ended": _stamp_json(course.ended_utcz),
         "progress": course.progress,
+        # how long it runs, how many bytes its files are, in how many parts it comes, the language it was heard in
+        "minutes": course.minutes,
+        "size": course.size,
+        "parts": course.parts,
+        "language": course.language or "",
+        "reviewed": _local_day(course.reviewed_utcz, course.date_timezone),
+        # its files, where the user keeps them, in order
+        "files": [file.path for file in course.files],
+        # who made it: the organizations credited, each with what it did
+        "made_by": [
+            {"id": credit.organization.id, "name": credit.organization.name, "role": credit.role.name}
+            for credit in course.credits
+            if credit.organization is not None
+        ],
+        # its ids on other sites (Amazon, Goodreads, ...), each with the page it has there
+        "external_ids": [
+            {"kind": external.kind.name, "label": external.kind.label, "code": external.code, "url": external.url}
+            for external in sorted(course.external_ids, key=lambda external: (external.kind_id, external.id))
+        ],
         "great_courses_id": course.great_courses_id,
         "great_courses_slug": course.great_courses_slug,
         "audible_asin": course.audible_asin,
@@ -663,6 +682,12 @@ def youtube_video_json(video: YouTubeVideo) -> dict[str, Any]:
         "uploaded": video.uploaded.isoformat() if video.uploaded else "",
         "views": video.views,
         "unavailable": video.unavailable,
+        "reviewed": _local_day(video.reviewed_utcz, video.date_timezone),
+        "language": video.language or "",
+        "remark": video.remark,
+        # who watched it with the user
+        "with": _names(video.people),
+        "people": _refs(video.people),
         # the page and the thumbnail are YouTube's, by youtube_id: the page
         # builds their URLs itself, which keeps 30,000 rows a quarter shorter
     }
@@ -1362,7 +1387,7 @@ def api_youtube() -> flask.Response:
     query = (
         select(YouTubeVideo)
         .where(YouTubeVideo.owner_id == flask.g.user.id)
-        .options(selectinload(YouTubeVideo.device), selectinload(YouTubeVideo.location))
+        .options(selectinload(YouTubeVideo.device), selectinload(YouTubeVideo.location), selectinload(YouTubeVideo.people))
     )
     videos = flask.g.db.execute(query).scalars().all()
     return flask.jsonify(_newest_first([youtube_video_json(v) for v in videos]))
@@ -2076,6 +2101,14 @@ def _stamp(body: dict[str, Any], key: str, current: dt.datetime | None) -> dt.da
         raise ApiError(400, f"{key}: expected YYYY-MM-DD") from e
 
 
+def _language(body: dict[str, Any]) -> str | None:
+    """The language a body names (one of the Languages page's codes), or None for none."""
+    code = text(body, "language")
+    if code and code not in languages.known(flask.g.db):
+        raise ApiError(400, f"language: no language {code!r} (the Languages page lists them)")
+    return code or None
+
+
 def _apply_audio_course(course: AudioCourse, body: dict[str, Any]) -> None:
     course.name = text(body, "name", required=True)
     course.lecturers = owned_list(body, "lecturers", Person)
@@ -2089,6 +2122,10 @@ def _apply_audio_course(course: AudioCourse, body: dict[str, Any]) -> None:
     course.great_courses_id = opt_int(body, "great_courses_id", 1, 2**31 - 1)
     course.great_courses_slug = text(body, "great_courses_slug")
     course.audible_asin = text(body, "audible_asin")
+    course.minutes = opt_int(body, "minutes", 1, 100_000)
+    course.parts = opt_int(body, "parts", 1, 10_000)
+    if "language" in body:
+        course.language = _language(body)
     course.link = text(body, "link")
     if course.link and not course.link.startswith(("https://", "http://")):
         raise ApiError(400, "link: expected an http(s) URL")
@@ -2545,22 +2582,31 @@ def youtube_id(value: str) -> str:
 
 def _apply_youtube_video(video: YouTubeVideo, body: dict[str, Any]) -> None:
     video.youtube_id = youtube_id(text(body, "youtube_id", required=True))
-    clash = flask.g.db.execute(
-        select(YouTubeVideo.id).where(
-            YouTubeVideo.owner_id == flask.g.user.id,
-            YouTubeVideo.youtube_id == video.youtube_id,
-            YouTubeVideo.id != video.id,
-        )
-    ).first()
-    if clash is not None:
-        raise ApiError(409, "that video is in your list already")
+    people = _owned_people(body)
     # one YouTube no longer has may have no name: only its id is known
     video.name = text(body, "name", required=not video.unavailable)
     video.rating = opt_int(body, "rating", RATING_MIN, RATING_MAX)
     video.review = text(body, "review")
     video.device = owned_ref(body, "device_id", Device, "device")
     video.location = _location(body, "watched_at")
+    if "language" in body:
+        video.language = _language(body)
+    if "remark" in body:
+        video.remark = text(body, "remark")
     _apply_dates(video, body)
+    # a video watched again is another row; the same video on the same day twice is one row
+    when = date_json(video)["date_sort"]
+    with flask.g.db.no_autoflush:
+        others = flask.g.db.scalars(
+            select(YouTubeVideo).where(
+                YouTubeVideo.owner_id == flask.g.user.id,
+                YouTubeVideo.youtube_id == video.youtube_id,
+                YouTubeVideo.id != video.id if video.id is not None else true(),
+            )
+        ).all()
+    if any(date_json(other)["date_sort"] == when for other in others):
+        raise ApiError(409, "you watched that video then already: that watching is in your list")
+    video.people = people
 
 
 def _apply_film_titles(film: Film, said: Any) -> None:
@@ -2651,10 +2697,7 @@ def _apply_film_watch(watch: FilmWatch, body: dict[str, Any]) -> None:
     if "tickets" in body:
         watch.tickets = opt_int(body, "tickets", 0, 1000)
     if "language" in body:
-        code = text(body, "language")
-        if code and code not in languages.known(flask.g.db):
-            raise ApiError(400, f"language: no language {code!r} (the Languages page lists them)")
-        watch.language = code or None
+        watch.language = _language(body)
     seen, not_seen = _seasons(body, "seasons_seen"), _seasons(body, "seasons_not_seen")
     if set(seen) & set(not_seen):
         raise ApiError(400, f"season {min(set(seen) & set(not_seen))} is both seen and not seen")

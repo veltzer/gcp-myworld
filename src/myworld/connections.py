@@ -39,6 +39,7 @@ from myworld.models import (
     rally_companions,
     trip_companions,
     visit_companions,
+    youtube_video_companions,
 )
 
 if TYPE_CHECKING:
@@ -66,6 +67,7 @@ PERSON_LINKS: tuple[Link, ...] = (
     Link(lecture_lecturers.c.person_id, "Lectures they gave", "lectures"),
     Link(rally_companions.c.person_id, "Rallies you went to together", "rallies"),
     Link(film_watch_companions.c.person_id, "Films and series you watched together", "film-watches"),
+    Link(youtube_video_companions.c.person_id, "YouTube videos you watched together", "youtube"),
     Link(Base.metadata.tables["film_watches"].c.recommended_by_id, "Films and series they recommended", "film-watches"),
     Link(Base.metadata.tables["credits"].c.person_id, "Films and series they worked on", "films"),
     Link(audio_course_lecturers.c.person_id, "Audio courses they taught", "audio-courses"),

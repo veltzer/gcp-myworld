@@ -2142,9 +2142,24 @@ def test_youtube(imported: webtest.TestApp) -> None:
             imported.put_json(f"/api/youtube-videos/{added['id']}", dict(body, youtube_id=link)).json["youtube_id"]
             == "JbNJoHFsQnc"
         )
-    # a malformed id, and a video listed twice
+    # a malformed id, and a watching listed twice
     imported.put_json(f"/api/youtube-videos/{added['id']}", dict(body, youtube_id="JbNJoHFsQncS"), status=400)
-    imported.post_json("/api/youtube-videos", {"name": "Again", "youtube_id": "5jqXEzplxeo"}, status=409)
+    # the same day is the same watching, said to the minute or not
+    again = {"name": "Again", "youtube_id": "5jqXEzplxeo", "date": "2015-11-30"}
+    assert imported.post_json("/api/youtube-videos", again, status=409).json == {
+        "error": "you watched that video then already: that watching is in your list"
+    }
+    # watched again another day: another row, with who it was watched with
+    bob = imported.post_json("/api/people", {"first_name": "Bob"}, status=201).json
+    rewatch = imported.post_json(
+        "/api/youtube-videos", dict(again, date="2016-01-02", people=[bob["id"]], rating=8), status=201
+    ).json
+    assert (rewatch["with"], [p["id"] for p in rewatch["people"]], rewatch["reviewed"]) == (["Bob"], [bob["id"]], "")
+    assert sorted(v["date"] or "" for v in imported.get("/api/youtube-videos").json if v["youtube_id"] == "5jqXEzplxeo") == [
+        "2015-11-30T16:24:31Z",
+        "2016-01-02",
+    ]
+    imported.delete(f"/api/youtube-videos/{rewatch['id']}", status=204)
     imported.delete(f"/api/youtube-videos/{added['id']}", status=204)
     assert len(imported.get("/api/youtube-videos").json) == 4
 

@@ -727,6 +727,20 @@ film_watch_companions = Table(
     Column("person_id", ForeignKey("people.id", ondelete="CASCADE", name="fk_film_watch_companions_person_id"), primary_key=True),
 )
 
+# who watched a YouTube video with the user: their own people (brought from the old database, plan.md stage 8)
+youtube_video_companions = Table(
+    "youtube_video_companions",
+    Base.metadata,
+    Column(
+        "youtube_video_id",
+        ForeignKey("youtube_videos.id", ondelete="CASCADE", name="fk_youtube_video_companions_youtube_video_id"),
+        primary_key=True,
+    ),
+    Column(
+        "person_id", ForeignKey("people.id", ondelete="CASCADE", name="fk_youtube_video_companions_person_id"), primary_key=True
+    ),
+)
+
 # what a person is to the user: any number of their person types (a neighbor and a friend)
 person_type_links = Table(
     "person_type_links",
@@ -1902,6 +1916,38 @@ class AudioCourse(_Dated, Base):
     image: Mapped[Image | None] = relationship()
 
     lecturers: Mapped[list[Person]] = relationship(secondary=audio_course_lecturers, back_populates="lectured")
+    # how long it runs, how many bytes its files are and in how many parts it comes
+    minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    size: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    parts: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # the language it was heard in, and when the review was written (UTC): not known for most
+    language: Mapped[str | None] = mapped_column(ForeignKey("languages.code", name="fk_audio_courses_language"), nullable=True)
+    reviewed_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    # its files, in order, and who made it (an organization's credit) and its ids on other sites
+    files: Mapped[list[MediaFile]] = relationship(
+        cascade="all, delete-orphan", order_by=lambda: (MediaFile.position, MediaFile.id), lazy="selectin"
+    )
+    credits: Mapped[list[Credit]] = relationship(back_populates="audio_course", cascade="all, delete-orphan", lazy="selectin")
+    external_ids: Mapped[list[ExternalId]] = relationship(cascade="all, delete-orphan", lazy="selectin")
+
+
+class MediaFile(Base):
+    """
+    A file of an audio course, where the user keeps it (a path on their
+    disk), in order: position is the part it is, from 1. Brought from the
+    old MySQL database (plan.md, stage 9), whose chapters they were.
+    """
+
+    __tablename__ = "media_files"
+    __table_args__ = (UniqueConstraint("audio_course_id", "position", "path", name="uq_media_file"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    audio_course_id: Mapped[int | None] = mapped_column(
+        ForeignKey("audio_courses.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    path: Mapped[str] = mapped_column(String(1024), nullable=False)
 
 
 # what an audio book version is -> its name: a book in the user's Audible
@@ -2202,11 +2248,13 @@ class YouTubeVideo(_Dated, Base):
     veltzer.github.io's video_youtube.yaml (and its watch history), which it
     keeps field for field; My World keeps them now.
     The page and the thumbnail are YouTube's own, found by youtube_id.
+    A video watched again is another row, with its own date: one watching
+    is one row, as an audio course heard twice is two.
     """
 
     __tablename__ = "youtube_videos"
     __table_args__ = (
-        UniqueConstraint("owner_id", "youtube_id", name="uq_youtube_video_id"),
+        Index("ix_youtube_videos_owner_youtube_id", "owner_id", "youtube_id"),
         CheckConstraint(
             f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_youtube_video_rating_range"
         ),
@@ -2239,6 +2287,12 @@ class YouTubeVideo(_Dated, Base):
     views: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     # YouTube no longer has it (deleted or private): only its id is known
     unavailable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    # when the review was written, in UTC, the language it was watched in, and a remark: not known for most
+    reviewed_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    language: Mapped[str | None] = mapped_column(ForeignKey("languages.code", name="fk_youtube_videos_language"), nullable=True)
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # who watched it with the user
+    people: Mapped[list[Person]] = relationship(secondary=youtube_video_companions)
 
 
 # what a film is -> its name: a film, or a series (of seasons)
@@ -2317,30 +2371,46 @@ class FilmTitle(Base):
 
 class Credit(Base):
     """
-    What one of the user's people did in a work: directed a film. role is
-    one of credit_roles ("Movie Director"), and checked_at when the credit
-    was last checked against its source. It is of one work: a film
-    (film_id); the later stages of plan.md add the others. The user's own,
-    as their people are, though the film is shared.
+    What one of the user's people, or one of their organizations, did in a
+    work: directed a film, produced an audio course. role is one of
+    credit_roles ("Movie Director", "Producer"), and checked_at when the
+    credit was last checked against its source. It is of one work: a film
+    (film_id) or an audio course (audio_course_id); the later stages of
+    plan.md add the others. The user's own, as their people are, though a
+    film is shared.
     """
 
     __tablename__ = "credits"
-    __table_args__ = (UniqueConstraint("owner_id", "film_id", "person_id", "role_id", name="uq_credit"),)
+    __table_args__ = (
+        UniqueConstraint("owner_id", "film_id", "person_id", "role_id", name="uq_credit"),
+        CheckConstraint("person_id IS NOT NULL OR organization_id IS NOT NULL", name="ck_credit_someone"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     role_id: Mapped[int] = mapped_column(ForeignKey("credit_roles.id", ondelete="RESTRICT"), nullable=False, index=True)
     role: Mapped[CreditRole] = relationship()
-    person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), nullable=False, index=True)
-    person: Mapped[Person] = relationship(back_populates="credits")
+    # who: a person, or else an organization
+    person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), nullable=True, index=True)
+    person: Mapped[Person | None] = relationship(back_populates="credits")
+    organization_id: Mapped[int | None] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE", name="fk_credits_organization_id"), nullable=True, index=True
+    )
+    organization: Mapped[Organization | None] = relationship(lazy="selectin")
     film_id: Mapped[int | None] = mapped_column(ForeignKey("films.id", ondelete="CASCADE"), nullable=True, index=True)
     film: Mapped[Film | None] = relationship()
+    audio_course_id: Mapped[int | None] = mapped_column(
+        ForeignKey("audio_courses.id", ondelete="CASCADE", name="fk_credits_audio_course_id"), nullable=True, index=True
+    )
+    audio_course: Mapped[AudioCourse | None] = relationship(back_populates="credits")
     checked_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
 
     @property
     def name(self) -> str:
         """The work the credit is in, by its name."""
-        return self.film.name if self.film else ""
+        if self.film:
+            return self.film.name
+        return self.audio_course.name if self.audio_course else ""
 
 
 class Evidence(Base):
@@ -2662,6 +2732,10 @@ class ExternalId(Base):
     checked_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), nullable=True, index=True)
     person: Mapped[Person | None] = relationship(back_populates="external_ids")
+    # or of an audio course (plan.md, stage 9)
+    audio_course_id: Mapped[int | None] = mapped_column(
+        ForeignKey("audio_courses.id", ondelete="CASCADE", name="fk_external_ids_audio_course_id"), nullable=True, index=True
+    )
 
     @property
     def url(self) -> str:
@@ -2855,7 +2929,7 @@ def make_engine(url: str | None = None) -> Engine:
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0053"
+SCHEMA_REVISION = "0054"
 
 
 def prepare_schema(engine: Engine) -> None:

@@ -80,7 +80,11 @@ def test_schema_is_read_from_the_database(app: webtest.TestApp, engine: Engine) 
     assert {"table": "devices", "columns": ["device_id"], "referred": ["id"], "on_delete": "SET NULL"}.items() <= next(
         fk for fk in videos["foreign_keys"] if fk["table"] == "devices"
     ).items()
-    assert ["owner_id", "youtube_id"] in [u["columns"] for u in videos["unique"]]
+    # a video watched again is another row: its id is indexed, not unique
+    assert {"name": "ix_youtube_videos_owner_youtube_id", "columns": ["owner_id", "youtube_id"], "unique": False} in videos[
+        "indexes"
+    ]
+    assert ["owner_id", "name"] in [u["columns"] for u in tables["locations"]["unique"]]
     # a column a migration left behind shows as drift
     with engine.begin() as connection:
         connection.exec_driver_sql("ALTER TABLE devices ADD COLUMN leftover INTEGER")

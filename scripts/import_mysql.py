@@ -83,6 +83,16 @@ STAGES: tuple[Stage, ...] = (
         "stage 7: films: the films by their IMDb id, their titles, directors, how they are known, viewings and reviews",
         legacy.films,
     ),
+    Stage(
+        "youtube",
+        "stage 8: YouTube clips: each viewing a row of youtube_videos (the one here that day, or a new one), with company and review",
+        legacy.youtube_clips,
+    ),
+    Stage(
+        "courses",
+        "stage 9: audio courses: each the course here or a new one, with its ids, lecturers, makers, files, hearing and review",
+        legacy.audio_courses,
+    ),
 )
 
 

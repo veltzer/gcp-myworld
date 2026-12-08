@@ -366,8 +366,18 @@ function audioCourseCard(item) {
 		detail(list, "Rating", `${item.rating}/${state.config.rating_max}`);
 	}
 	detail(list, "Review", item.review);
+	detail(list, "Reviewed", item.reviewed);
 	linksDetail(list, "Where", "locations", item.location ? [item.location] : []);
 	linksDetail(list, "Device", "devices", item.device ? [item.device] : []);
+	detail(list, "In", item.language ? languageName(item.language) : "");
+	detail(list, "Length", formatMinutes(item.minutes));
+	detail(list, "Parts", item.parts === null ? "" : String(item.parts));
+	for (const maker of item.made_by) {
+		linksDetail(list, maker.role, "organizations", [maker]);
+	}
+	// how many ids it has on other sites (Amazon, Goodreads)
+	detail(list, "On other sites", item.external_ids.length ? `${item.external_ids.length} ${item.external_ids.length === 1 ? "id" : "ids"}` : "");
+	detail(list, "Files", item.files.length ? String(item.files.length) : "");
 	cornerLinks(card, item, COURSE_CATALOGS);
 	// any other page about it (one no longer sold)
 	websiteButton(card, item.link);
@@ -654,8 +664,12 @@ function youtubeCard(item) {
 		detail(list, "Rating", `${item.rating}/${state.config.rating_max}`);
 	}
 	detail(list, "Review", item.review);
+	detail(list, "Reviewed", item.reviewed);
 	linksDetail(list, "Where", "locations", item.location ? [item.location] : []);
 	linksDetail(list, "Device", "devices", item.device ? [item.device] : []);
+	linksDetail(list, "With", "people", item.people);
+	detail(list, "In", item.language ? languageName(item.language) : "");
+	detail(list, "Remark", item.remark);
 	websiteButton(card, `https://www.youtube.com/watch?v=${item.youtube_id}`, "On YouTube");
 	return card;
 }

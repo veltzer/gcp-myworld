@@ -25,6 +25,7 @@ the rows here are, value for value, the rows there (a hash of each side).
 
 import collections
 import datetime as dt
+import difflib
 import getpass
 import hashlib
 import json
@@ -70,6 +71,7 @@ from myworld.models import (
     LegacyRow,
     LegacyTable,
     Location,
+    MediaFile,
     MediaKind,
     Organization,
     Person,
@@ -80,15 +82,17 @@ from myworld.models import (
     User,
     WorkKind,
     YouTubeVideo,
+    audio_course_lecturers,
     film_watch_companions,
     person_type_links,
+    youtube_video_companions,
 )
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Iterable, Iterator
 
-    from sqlalchemy import Engine
+    from sqlalchemy import Engine, Table
 
 SOCKET = "/var/run/mysqld/mysqld.sock"
 DATABASE = "myworld"
@@ -326,6 +330,8 @@ class Run:
     dry_run: bool = False
     # what a stage has to say of single rows: what it filled, what it found otherwise than the old database has it
     notes: list[str] = field(default_factory=list)
+    # what a stage asks more than once, by what it asks (targets_cache)
+    cache: dict[str, dict[int, int]] = field(default_factory=dict)
 
 
 def keep_images(run: Run, table: str, row: dict[str, Any], named: set[str]) -> int:
@@ -1168,6 +1174,21 @@ def targets_in(run: Run, table: str, ours: str) -> dict[int, int]:
     return {source_id: target_id for source_id, target_id in found if target_id is not None}
 
 
+def _languages(run: Run) -> dict[int, str]:
+    """What the old languages are here: old id -> the code of ours."""
+    found = run.session.execute(
+        select(LegacyRow.source_id, LegacyRow.target_key).where(
+            LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == "TbLanguage", LegacyRow.target_key != ""
+        )
+    )
+    return dict(found.all())
+
+
+def _me(run: Run) -> int:
+    """The id of the account's own person: the viewer, and the reviewer, that is the user."""
+    return run.session.scalars(select(Person.id).where(Person.owner_id == run.owner.id, Person.is_self)).one()
+
+
 def old_time(written: str | None) -> dt.datetime | None:
     """A time of the old database, the clock's in Israel, in UTC; None for none, and for the one that says it is not known."""
     if not written or written == NO_TIME:
@@ -1297,7 +1318,7 @@ def _bring_film_credits(run: Run, films: dict[int, int], counts: dict[str, int])
         session.add(credit)
         added.append((row_id, credit))
         if old["typeId"] == director:
-            by_film[credit.film_id or 0].append(credit.person_id)
+            by_film[credit.film_id or 0].append(people[old["personId"]])
     session.flush()
     settle_many(run, LEGACY_IMPORTED, Credit.__tablename__, [(row_id, credit.id, "") for row_id, credit in added])
     # the directors are Film Directors by profession
@@ -1355,14 +1376,8 @@ def _bring_film_watches(run: Run, films: dict[int, int], counts: dict[str, int])
     session, owner = run.session, run.owner
     views = [(row_id, data) for row_id, data in landed(run, "TbWkWorkView") if data["workId"] in films]
     devices, places, people = targets(run, "TbDevice"), targets(run, "TbLocation"), targets(run, "TbIdPerson")
-    languages = dict(
-        session.execute(
-            select(LegacyRow.source_id, LegacyRow.target_key).where(
-                LegacyRow.owner_id == owner.id, LegacyRow.source_table == "TbLanguage", LegacyRow.target_key != ""
-            )
-        ).all()
-    )
-    me = session.scalars(select(Person.id).where(Person.owner_id == owner.id, Person.is_self)).one()
+    languages = _languages(run)
+    me = _me(run)
     added: list[tuple[int, FilmWatch]] = []
     for row_id, old in views:
         if old["deviceId"] not in devices or old["locationId"] not in places:
@@ -1416,7 +1431,9 @@ def _bring_film_watches(run: Run, films: dict[int, int], counts: dict[str, int])
             run.notes.append(f"viewing {old['id']} names no one who watched: it is yours")
 
 
-def _pair(reviews: list[dict[str, Any]], watches: list[FilmWatch]) -> list[tuple[dict[str, Any], FilmWatch | None]]:
+def _pair[W: (FilmWatch, YouTubeVideo, AudioCourse)](
+    reviews: list[dict[str, Any]], watches: list[W]
+) -> list[tuple[dict[str, Any], W | None]]:
     """
     Which watch of a film each of its reviews is of. The old database kept
     reviews by the film, not by the viewing. A review, the earliest first,
@@ -1425,7 +1442,7 @@ def _pair(reviews: list[dict[str, Any]], watches: list[FilmWatch]) -> list[tuple
     failing that of the earliest left. One with no watch left has None.
     """
     free = [watch for watch in watches if watch.rating is None and not watch.review]
-    paired: list[tuple[dict[str, Any], FilmWatch | None]] = []
+    paired: list[tuple[dict[str, Any], W | None]] = []
     for review in sorted(
         reviews, key=lambda r: (old_time(r["reviewDate"]) is None, old_time(r["reviewDate"]) or timeutil.EARLIEST, r["id"])
     ):
@@ -1545,6 +1562,525 @@ def films(run: Run) -> dict[str, int]:
     _bring_film_reviews(run, brought, counts)
     _bring_film_tickets(run, brought, counts)
     run.session.expire_all()
+    return counts
+
+
+# ─── stages 8 and 9: YouTube video clips, audio courses ─────────────────────
+
+# the kinds of work that are a video clip and an audio course, and the kinds of id that are YouTube's and The Great Courses'
+CLIP_WORK_KIND = "video clip"
+YOUTUBE_KIND = "youtube_video_id"
+COURSE_WORK_KIND = "audio course"
+GREAT_COURSES_KIND = "ttc_course_id"
+LECTURER_ROLE = "Lecturer"
+# old audio courses that are one of ours by another name: old work id -> the name of ours (from a dry run's notes)
+COURSES_BY_HAND: dict[int, str] = {}
+
+
+def _israel_day(when: dt.datetime | None) -> dt.date | None:
+    """The day a time in UTC was in Israel, where the old database's times are from."""
+    return None if when is None else when.replace(tzinfo=dt.UTC).astimezone(ISRAEL).date()
+
+
+def _of_works(run: Run, table: str, works: set[int], column: str = "workId") -> list[Landed]:
+    """The landed rows of an old table that are of one of works."""
+    return [(row_id, data) for row_id, data in landed(run, table) if data[column] in works]
+
+
+def _viewings(run: Run, works: set[int]) -> list[Landed]:
+    """The landed viewings of works, each with a device and a location that are here already."""
+    views = _of_works(run, "TbWkWorkView", works)
+    devices, places, languages = targets(run, "TbDevice"), targets(run, "TbLocation"), _languages(run)
+    for _row_id, old in views:
+        if old["deviceId"] not in devices or old["locationId"] not in places:
+            raise LegacyError(f"TbWkWorkView {old['id']}: its device or its location is not here yet (run --locations first)")
+        if old["langId"] is not None and old["langId"] not in languages:
+            raise LegacyError(f"TbWkWorkView {old['id']}: its language is not here yet (run --reference first)")
+    return sorted(
+        views,
+        key=lambda view: (
+            old_time(view[1]["endViewDate"]) is None,
+            old_time(view[1]["endViewDate"]) or timeutil.EARLIEST,
+            view[1]["id"],
+        ),
+    )
+
+
+def _viewed(row: YouTubeVideo | AudioCourse, old: dict[str, Any], run: Run) -> None:
+    """A viewing said of a row: its date, device, location and language where the row says none."""
+    when = old_time(old["endViewDate"])
+    if row.date_utcz is None and when is not None:
+        row.date_utcz, row.date_timezone = when, ISRAEL.key
+    if row.device_id is None:
+        row.device_id = targets_cache(run, "TbDevice")[old["deviceId"]]
+    if row.location_id is None:
+        row.location_id = targets_cache(run, "TbLocation")[old["locationId"]]
+    if row.language is None and old["langId"] is not None:
+        row.language = _languages(run)[old["langId"]]
+
+
+def targets_cache(run: Run, table: str) -> dict[int, int]:
+    """targets(), asked once a run for each table."""
+    key = f"targets {table}"
+    if key not in run.cache:
+        run.cache[key] = targets(run, table)
+    return run.cache[key]
+
+
+def _bring_viewers(
+    run: Run, rows: dict[int, YouTubeVideo] | dict[int, AudioCourse], counts: dict[str, int], *, company: Table | None = None
+) -> None:
+    """
+    Who watched each viewing (rows: old viewing id -> the row it is): the
+    user is the row itself; another is its company, in the table company
+    links them by, or, with none, a mistake.
+    """
+    session, me, people = run.session, _me(run), targets_cache(run, "TbIdPerson")
+    viewers = _of_works(run, "TbWkWorkViewPerson", set(rows), "viewId")
+    mine: list[Settled] = []
+    others: list[Settled] = []
+    links = []
+    had: set[tuple[int, int]] = set()
+    if company is not None:
+        key, who = company.c[0], company.c.person_id
+        found = session.execute(select(key, who).where(key.in_([row.id for row in rows.values()])))
+        had = {(int(row_id), int(person)) for row_id, person in found}
+    for row_id, old in viewers:
+        person = people.get(old["viewerId"])
+        if person is None:
+            raise LegacyError(f"TbWkWorkViewPerson {old['id']}: person {old['viewerId']} is not here yet (run --people first)")
+        row = rows[old["viewId"]]
+        if person == me:
+            mine.append((row_id, row.id, ""))
+            continue
+        if company is None:
+            raise LegacyError(
+                f"TbWkWorkViewPerson {old['id']}: someone heard it with the user, and an audio course has no company"
+            )
+        others.append((row_id, row.id, f"person {person}"))
+        if (row.id, person) not in had:
+            had.add((row.id, person))
+            links.append({company.c[0].name: row.id, "person_id": person})
+    if company is not None:
+        for start in range(0, len(links), CHUNK):
+            session.execute(insert(company).values(links[start : start + CHUNK]))
+    table = YouTubeVideo.__tablename__ if company is not None else AudioCourse.__tablename__
+    settle_many(run, LEGACY_MERGED, table, mine)
+    if company is not None:
+        settle_many(run, LEGACY_IMPORTED, company.name, others)
+        counts["companions added"] = len(others)
+
+
+def _bring_reviews[W: (YouTubeVideo, AudioCourse)](
+    run: Run, works: set[int], rows: dict[int, list[W]], make: Callable[[int], W], counts: dict[str, int]
+) -> None:
+    """
+    The reviews of works (rows: old work id -> its rows, a viewing each):
+    the rating and review of the row each is of (_pair), with when it was
+    written. One with no row left is merged into a row that has a review
+    already, which keeps its own; failing that it is a row of its own
+    (make), with no date.
+    """
+    me, people = _me(run), targets_cache(run, "TbIdPerson")
+    reviews = _of_works(run, "TbWkWorkReview", works)
+    by_work: dict[int, list[dict[str, Any]]] = collections.defaultdict(list)
+    row_of = {}
+    for row_id, old in reviews:
+        if people.get(old["reviewerId"]) != me:
+            raise LegacyError(f"TbWkWorkReview {old['id']}: a review by someone else, and a review here is the user's own")
+        by_work[old["workId"]].append(old)
+        row_of[old["id"]] = row_id
+    given: list[tuple[int, W]] = []
+    own: list[tuple[int, W]] = []
+    for work, of_work in by_work.items():
+        for old, paired in _pair(of_work, rows.get(work, [])):
+            target = paired
+            if target is None:
+                reviewed = [row for row in rows.get(work, []) if row.rating is not None or row.review]
+                if reviewed:
+                    target = reviewed[0]
+                    if (target.rating, target.review) != (old["ratingId"], old["review"] or ""):
+                        run.notes.append(
+                            f"{target.name}: keeps its review here; the old one was {old['ratingId']}, {old['review']!r}"
+                        )
+                    if target.reviewed_utcz is None:
+                        target.reviewed_utcz = old_time(old["reviewDate"])
+                    given.append((row_of[old["id"]], target))
+                    continue
+                target = make(work)
+                rows.setdefault(work, []).append(target)
+                own.append((row_of[old["id"]], target))
+            else:
+                given.append((row_of[old["id"]], target))
+            target.rating = old["ratingId"]
+            target.review = old["review"] or ""
+            target.reviewed_utcz = old_time(old["reviewDate"])
+    run.session.flush()
+    table = next(iter(rows.values()))[0].__tablename__ if rows else ""
+    settle_many(run, LEGACY_MERGED, table, [(row_id, row.id, "") for row_id, row in given])
+    settle_many(run, LEGACY_IMPORTED, table, [(row_id, row.id, "") for row_id, row in own])
+    counts["reviews given to their viewing"] = len(given)
+    counts["reviews made a row of their own"] = len(own)
+
+
+def youtube_clips(run: Run) -> dict[str, int]:
+    """
+    Stage 8 of the plan: the video clips that have a YouTube id. Each
+    viewing is a row of youtube_videos: the one of that video here on the
+    same day, or with no date, which gets what it lacks, or a new one (a
+    video watched again is another row). Who watched with the user is its
+    company, and the reviews are the rating and review of the viewing each
+    is of. The clips with no YouTube id wait for stage 14.
+    """
+    session, owner = run.session, run.owner
+    counts: dict[str, int] = {"videos added": 0, "videos already there": 0}
+    kind = _old_id_of(run, "TbWkWorkType", CLIP_WORK_KIND)
+    youtube = _old_id_of(run, "TbExternalType", YOUTUBE_KIND)
+    works = {data["id"]: (row_id, data) for row_id, data in landed(run, "TbWkWork") if data["typeId"] == kind}
+    externals = [
+        (row_id, data) for row_id, data in _of_works(run, "TbWkWorkExternal", set(works)) if data["externalId"] == youtube
+    ]
+    code_of: dict[int, str] = {}
+    for _row_id, data in externals:
+        if data["workId"] in code_of:
+            raise LegacyError(f"TbWkWorkExternal {data['id']}: a second YouTube id of clip {data['workId']}")
+        code_of[data["workId"]] = data["externalCode"].strip()
+    clips = set(code_of)
+    have: dict[str, list[YouTubeVideo]] = collections.defaultdict(list)
+    for video in session.scalars(
+        select(YouTubeVideo).where(YouTubeVideo.owner_id == owner.id, YouTubeVideo.youtube_id.in_(set(code_of.values())))
+    ):
+        have[video.youtube_id].append(video)
+    claimed: set[int] = set()
+    of_view: dict[int, YouTubeVideo] = {}
+    of_work: dict[int, list[YouTubeVideo]] = collections.defaultdict(list)
+    added: set[int] = set()
+
+    def video_of(work: int, when: dt.datetime | None) -> YouTubeVideo:
+        """The video a viewing of work then is: one here that day (or with no date) not taken by another viewing, or a new one."""
+        old = works[work][1]
+        code = code_of[work]
+        free = [video for video in have[code] if id(video) not in claimed]
+        same = [video for video in free if when is not None and _israel_day(video.date_utcz) == _israel_day(when)]
+        undated = [video for video in free if video.date_utcz is None]
+        found = (same or undated or (free if when is None else []) or [None])[0]
+        if found is None:
+            found = YouTubeVideo(
+                owner_id=owner.id,
+                youtube_id=code,
+                name=old["name"],
+                duration=round(float(old["length"])) if old["length"] else None,
+            )
+            session.add(found)
+            have[code].append(found)
+            added.add(id(found))
+            counts["videos added"] += 1
+        else:
+            if found.duration is None and old["length"]:
+                found.duration = round(float(old["length"]))
+            if not found.name:
+                found.name = old["name"]
+            counts["videos already there"] += 1
+        claimed.add(id(found))
+        of_work[work].append(found)
+        return found
+
+    views = _viewings(run, clips)
+    for _row_id, old in views:
+        video = video_of(old["workId"], old_time(old["endViewDate"]))
+        _viewed(video, old, run)
+        if old["remark"] and not video.remark:
+            video.remark = old["remark"]
+        of_view[old["id"]] = video
+    for work in sorted(clips - set(of_work)):
+        video_of(work, None)
+        run.notes.append(f"clip {work} ({works[work][1]['name']}): never watched, so it has no date")
+    session.flush()
+    settle_many(
+        run,
+        LEGACY_IMPORTED,
+        YouTubeVideo.__tablename__,
+        [(row_id, of_view[old["id"]].id, "") for row_id, old in views if id(of_view[old["id"]]) in added],
+    )
+    settle_many(
+        run,
+        LEGACY_MERGED,
+        YouTubeVideo.__tablename__,
+        [(row_id, of_view[old["id"]].id, "") for row_id, old in views if id(of_view[old["id"]]) not in added],
+    )
+    firsts = {work: rows[0] for work, rows in of_work.items()}
+    settle_many(
+        run,
+        LEGACY_IMPORTED,
+        YouTubeVideo.__tablename__,
+        [(works[work][0], video.id, "") for work, video in firsts.items() if id(video) in added],
+    )
+    settle_many(
+        run,
+        LEGACY_MERGED,
+        YouTubeVideo.__tablename__,
+        [(works[work][0], video.id, "") for work, video in firsts.items() if id(video) not in added],
+    )
+    settle_many(
+        run,
+        LEGACY_MERGED,
+        YouTubeVideo.__tablename__,
+        [(row_id, firsts[data["workId"]].id, "youtube_id") for row_id, data in externals],
+    )
+    counts["YouTube ids merged"] = len(externals)
+    counts["viewings"] = len(views)
+    _bring_viewers(run, dict(of_view), counts, company=youtube_video_companions)
+
+    def again(work: int) -> YouTubeVideo:
+        first = firsts[work]
+        video = YouTubeVideo(owner_id=owner.id, youtube_id=first.youtube_id, name=first.name, duration=first.duration)
+        session.add(video)
+        return video
+
+    _bring_reviews(run, clips, dict(of_work), again, counts)
+    session.expire_all()
+    return counts
+
+
+def _bring_courses(run: Run, counts: dict[str, int]) -> tuple[set[int], dict[int, AudioCourse]]:
+    """
+    The old works that are audio courses: each is the course here of its
+    Great Courses id, or of its name (COURSES_BY_HAND, else the same name),
+    which gets what it lacks, or a new one. Its id at The Great Courses is
+    merged into it, and its other ids are rows of external_ids. The old
+    works, and old work id -> its course, of those brought now.
+    """
+    session, owner = run.session, run.owner
+    kind = _old_id_of(run, "TbWkWorkType", COURSE_WORK_KIND)
+    great = _old_id_of(run, "TbExternalType", GREAT_COURSES_KIND)
+    kinds, languages = targets(run, "TbExternalType"), _languages(run)
+    works = [(row_id, data) for row_id, data in landed(run, "TbWkWork") if data["typeId"] == kind]
+    externals = _of_works(run, "TbWkWorkExternal", {data["id"] for _row_id, data in works})
+    great_of = {data["workId"]: int(data["externalCode"].strip()) for _row_id, data in externals if data["externalId"] == great}
+    ours = list(session.scalars(select(AudioCourse).where(AudioCourse.owner_id == owner.id)))
+    by_great = {course.great_courses_id: course for course in ours if course.great_courses_id}
+    by_name = {names.key(course.name): course for course in ours}
+    counts.update({"courses added": 0, "courses already there": 0})
+    of_work: dict[int, AudioCourse] = {}
+    added: set[int] = set()
+    for _row_id, old in works:
+        number = great_of.get(old["id"])
+        hand = COURSES_BY_HAND.get(old["id"])
+        if hand is not None and names.key(hand) not in by_name:
+            raise LegacyError(
+                f"COURSES_BY_HAND: {old['id']} ({old['name']}) is to be {hand}, and there is no course of that name"
+            )
+        course = (by_great.get(number) if number is not None else None) or by_name.get(names.key(hand or old["name"]))
+        if old["languageId"] is not None and old["languageId"] not in languages:
+            raise LegacyError(f"TbWkWork {old['id']}: its language is not here yet (run --reference first)")
+        minutes = round(float(old["length"]) / 60) if old["length"] else None
+        language = None if old["languageId"] is None else languages[old["languageId"]]
+        if course is None:
+            course = AudioCourse(owner_id=owner.id, name=old["name"], great_courses_id=number)
+            session.add(course)
+            added.add(old["id"])
+            counts["courses added"] += 1
+            close = difflib.get_close_matches(old["name"], [c.name for c in ours], n=1, cutoff=0.5)
+            if close:
+                run.notes.append(f"course {old['id']} ({old['name']}) is new; the closest here is {close[0]}")
+        else:
+            if names.key(course.name) != names.key(old["name"]):
+                run.notes.append(f"course {old['id']} ({old['name']}) is {course.name} here")
+            if number is not None and course.great_courses_id not in (None, number):
+                run.notes.append(
+                    f"course {old['id']} ({old['name']}): Great Courses id {number} there, {course.great_courses_id} here"
+                )
+            counts["courses already there"] += 1
+        course.great_courses_id = course.great_courses_id or number
+        course.minutes = course.minutes or minutes
+        course.size = course.size or old["size"]
+        course.parts = course.parts or old["chapters"]
+        course.language = course.language or language
+        of_work[old["id"]] = course
+        if number is not None:
+            by_great[number] = course
+    session.flush()
+    settle_many(
+        run,
+        LEGACY_IMPORTED,
+        AudioCourse.__tablename__,
+        [(row_id, of_work[old["id"]].id, "") for row_id, old in works if old["id"] in added],
+    )
+    settle_many(
+        run,
+        LEGACY_MERGED,
+        AudioCourse.__tablename__,
+        [(row_id, of_work[old["id"]].id, "") for row_id, old in works if old["id"] not in added],
+    )
+    # its ids: The Great Courses' is the course's own, the others rows of their own
+    merged: list[Settled] = []
+    ids: list[tuple[int, ExternalId]] = []
+    for row_id, old in externals:
+        course = of_work[old["workId"]]
+        if old["externalId"] == great:
+            merged.append((row_id, course.id, "great_courses_id"))
+            continue
+        if old["externalId"] not in kinds:
+            raise LegacyError(f"TbWkWorkExternal {old['id']}: its kind of id is not here yet (run --reference first)")
+        external = ExternalId(
+            owner_id=owner.id,
+            kind_id=kinds[old["externalId"]],
+            code=old["externalCode"].strip(),
+            audio_course_id=course.id,
+        )
+        session.add(external)
+        ids.append((row_id, external))
+    session.flush()
+    settle_many(run, LEGACY_MERGED, AudioCourse.__tablename__, merged)
+    settle_many(run, LEGACY_IMPORTED, ExternalId.__tablename__, [(row_id, external.id, "") for row_id, external in ids])
+    counts["Great Courses ids merged"] = len(merged)
+    counts["ids on other sites added"] = len(ids)
+    return {old["id"] for _row_id, old in works}, of_work
+
+
+def _bring_course_credits(run: Run, courses: dict[int, AudioCourse], counts: dict[str, int]) -> None:
+    """Who made the courses: a person who lectured is one of its lecturers; anyone else, a credit, of the person or the organization."""
+    session, owner = run.session, run.owner
+    people, organizations, roles = targets(run, "TbIdPerson"), targets(run, "TbOrganization"), targets(run, "TbWkWorkContribType")
+    lecturer = _old_id_of(run, "TbWkWorkContribType", LECTURER_ROLE)
+    rows = _of_works(run, "TbWkWorkContrib", set(courses))
+    lectured = session.execute(
+        select(audio_course_lecturers.c.audio_course_id, audio_course_lecturers.c.person_id).where(
+            audio_course_lecturers.c.audio_course_id.in_([c.id for c in courses.values()])
+        )
+    )
+    had = {(int(course_id), int(person)) for course_id, person in lectured}
+    links = []
+    lecturers: list[Settled] = []
+    made: list[tuple[int, Credit]] = []
+    for row_id, old in rows:
+        course = courses[old["workId"]]
+        person, organization = people.get(old["personId"] or 0), organizations.get(old["organizationId"] or 0)
+        if old["typeId"] not in roles or (person is None and organization is None):
+            raise LegacyError(
+                f"TbWkWorkContrib {old['id']}: its person, organization or role is not here yet (run the stages before)"
+            )
+        if old["typeId"] == lecturer and person is not None:
+            if (course.id, person) not in had:
+                had.add((course.id, person))
+                links.append({"audio_course_id": course.id, "person_id": person})
+            lecturers.append((row_id, course.id, f"person {person}"))
+            continue
+        credit = Credit(
+            owner_id=owner.id,
+            role_id=roles[old["typeId"]],
+            person_id=person,
+            organization_id=None if person is not None else organization,
+            audio_course_id=course.id,
+            checked_at=dt.datetime.fromisoformat(old["checkedDate"]) if old["checkedDate"] else None,
+        )
+        session.add(credit)
+        made.append((row_id, credit))
+    for start in range(0, len(links), CHUNK):
+        session.execute(insert(audio_course_lecturers).values(links[start : start + CHUNK]))
+    session.flush()
+    settle_many(run, LEGACY_IMPORTED, audio_course_lecturers.name, lecturers)
+    settle_many(run, LEGACY_IMPORTED, Credit.__tablename__, [(row_id, credit.id, "") for row_id, credit in made])
+    counts.update(
+        {"lecturers added": len(links), "lecturers already there": len(lecturers) - len(links), "credits added": len(made)}
+    )
+
+
+def _bring_course_files(run: Run, courses: dict[int, AudioCourse], counts: dict[str, int]) -> None:
+    """
+    The files of the courses, from their old chapters: each part and path
+    once, a row of media_files; the old database has most of them many
+    times over, each merged into the one row.
+    """
+    session = run.session
+    rows = _of_works(run, "TbWkWorkChapter", set(courses))
+    have = {
+        (file.audio_course_id, file.position, file.path): file
+        for file in session.scalars(select(MediaFile).where(MediaFile.audio_course_id.in_([c.id for c in courses.values()])))
+    }
+    added: list[tuple[int, MediaFile]] = []
+    merged: list[tuple[int, MediaFile]] = []
+    for row_id, old in rows:
+        key = (courses[old["workId"]].id, old["ordinal"], old["name"] or "")
+        file = have.get(key)
+        if file is None:
+            file = MediaFile(owner_id=run.owner.id, audio_course_id=key[0], position=key[1], path=key[2])
+            session.add(file)
+            have[key] = file
+            added.append((row_id, file))
+        else:
+            merged.append((row_id, file))
+    session.flush()
+    settle_many(run, LEGACY_IMPORTED, MediaFile.__tablename__, [(row_id, file.id, "") for row_id, file in added])
+    settle_many(run, LEGACY_MERGED, MediaFile.__tablename__, [(row_id, file.id, "") for row_id, file in merged])
+    counts.update({"files added": len(added), "file repeats merged": len(merged)})
+
+
+def audio_courses(run: Run) -> dict[str, int]:
+    """
+    Stage 9 of the plan: the audio courses. Each old one is the course
+    here (_bring_courses) or a new one, with its ids, who made it, its
+    files; its hearing is the course's date, where and on what it was
+    heard, or, when the course here was finished another day, a second row
+    (a course heard twice); its review is the rating and review of the
+    hearing it is of.
+    """
+    session, owner = run.session, run.owner
+    counts: dict[str, int] = {}
+    works, courses = _bring_courses(run, counts)
+    _bring_course_credits(run, courses, counts)
+    _bring_course_files(run, courses, counts)
+    of_work: dict[int, list[AudioCourse]] = {work: [course] for work, course in courses.items()}
+    of_view: dict[int, AudioCourse] = {}
+    views = _viewings(run, works)
+    again: set[int] = set()
+
+    def hearing(work: int) -> AudioCourse:
+        first = courses[work]
+        second = AudioCourse(
+            owner_id=owner.id,
+            name=first.name,
+            great_courses_id=first.great_courses_id,
+            great_courses_slug=first.great_courses_slug,
+            audible_asin=first.audible_asin,
+            link=first.link,
+            minutes=first.minutes,
+            parts=first.parts,
+            language=first.language,
+            lecturers=list(first.lecturers),
+        )
+        session.add(second)
+        return second
+
+    for _row_id, old in views:
+        when = old_time(old["endViewDate"])
+        rows = of_work[old["workId"]]
+        free = [row for row in rows if id(row) not in {id(v) for v in of_view.values()}]
+        row = next((r for r in free if r.date_utcz is None or _israel_day(r.date_utcz) == _israel_day(when)), None)
+        if row is None:
+            row = hearing(old["workId"])
+            rows.append(row)
+            again.add(id(row))
+        _viewed(row, old, run)
+        of_view[old["id"]] = row
+    session.flush()
+    settle_many(
+        run,
+        LEGACY_MERGED,
+        AudioCourse.__tablename__,
+        [(row_id, of_view[old["id"]].id, "") for row_id, old in views if id(of_view[old["id"]]) not in again],
+    )
+    settle_many(
+        run,
+        LEGACY_IMPORTED,
+        AudioCourse.__tablename__,
+        [(row_id, of_view[old["id"]].id, "") for row_id, old in views if id(of_view[old["id"]]) in again],
+    )
+    counts["hearings"] = len(views)
+    counts["courses heard again"] = len(again)
+    _bring_viewers(run, dict(of_view), counts)
+    _bring_reviews(run, works, of_work, hearing, counts)
+    session.expire_all()
     return counts
 
 

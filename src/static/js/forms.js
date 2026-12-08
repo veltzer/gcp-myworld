@@ -276,6 +276,9 @@ const WORLD_BODIES = {
 			started: value("started"),
 			ended: state.editing?.ended || "",
 			progress: value("progress"),
+			minutes: value("minutes"),
+			parts: value("parts"),
+			language: value("language"),
 			great_courses_id: value("great_courses_id"),
 			great_courses_slug: value("great_courses_slug"),
 			audible_asin: value("audible_asin"),
@@ -329,6 +332,9 @@ const WORLD_BODIES = {
 			review: value("review"),
 			device_id: value("device_id"),
 			location_id: value("location_id"),
+			language: value("language"),
+			remark: value("remark"),
+			people: chosen(form, "people"),
 		};
 	},
 	courses: async (form) => {

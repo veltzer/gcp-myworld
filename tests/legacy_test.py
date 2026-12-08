@@ -39,6 +39,8 @@ from myworld.models import (
     LegacyRow,
     LegacyTable,
     Location,
+    Login,
+    MediaFile,
     MediaKind,
     Organization,
     Person,
@@ -47,6 +49,7 @@ from myworld.models import (
     RelationType,
     User,
     WorkKind,
+    YouTubeVideo,
 )
 from myworld.timeutil import naive_utc
 from tests.conftest import sign_in, sign_in_admin
@@ -476,7 +479,7 @@ def test_a_run_with_no_stage_reads_both_and_changes_nothing(
     assert out[0] == f"a fake MySQL into sqlite://, for {EMAIL} (account {owner_id})"
     assert (
         out[1]
-        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations, --films"
+        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations, --films, --youtube, --courses"
     )
     assert out[2] == "4 tables, 6 rows: 0 landed, 0 imported, 0 merged, 0 kept, 6 not here yet"
 
@@ -1748,6 +1751,281 @@ def test_only_an_admin_brings_the_films(engine: Engine, reel: dict[str, int], ca
         session.commit()
     assert run_films(engine) == 1
     assert "films are shared by every account, and only an admin brings them" in capsys.readouterr().err
+
+
+# ─── stages 8 and 9: YouTube clips, audio courses ────────────────────────────
+
+CLIPS_AND_COURSES = [stage for stage in import_mysql.STAGES if stage.flag in ("youtube", "courses")]
+BEFORE_CLIPS = [
+    stage for stage in import_mysql.STAGES if stage.flag in ("land", "reference", "organizations", "people", "locations")
+]
+
+
+def old_review(source_id: int, work: int, rating: int, review: str, written: str) -> dict[str, Any]:
+    """A row of TbWkWorkReview, by the user."""
+    return {"id": source_id, "ratingId": rating, "review": review, "reviewDate": written, "workId": work, "reviewerId": 1}
+
+
+# old clips: a talk on git, here already for its first viewing and watched again two years on, the first time
+# with company; and a TED talk, which has no YouTube id. Old courses: one on the brain, here by its Great Courses
+# id and finished here another day, so heard twice; and one on music, new, with its lecturer, maker and files
+TUBE: dict[str, list[dict[str, Any]]] = {
+    "TbWkWorkType": [
+        {"id": 3, "name": "audio course", "remark": None, "isVideo": 0, "isAudio": 1, "isLive": 0, "isText": 0, "isStudy": 1},
+        {"id": 12, "name": "video clip", "remark": None, "isVideo": 1, "isAudio": 0, "isLive": 0, "isText": 0, "isStudy": 0},
+    ],
+    "TbExternalType": [
+        {"id": 2, "name": "ttc_course_id", "remark": None, "idname": "ttc course id", "template": None},
+        {
+            "id": 3,
+            "name": "amazon_product_id",
+            "remark": None,
+            "idname": "amazon id",
+            "template": "https://www.amazon.com/dp/$external_id",
+        },
+        {"id": 40, "name": "youtube_video_id", "remark": None, "idname": "youtube id", "template": None},
+        {"id": 88, "name": "ted_video_id", "remark": None, "idname": "ted id", "template": None},
+    ],
+    "TbWkWorkContribType": [
+        {"id": 1, "slug": "producer", "name": "Producer", "description": "Made it"},
+        {"id": 2, "slug": "lecturer", "name": "Lecturer", "description": "Gave it"},
+    ],
+    "TbLanguage": [{"id": 144, "name": "English", "iso_639_2B_code": "eng", "iso_639_2T_code": "eng", "iso_639_1_code": "en"}],
+    "TbIdHonorific": [],
+    "TbIdPerson": [old_person(1, "Dana", "Levi"), old_person(2, "Adel", None), old_person(3, "Robert", "Greenberg")],
+    "TbOrganization": [old_organization(7, "The Teaching Company", "ttc", 1)],
+    "TbImage": [{"id": 1, "name": "logo 1", "origData": PNG}],
+    "TbLocation": [{"id": 2, "slug": "home", "name": "Home", "remark": None, "isVideo": 1}],
+    "TbDevice": [
+        {"id": 5, "slug": "laptop", "name": "Laptop", "description": "", "isVideo": 1, "isAudio": 1, "isText": 1, "isBrowser": 1}
+    ],
+    "TbWkWork": [
+        old_work(20, "Linus on git", typeId=12, length="4000.40"),
+        old_work(21, "A TED talk", typeId=12),
+        old_work(30, "Understanding the Brain", typeId=3, length="86400.00", size=1000, chapters=3, languageId=144),
+        old_work(31, "How to Listen to Great Music", typeId=3, length=None),
+    ],
+    "TbWkWorkExternal": [
+        {"id": 1, "externalCode": "4XpnKHJAok8", "externalId": 40, "workId": 20},
+        {"id": 2, "externalCode": "talk", "externalId": 88, "workId": 21},
+        {"id": 3, "externalCode": "1580", "externalId": 2, "workId": 30},
+        {"id": 4, "externalCode": "B000PBR3L8", "externalId": 3, "workId": 31},
+    ],
+    "TbWkWorkContrib": [
+        {"id": 1, "workId": 31, "organizationId": None, "personId": 3, "typeId": 2, "checkedDate": None},
+        {"id": 2, "workId": 31, "organizationId": 7, "personId": None, "typeId": 1, "checkedDate": None},
+    ],
+    "TbWkWorkChapter": [
+        {"id": 1, "ordinal": 1, "name": "/a/01.mp3", "workId": 31},
+        {"id": 2, "ordinal": 1, "name": "/a/01.mp3", "workId": 31},
+        {"id": 3, "ordinal": 2, "name": "/a/02.mp3", "workId": 31},
+        {"id": 4, "ordinal": 2, "name": "/b/02.mp3", "workId": 31},
+        {"id": 5, "ordinal": 2, "name": "/a/02.mp3", "workId": 31},
+    ],
+    "TbWkWorkView": [
+        old_view(1, 20, "2008-05-01 13:00:00", langId=144, remark="While doing baby sitter"),
+        old_view(2, 20, "2010-06-02 21:00:00"),
+        old_view(3, 21, "2011-01-01 10:00:00"),
+        old_view(4, 30, "2015-03-01 20:00:00"),
+        old_view(5, 31, "2016-01-01 20:00:00"),
+    ],
+    "TbWkWorkViewPerson": [
+        {"id": 1, "viewId": 1, "viewerId": 1},
+        {"id": 2, "viewId": 1, "viewerId": 2},
+        {"id": 3, "viewId": 2, "viewerId": 1},
+        {"id": 4, "viewId": 4, "viewerId": 1},
+        {"id": 5, "viewId": 5, "viewerId": 1},
+    ],
+    "TbWkWorkReview": [
+        old_review(1, 20, 9, "Better", "2010-06-02 22:00:00"),
+        old_review(2, 20, 8, "Good", "2008-05-02 10:00:00"),
+        old_review(3, 30, 8, "Great", "2015-03-02 10:00:00"),
+        old_review(4, 31, 7, "Nice", "2016-01-02 10:00:00"),
+    ],
+}
+
+
+def run_clips_and_courses(engine: Engine, *, dry_run: bool = False) -> int:
+    return import_mysql.import_mysql(engine, FakeSource(TUBE), EMAIL, CLIPS_AND_COURSES, dry_run=dry_run)
+
+
+@pytest.fixture(name="tube")
+def fixture_tube(engine: Engine, admin_id: int) -> dict[str, int]:
+    """The old clips and courses landed with all they point to brought, and ours: the user, the talk on git, the course on the brain."""
+    with Session(engine) as session:
+        me = Person(owner_id=admin_id, first_name="Dana", surname="Levi", is_self=True)
+        talk = YouTubeVideo(
+            owner_id=admin_id,
+            youtube_id="4XpnKHJAok8",
+            name="Tech Talk: Linus Torvalds on git",
+            date_utcz=naive_utc(2008, 5, 1, 8),
+            date_timezone="Asia/Jerusalem",
+        )
+        brain = AudioCourse(
+            owner_id=admin_id,
+            name="Understanding the Brain",
+            great_courses_id=1580,
+            rating=9,
+            review="Superb",
+            date_utcz=naive_utc(2019, 1, 5, 12),
+            date_timezone="Asia/Jerusalem",
+        )
+        ttc = Organization(owner_id=admin_id, name="The Teaching Company")
+        session.add_all([me, talk, brain, ttc])
+        session.commit()
+        ids = {"me": me.id, "talk": talk.id, "brain": brain.id}
+    assert import_mysql.import_mysql(engine, FakeSource(TUBE), EMAIL, BEFORE_CLIPS, dry_run=False) == 0
+    return ids
+
+
+def test_a_clip_viewing_is_a_video_row_and_a_rewatch_another(engine: Engine, tube: dict[str, int]) -> None:
+    assert run_clips_and_courses(engine) == 0
+    with Session(engine) as session:
+        first, second = session.scalars(select(YouTubeVideo).order_by(YouTubeVideo.id)).all()
+        # ours keeps its name and gets what it lacked; its viewing's company is who watched with the user
+        assert (first.id, first.name, first.duration, first.language, first.remark) == (
+            tube["talk"],
+            "Tech Talk: Linus Torvalds on git",
+            4000,
+            "en",
+            "While doing baby sitter",
+        )
+        assert (first.watched_at, first.device and first.device.name, [p.first_name for p in first.people]) == (
+            "Home",
+            "Laptop",
+            ["Adel"],
+        )
+        # watched again: another row of the same video, with its own date
+        assert (second.youtube_id, second.name, str(second.date_utcz), second.people) == (
+            "4XpnKHJAok8",
+            "Linus on git",
+            "2010-06-02 18:00:00",
+            [],
+        )
+        # each review is of the viewing it was written after
+        assert (first.rating, first.review, str(first.reviewed_utcz)) == (8, "Good", "2008-05-02 07:00:00")
+        assert (second.rating, second.review) == (9, "Better")
+    works = became(engine, "TbWkWork")
+    assert works[20] == (LEGACY_MERGED, "youtube_videos", tube["talk"], "")
+    # a clip with no YouTube id waits for stage 14
+    assert works[21][0] == became(engine, "TbWkWorkView")[3][0] == LEGACY_LANDED
+    assert became(engine, "TbWkWorkExternal")[1] == (LEGACY_MERGED, "youtube_videos", tube["talk"], "youtube_id")
+    views = became(engine, "TbWkWorkView")
+    assert views[1] == (LEGACY_MERGED, "youtube_videos", first.id, "")
+    assert views[2] == (LEGACY_IMPORTED, "youtube_videos", second.id, "")
+    viewers = became(engine, "TbWkWorkViewPerson")
+    assert viewers[2][:2] == (LEGACY_IMPORTED, "youtube_video_companions")
+    assert viewers[1] == (LEGACY_MERGED, "youtube_videos", first.id, "")
+    assert viewers[3] == (LEGACY_MERGED, "youtube_videos", second.id, "")
+
+
+def test_an_audio_course_is_the_one_here_with_its_makers_files_and_hearings(engine: Engine, tube: dict[str, int]) -> None:
+    assert run_clips_and_courses(engine) == 0
+    with Session(engine) as session:
+        brain, music, again = session.scalars(select(AudioCourse).order_by(AudioCourse.id)).all()
+        # ours by its Great Courses id: it keeps its review and gets how long it runs, its size, parts and language
+        assert (brain.id, brain.rating, brain.review, brain.minutes, brain.size, brain.parts, brain.language) == (
+            tube["brain"],
+            9,
+            "Superb",
+            1440,
+            1000,
+            3,
+            "en",
+        )
+        # finished here another day than the old hearing: heard twice, the old hearing a row of its own, with its review
+        assert (again.name, again.great_courses_id, str(again.date_utcz), again.rating, again.review) == (
+            "Understanding the Brain",
+            1580,
+            "2015-03-01 18:00:00",
+            8,
+            "Great",
+        )
+        assert (music.name, [p.name for p in music.lecturers], music.rating, music.review) == (
+            "How to Listen to Great Music",
+            ["Robert Greenberg"],
+            7,
+            "Nice",
+        )
+        assert [(c.role.name, c.organization and c.organization.name, c.person_id) for c in music.credits] == [
+            ("Producer", "The Teaching Company", None)
+        ]
+        assert [(e.kind.name, e.code, e.url) for e in music.external_ids] == [
+            ("amazon_product_id", "B000PBR3L8", "https://www.amazon.com/dp/B000PBR3L8")
+        ]
+        # each part and path once, in order
+        assert [(f.position, f.path) for f in music.files] == [(1, "/a/01.mp3"), (2, "/a/02.mp3"), (2, "/b/02.mp3")]
+        assert session.scalar(select(func.count()).select_from(MediaFile)) == 3
+    chapters = became(engine, "TbWkWorkChapter")
+    assert [chapters[n][0] for n in range(1, 6)] == [
+        LEGACY_IMPORTED,
+        LEGACY_MERGED,
+        LEGACY_IMPORTED,
+        LEGACY_IMPORTED,
+        LEGACY_MERGED,
+    ]
+    assert became(engine, "TbWkWorkExternal")[3] == (LEGACY_MERGED, "audio_courses", tube["brain"], "great_courses_id")
+    assert became(engine, "TbWkWorkContrib")[1][:2] == (LEGACY_IMPORTED, "audio_course_lecturers")
+    assert became(engine, "TbWkWorkContrib")[2][:2] == (LEGACY_IMPORTED, "credits")
+
+
+@pytest.mark.usefixtures("tube")
+def test_the_clips_and_courses_again_change_nothing(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run_clips_and_courses(engine) == 0
+    tables = [table for table in TUBE if table.startswith("TbWk")]
+    first = {table: became(engine, table) for table in tables}
+    capsys.readouterr()
+    assert run_clips_and_courses(engine) == 0
+    assert {table: became(engine, table) for table in tables} == first
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(YouTubeVideo)) == 2
+        assert session.scalar(select(func.count()).select_from(AudioCourse)) == 3
+        assert session.scalar(select(func.count()).select_from(MediaFile)) == 3
+    out = capsys.readouterr().out
+    assert "0 videos added, 0 videos already there" in out
+    assert "0 courses added, 0 courses already there" in out
+
+
+def test_a_dry_run_of_the_clips_and_courses_adds_none(engine: Engine, tube: dict[str, int]) -> None:
+    assert run_clips_and_courses(engine, dry_run=True) == 0
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(YouTubeVideo)) == 1
+        assert session.scalar(select(func.count()).select_from(AudioCourse)) == 1
+        assert session.get_one(AudioCourse, tube["brain"]).minutes is None
+    assert became(engine, "TbWkWork")[20][0] == LEGACY_LANDED
+
+
+def test_an_audio_course_says_its_length_makers_and_files(app: webtest.TestApp, engine: Engine, tube: dict[str, int]) -> None:
+    assert run_clips_and_courses(engine) == 0
+    # signed in as the account the import was for
+    with Session(engine) as session:
+        owner = session.scalars(select(User).where(User.email == EMAIL)).one()
+        session.add(Login(subject="google:42", owner_id=owner.id, email=EMAIL))
+        session.commit()
+    sign_in(app, "42")
+    music = next(c for c in app.get("/api/audio-courses").json if c["name"].startswith("How to Listen"))
+    assert (music["made_by"][0]["name"], music["made_by"][0]["role"], music["files"], music["external_ids"][0]["code"]) == (
+        "The Teaching Company",
+        "Producer",
+        ["/a/01.mp3", "/a/02.mp3", "/b/02.mp3"],
+        "B000PBR3L8",
+    )
+    brain = app.get("/api/audio-courses").json
+    assert {(c["name"], c["language"], c["minutes"]) for c in brain if c["name"] == "Understanding the Brain"} == {
+        ("Understanding the Brain", "en", 1440)
+    }
+    edited = app.put_json(
+        f"/api/audio-courses/{tube['brain']}", {"name": "Understanding the Brain", "minutes": 1500, "parts": 36, "language": "en"}
+    ).json
+    assert (edited["minutes"], edited["parts"], edited["language"]) == (1500, 36, "en")
+    app.put_json(f"/api/audio-courses/{tube['brain']}", {"name": "Understanding the Brain", "language": "xx"}, status=400)
+    talk = next(v for v in app.get("/api/youtube-videos").json if v["id"] == tube["talk"])
+    assert (talk["with"], talk["language"], talk["remark"], talk["reviewed"]) == (
+        ["Adel"],
+        "en",
+        "While doing baby sitter",
+        "2008-05-02",
+    )
 
 
 def test_a_film_says_its_titles_its_people_and_how_it_is_known(app: webtest.TestApp, engine: Engine) -> None:

@@ -422,6 +422,11 @@
 					<label title="Where you listened to it: on night walks, in the car, ...: one of Locations; add a new one on the Locations page">Where <select name="location_id" data-picker="locations" data-placeholder="Type a location" title="Where you listened to it: on night walks, in the car, ...: one of Locations; add a new one on the Locations page"></select></label>
 				</div>
 				<div class="row">
+					<label title="How long the course runs, in minutes">Minutes <input name="minutes" type="number" min="1" max="100000"></label>
+					<label title="In how many parts (lectures, files) it comes">Parts <input name="parts" type="number" min="1" max="10000"></label>
+					<label title="The language you heard it in, when that is worth saying">Language <select name="language" data-languages data-blank="Not said" title="The language you heard it in, when that is worth saying"></select></label>
+				</div>
+				<div class="row">
 					<label title="The course's number at The Great Courses, for the link to its page">Great Courses id <input name="great_courses_id" type="number" min="1"></label>
 					<label title="The course's name in its address at The Great Courses, for the link to its page" class="wide">Great Courses slug <input name="great_courses_slug"></label>
 					<label title="The course's ASIN at Audible, for the link to its page">Audible ASIN <input name="audible_asin"></label>
@@ -792,6 +797,13 @@
 				<div class="row">
 					<label title="What you watched on, one of Devices; add a new one on the Devices page">Device <select name="device_id"></select></label>
 					<label title="Where you watched it: at home, ...: one of Locations; add a new one on the Locations page">Where <select name="location_id" data-picker="locations" data-placeholder="Type a location" title="Where you watched it: at home, ...: one of Locations; add a new one on the Locations page"></select></label>
+				</div>
+				<div class="row">
+					<label title="The people you watched it with, each one of People; add a new one on the People page" class="wide">With <select multiple data-chips="people" data-field="people" data-placeholder="Type a name from People"><option value=""></option></select></label>
+				</div>
+				<div class="row">
+					<label title="The language you watched it in, when that is worth saying">Language <select name="language" data-languages data-blank="Not said" title="The language you watched it in, when that is worth saying"></select></label>
+					<label title="Anything else worth saying of this watching" class="wide">Remark <input name="remark"></label>
 				</div>
 				<div class="dialog-actions">
 					<button type="button" class="text danger delete" hidden>Delete</button>

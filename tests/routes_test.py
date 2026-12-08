@@ -506,7 +506,11 @@ def test_what_a_row_points_at_is_the_users_own(app: webtest.TestApp) -> None:
         ("countries", {"name": "Israel"}, "Israel is already in Countries"),
         ("cities", {"name": "Haifa"}, "Haifa is already in Cities"),
         ("organizations", {"name": "ACME"}, "ACME is already in Organizations"),
-        ("youtube-videos", {"youtube_id": "dQw4w9WgXcQ", "name": "A song"}, "that video is in your list already"),
+        (
+            "youtube-videos",
+            {"youtube_id": "dQw4w9WgXcQ", "name": "A song"},
+            "you watched that video then already: that watching is in your list",
+        ),
     ],
 )
 def test_what_is_there_is_not_added_again(
