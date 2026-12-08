@@ -407,9 +407,10 @@ of ours** (see *Decided*).
   and whether films are watched there. Of the 36 old devices 3 are ours
   (Device at location, Laptop, YES) and 33 were added, with their slug,
   description and what they play.
-- Similar locations are left apart for the user to join: the old
-  "Parents home" and our "Mothers house", the old "Doron Veltzers
-  apartment" and our "Brothers house".
+- Two more are ours by the user's word (2026-12-08): the old "Parents
+  home" is our "Mothers house" and the old "Doron Veltzers apartment" our
+  "Brothers house". They had been added as new; the stage joins such a
+  location into ours, so 58 were added and 5 merged in the end.
 
 ### Stage 7: films
 

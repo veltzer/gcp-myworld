@@ -35,7 +35,7 @@ import pymysql
 import pymysql.converters
 import pymysql.cursors
 from pymysql.constants import FIELD_TYPE
-from sqlalchemy import insert, inspect, select
+from sqlalchemy import insert, inspect, select, update
 
 from myworld import names, storage
 from myworld.models import (
@@ -48,12 +48,16 @@ from myworld.models import (
     RATING_MAX,
     RATING_MIN,
     ROLE_ADMIN,
+    AudioBookListen,
+    AudioCourse,
     Certification,
     CreditRole,
     Device,
+    EpisodeHeard,
     EvidenceKind,
     ExternalId,
     ExternalKind,
+    FilmWatch,
     Genre,
     Image,
     Language,
@@ -68,6 +72,7 @@ from myworld.models import (
     RelationType,
     User,
     WorkKind,
+    YouTubeVideo,
 )
 
 if TYPE_CHECKING:
@@ -928,7 +933,8 @@ def people(run: Run) -> dict[str, int]:
 # ─── stage 6: locations and devices ──────────────────────────────────────────
 
 # an old location that is one of ours under another name: its old id -> the name ours has
-LOCATIONS_BY_HAND = {3: "Night Walks"}
+# (the user said on 2026-12-08 that the last two are the same places)
+LOCATIONS_BY_HAND = {3: "Night Walks", 5: "Mothers house", 42: "Brothers house"}
 DEVICE_FLAGS = {"is_video": "isVideo", "is_audio": "isAudio", "is_text": "isText", "is_browser": "isBrowser"}
 LOCATION_FLAGS = {"is_video": "isVideo"}
 
@@ -983,13 +989,46 @@ def _bring_listed(
     return counts
 
 
+def _join_locations(run: Run) -> int:
+    """
+    An old location an earlier run added as a new one, which the hand now
+    says is one of ours: the rows at it are at ours, ours gets what it
+    lacks of it, it goes, and its old row is merged into ours. How many.
+    """
+    session, owner = run.session, run.owner
+    joined = 0
+    for row in waiting(run, "TbLocation", LEGACY_IMPORTED):
+        name = LOCATIONS_BY_HAND.get(row.source_id)
+        if row.state != LEGACY_IMPORTED or name is None or row.target_id is None:
+            continue
+        added = session.get_one(Location, row.target_id)
+        ours = session.scalars(select(Location).where(Location.owner_id == owner.id, Location.name == name)).first()
+        if ours is None:
+            raise LegacyError(f"TbLocation {row.source_id} is {name} by hand, and there is none of that name here")
+        if ours.id == added.id:
+            continue
+        for model in (AudioCourse, AudioBookListen, EpisodeHeard, FilmWatch, YouTubeVideo):
+            session.execute(update(model).where(model.location_id == added.id).values(location_id=ours.id))
+        ours.description = ours.description or added.description
+        ours.slug = ours.slug or added.slug
+        ours.is_video = ours.is_video or added.is_video
+        run.notes.append(f"{added.name} is {ours.name} here")
+        session.delete(added)
+        settle(row, LEGACY_MERGED, Location.__tablename__, ours.id)
+        joined += 1
+    session.flush()
+    return joined
+
+
 def locations(run: Run) -> dict[str, int]:
     """
     Stage 6 of the plan: where things were watched and heard, and on what.
     The old locations and devices are rows of the account's own lists of
     them (the Locations and Devices pages), matched by name.
     """
+    joined = _join_locations(run)
     counts = _bring_listed(run, "TbLocation", Location, "locations", LOCATION_FLAGS, LOCATIONS_BY_HAND)
+    counts["locations joined"] = joined
     counts.update(_bring_listed(run, "TbDevice", Device, "devices", DEVICE_FLAGS, {}))
     return counts
 

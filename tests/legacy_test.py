@@ -1426,7 +1426,10 @@ def test_an_old_location_or_device_is_the_one_of_its_name_or_a_new_one(
             False,
         )
     out = capsys.readouterr().out
-    assert "--locations: 1 locations added, 2 locations already there, 1 devices added, 1 devices already there" in out
+    assert (
+        "--locations: 1 locations added, 2 locations already there, 0 locations joined, 1 devices added, 1 devices already there"
+        in out
+    )
     assert "    Night walk is Night Walks here" in out
 
 
@@ -1440,7 +1443,10 @@ def test_the_locations_again_change_nothing(engine: Engine, capsys: pytest.Captu
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(Location)) == 3
         assert session.scalar(select(func.count()).select_from(Device)) == 2
-    assert "0 locations added, 0 locations already there, 0 devices added, 0 devices already there" in capsys.readouterr().out
+    assert (
+        "0 locations added, 0 locations already there, 0 locations joined, 0 devices added, 0 devices already there"
+        in capsys.readouterr().out
+    )
 
 
 def test_a_location_by_hand_that_is_not_here_stops_the_stage(
@@ -1468,3 +1474,31 @@ def test_a_row_says_where_by_a_location_or_by_its_name(app: webtest.TestApp, eng
     app.delete(f"/api/locations/{home['id']}", status=204)
     with Session(engine) as session:
         assert session.scalars(select(AudioCourse)).one().location_id == again["location"]["id"]
+
+
+def test_a_location_added_before_the_hand_said_whose_it_is_joins_ours(
+    engine: Engine, spots: dict[str, int], admin_id: int, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert spots
+    assert run_locations(engine) == 0
+    lev_id = became(engine, "TbLocation")[16][2]
+    with Session(engine) as session:
+        ours = Location(owner_id=admin_id, name="Lev")
+        session.add_all([ours, AudioCourse(owner_id=admin_id, name="Greeks", location_id=lev_id)])
+        session.commit()
+        ours_id = ours.id
+    capsys.readouterr()
+    monkeypatch.setitem(legacy.LOCATIONS_BY_HAND, 16, "Lev")
+    assert run_locations(engine) == 0
+    assert became(engine, "TbLocation")[16] == (LEGACY_MERGED, "locations", ours_id, "")
+    with Session(engine) as session:
+        assert session.get(Location, lev_id) is None
+        lev = session.get_one(Location, ours_id)
+        # ours keeps its name, gets what the other said, and has its rows
+        assert (lev.name, lev.description, lev.slug, lev.is_video) == ("Lev", "the small one", "lev-cinema-telaviv", True)
+        assert session.scalars(select(AudioCourse)).one().location_id == ours_id
+    out = capsys.readouterr().out
+    assert "1 locations joined" in out
+    assert "    Lev cinema, tel-aviv is Lev here" in out
+    assert run_locations(engine) == 0
+    assert "0 locations joined" in capsys.readouterr().out
