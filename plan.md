@@ -2,7 +2,8 @@
 
 A plan for bringing everything in the old local MySQL database `myworld`
 (MySQL 8.4, 47 tables, last written in May 2019) into My World, in stages,
-without losing any of it. Stages 0 and 1 are done; nothing after them is.
+without losing any of it. Stages 0, 1 and 2 are done: every row of the old database is in My World,
+as it was. Nothing after them is done.
 
 ## What "nothing lost" means
 
@@ -203,6 +204,36 @@ work can stop between any two.
 - Check done: `check_mysql_import.py` shows 100% landed for every table,
   and a hash of each table's rows computed from MySQL equals the one
   computed from `legacy_rows`.
+
+**Done on 2026-12-08.**
+
+- `scripts/import_mysql.py --land` landed production: 47 tables
+  recorded, 87,744 rows landed, 312 images kept. A second run added
+  nothing.
+- A value lands as MySQL has it: a number as a number, a text as it is,
+  NULL as null, and a date, a time or a decimal as the text MySQL prints
+  (so a date of zeros and the digits of a decimal are kept).
+- `legacy_tables` (migration 0046, an add) records each table: what
+  `SHOW CREATE TABLE` said of it and how many rows it had. The eleven
+  empty tables are there with 0 rows.
+- The 312 blobs are 311 distinct images (two logos have the same small
+  rendition). Each is in the images' bucket under its hash, and each
+  blob has an `images` row of its own, called
+  `mysql-<table>-<id>-<column>`: `scripts/sweep_images.py` deletes bytes
+  that no row names, so the row is what keeps them.
+- `scripts/check_mysql_import.py` gained two columns: whether the table
+  is recorded, and whether its rows here are the rows there (a hash of
+  each side). With `--safe` it ends with 0 when all of the old database
+  is here as it is there; on production it does, for all 47 tables.
+  Without it, it still ends with 1: every row is merely landed.
+- Checked twice more, apart from the importer's own reading: every one
+  of the 473,474 values that landed is, as text, what MySQL prints for
+  it with no reading by the driver at all (on a local landing); and the
+  bytes of the 311 objects in the bucket have the hashes MySQL itself
+  computes for the blobs.
+- `GET /api/admin/legacy` and `GET /api/admin/legacy/<table>?page=N`
+  show an admin their own old tables and landed rows. There is no page
+  in the app for them yet: only the API.
 
 After this stage the data is safe in My World. Everything below turns
 landed rows into rows of real tables.
