@@ -356,6 +356,32 @@ of ours** (see *Decided*).
   Lecturer, Author, Narrator).
 - Check done: 996 + 1,046 + 35 + 1 rows in a state.
 
+**Done on 2026-12-08.**
+
+- `scripts/import_mysql.py --people` works from the landed rows
+  (migration 0050: `people.ordinal`, `external_ids`). 955 people were
+  added and 41 merged into people already there, who got only what they
+  lacked (an honorific for five lecturers, which Michal one is).
+- Matching: the first is the account's own person. A person is one of
+  ours when exactly one here has their whole name and no other old person
+  does, and new when no one here has it; the rest are settled by hand in
+  `scripts/legacy.py` (`PEOPLE_BY_HAND`, `NEW_PEOPLE_BY_HAND`): Daniel
+  Dennet, William R. Cook and Richard Phillips Feynman are ours with the
+  middle name written otherwise, the Michal who is Orit's friend is our
+  Michal, and the director Robert Stevenson, the other Michal and the one
+  with no name are new. An unsettled name stops the stage.
+- A new person's name is in its parts as ours are: a surname of two words
+  is hyphenated ("De-Palma", "von-Trier").
+- The group of friends is not a person type: friendship here is a
+  relation to the account's own person ("Friend of"), as the friends
+  already there are recorded. 27 were added, 7 were there, and the
+  account's own membership is merged into its person.
+- The 1,046 ids on other sites are rows of `external_ids`, each of its
+  kind with when it was checked. A person's card links to their IMDb,
+  Wikipedia and Great Courses pages; the dialog does not edit ids yet.
+- The 7 honorifics are merged into `people.honorific`, the text they are
+  written in.
+
 ### Stage 6: locations and devices
 
 - `locations` table, with a page in every layout, filled from the 63 old
@@ -557,7 +583,7 @@ Where every table goes. "Landed" means the row stays readable in
 | `TbIdPerson` | `people` | 5 |
 | `TbIdHonorific` | `people.honorific` | 5 |
 | `TbIdPersonExternal` | `external_ids` | 5 |
-| `TbIdGrp`, `TbIdGrpPerson` | a person type and its people | 5 |
+| `TbIdGrp`, `TbIdGrpPerson` | the relation "Friend of" and who is a friend of the account's person | 5 |
 | `TbLocation` | `locations` | 6 |
 | `TbDevice` | `devices` | 6 |
 | `TbTdActivity`, `TbTdDone` | `activities`, `activity_log` | 12 |
