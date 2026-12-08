@@ -9,6 +9,7 @@ database: scripts/cloud_run.sh scripts/time_api.py --email ... Only reads.
 """
 
 import argparse
+import collections
 import statistics
 import sys
 import time
@@ -48,13 +49,18 @@ def main() -> int:
         "--repeat", type=int, default=3, help="ask each that many times, keeping the fastest and the median (default 3)"
     )
     parser.add_argument("--only", default="", help="only the paths that contain this")
+    parser.add_argument(
+        "--statements",
+        action="store_true",
+        help="also say, for each path, the statements it made most often: where it loads row by row",
+    )
     args = parser.parse_args()
     engine = make_engine()
-    statements = [0]
+    made: collections.Counter[str] = collections.Counter()
 
     @event.listens_for(engine, "before_cursor_execute")
-    def count(*_: object) -> None:
-        statements[0] += 1
+    def count(_connection: object, _cursor: object, statement: str, *_: object) -> None:
+        made[" ".join(statement.split())] += 1
 
     with Session(engine) as session:
         login = session.scalars(select(Login).join(User).where(User.email == args.email).order_by(Login.id)).first()
@@ -75,17 +81,21 @@ def main() -> int:
     rows = []
     for path in paths_of(app, args.only):
         times = []
-        size = made = status = 0
+        size = status = 0
         for _ in range(max(1, args.repeat)):
-            statements[0] = 0
+            made.clear()
             start = time.perf_counter()
             response = client.get(path, base_url=base)
             times.append((time.perf_counter() - start) * 1000)
-            size, made, status = len(response.data), statements[0], response.status_code
-        rows.append((path, min(times), statistics.median(times), size, made, status))
-    for path, fastest, median, size, made, status in sorted(rows, key=lambda row: row[2], reverse=True):
+            size, status = len(response.data), response.status_code
+        rows.append((path, min(times), statistics.median(times), size, made.total(), status, made.most_common(3)))
+    for path, fastest, median, size, total, status, most in sorted(rows, key=lambda row: row[2], reverse=True):
         flag = "" if status == 200 else f"  (status {status})"
-        print(f"{path:<28} {fastest:>10.0f} {median:>10.0f} {size / 1000:>8.0f} {made:>10}{flag}")
+        print(f"{path:<28} {fastest:>10.0f} {median:>10.0f} {size / 1000:>8.0f} {total:>10}{flag}")
+        if args.statements:
+            for statement, times_made in most:
+                if times_made > 1:
+                    print(f"    {times_made:>6} x {statement[:300]}")
     print(
         f"{len(rows)} paths, {sum(row[2] for row in rows) / 1000:.1f} s in all (medians), {sum(row[3] for row in rows) / 1e6:.1f} MB"
     )
