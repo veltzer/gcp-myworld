@@ -275,6 +275,10 @@ const SORTS = {
 		["name", "Name", (t) => t.name, "asc"],
 		["count", "Used by", (t) => t.count, "desc"],
 	],
+	locations: [
+		["name", "Name", (t) => t.name, "asc"],
+		["count", "Used by", (t) => t.count, "desc"],
+	],
 	languages: [
 		["order", "Order", (l) => l.id, "asc"],
 		["name", "Name", (l) => l.name, "asc"],

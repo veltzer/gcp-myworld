@@ -74,6 +74,7 @@ from myworld.models import (
     Job,
     Lecture,
     Loan,
+    Location,
     MediaKind,
     Organization,
     OrganizationType,
@@ -103,6 +104,7 @@ from myworld.models import (
     YouTubeVideo,
     is_point,
     is_shared,
+    location_named,
     region_for,
 )
 from myworld.pictures import (
@@ -369,6 +371,8 @@ def audio_course_json(course: AudioCourse) -> dict[str, Any]:
         "rating": course.rating,
         "review": course.review,
         "device": None if course.device is None else {"id": course.device.id, "name": course.device.name},
+        # where: one of the user's locations, and its name
+        "location": _ref(course.location),
         "listened_at": course.listened_at,
         "started": _stamp_json(course.started_utcz),
         "ended": _stamp_json(course.ended_utcz),
@@ -521,6 +525,8 @@ def audio_book_listen_json(listen: AudioBookListen) -> dict[str, Any]:
         "date_timezone": listen.date_timezone,
         "started": _stamp_json(listen.started_utcz),
         "progress": listen.progress,
+        # where: one of the user's locations, and its name
+        "location": _ref(listen.location),
         "listened_at": listen.listened_at,
         "device": _ref(listen.device),
         "percent_heard": listen.percent_heard,
@@ -528,6 +534,17 @@ def audio_book_listen_json(listen: AudioBookListen) -> dict[str, Any]:
         "purchased": _stamp_json(listen.purchased_utcz),
         "date_sort": _listen_sort(listen),
     }
+
+
+def _location(body: dict[str, Any], named: str) -> Location | None:
+    """
+    Where a row says it was: body's location_id, one of the user's
+    locations; or, from a page or an import that names it, body[named], the
+    location of that name, made the first time it is named.
+    """
+    if "location_id" in body:
+        return owned_ref(body, "location_id", Location, "location")
+    return location_named(flask.g.db, flask.g.user.id, text(body, named))
 
 
 def _ref(row: Any) -> dict[str, Any] | None:
@@ -613,6 +630,8 @@ def episode_heard_json(row: EpisodeHeard) -> dict[str, Any]:
         "date_timezone": row.date_timezone,
         "rating": row.rating,
         "review": row.review,
+        # where: one of the user's locations, and its name
+        "location": _ref(row.location),
         "listened_at": row.listened_at,
         "device": _ref(row.device),
     }
@@ -628,6 +647,8 @@ def youtube_video_json(video: YouTubeVideo) -> dict[str, Any]:
         "rating": video.rating,
         "review": video.review,
         "device": None if video.device is None else {"id": video.device.id, "name": video.device.name},
+        # where: one of the user's locations, and its name
+        "location": _ref(video.location),
         "watched_at": video.watched_at,
         "channel": video.channel,
         "category": video.category,
@@ -715,6 +736,8 @@ def film_watch_json(watch: FilmWatch) -> dict[str, Any]:
         "date_timezone": watch.date_timezone,
         "rating": watch.rating,
         "review": watch.review,
+        # where: one of the user's locations, and its name
+        "location": _ref(watch.location),
         "watched_at": watch.watched_at,
         "device": _ref(watch.device),
         "recommended_by": None
@@ -1067,7 +1090,7 @@ def api_audio_courses() -> flask.Response:
     query = (
         select(AudioCourse)
         .where(AudioCourse.owner_id == flask.g.user.id)
-        .options(selectinload(AudioCourse.lecturers), selectinload(AudioCourse.device))
+        .options(selectinload(AudioCourse.lecturers), selectinload(AudioCourse.device), selectinload(AudioCourse.location))
     )
     courses = flask.g.db.execute(query).scalars().all()
     # finished ones newest first; those in progress (no date yet) after them
@@ -1130,6 +1153,7 @@ def api_audio_book_listens() -> flask.Response:
         .options(
             selectinload(AudioBookListen.version).selectinload(AudioBookVersion.book),
             selectinload(AudioBookListen.device),
+            selectinload(AudioBookListen.location),
         )
     )
     # the latest finished, or come into the library, first
@@ -1194,6 +1218,7 @@ def api_episodes_heard() -> flask.Response:
         .options(
             selectinload(EpisodeHeard.episode).selectinload(PodcastEpisode.podcast),
             selectinload(EpisodeHeard.device),
+            selectinload(EpisodeHeard.location),
         )
     )
     # the latest heard first; of those heard the same day, the latest published first
@@ -1219,6 +1244,7 @@ def _film_watches(kind: str) -> flask.Response:
         .options(
             selectinload(FilmWatch.film),
             selectinload(FilmWatch.device),
+            selectinload(FilmWatch.location),
             selectinload(FilmWatch.people),
             selectinload(FilmWatch.recommended_by),
         )
@@ -1253,7 +1279,11 @@ def api_series_watches() -> flask.Response:
 @bp.route("/api/youtube-videos", methods=["GET"])
 @auth.login_required
 def api_youtube() -> flask.Response:
-    query = select(YouTubeVideo).where(YouTubeVideo.owner_id == flask.g.user.id).options(selectinload(YouTubeVideo.device))
+    query = (
+        select(YouTubeVideo)
+        .where(YouTubeVideo.owner_id == flask.g.user.id)
+        .options(selectinload(YouTubeVideo.device), selectinload(YouTubeVideo.location))
+    )
     videos = flask.g.db.execute(query).scalars().all()
     return flask.jsonify(_newest_first([youtube_video_json(v) for v in videos]))
 
@@ -1972,7 +2002,7 @@ def _apply_audio_course(course: AudioCourse, body: dict[str, Any]) -> None:
     course.rating = opt_int(body, "rating", RATING_MIN, RATING_MAX)
     course.review = text(body, "review")
     course.device = owned_ref(body, "device_id", Device, "device")
-    course.listened_at = text(body, "listened_at")
+    course.location = _location(body, "listened_at")
     course.started_utcz = _stamp(body, "started", course.started_utcz)
     course.ended_utcz = _stamp(body, "ended", course.ended_utcz)
     course.progress = text(body, "progress")
@@ -2296,7 +2326,7 @@ def _apply_audio_book_listen(listen: AudioBookListen, body: dict[str, Any]) -> N
     listen.percent_heard = _opt_number(body, "percent_heard", 0, 100)
     listen.started_utcz = _stamp(body, "started", listen.started_utcz)
     listen.progress = text(body, "progress")
-    listen.listened_at = text(body, "listened_at")
+    listen.location = _location(body, "listened_at")
     listen.device = owned_ref(body, "device_id", Device, "device")
     _apply_dates(listen, body)
     flask.g.db.add(hearing(flask.g.user.id, version.book))
@@ -2412,7 +2442,7 @@ def _apply_episode_heard(row: EpisodeHeard, body: dict[str, Any]) -> None:
     row.episode = episode
     row.rating = opt_int(body, "rating", RATING_MIN, RATING_MAX)
     row.review = text(body, "review")
-    row.listened_at = text(body, "listened_at")
+    row.location = _location(body, "listened_at")
     row.device = owned_ref(body, "device_id", Device, "device")
     _apply_dates(row, body)
     flask.g.db.add(listening(flask.g.user.id, episode.podcast))
@@ -2449,7 +2479,7 @@ def _apply_youtube_video(video: YouTubeVideo, body: dict[str, Any]) -> None:
     video.rating = opt_int(body, "rating", RATING_MIN, RATING_MAX)
     video.review = text(body, "review")
     video.device = owned_ref(body, "device_id", Device, "device")
-    video.watched_at = text(body, "watched_at")
+    video.location = _location(body, "watched_at")
     _apply_dates(video, body)
 
 
@@ -2516,7 +2546,7 @@ def _apply_film_watch(watch: FilmWatch, body: dict[str, Any]) -> None:
     watch.status = status
     watch.rating = opt_int(body, "rating", RATING_MIN, RATING_MAX)
     watch.review = text(body, "review")
-    watch.watched_at = text(body, "watched_at")
+    watch.location = _location(body, "watched_at")
     seen, not_seen = _seasons(body, "seasons_seen"), _seasons(body, "seasons_not_seen")
     if set(seen) & set(not_seen):
         raise ApiError(400, f"season {min(set(seen) & set(not_seen))} is both seen and not seen")

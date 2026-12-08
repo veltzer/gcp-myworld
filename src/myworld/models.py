@@ -1787,12 +1787,66 @@ class Device(_Pictured, Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # the short name the old MySQL database knew it by ("" for one that was never there), and what it plays
+    slug: Mapped[str] = mapped_column(String(100), nullable=False, default="", server_default="")
+    is_video: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    is_audio: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    is_text: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    is_browser: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
 
     audio_courses: Mapped[list[AudioCourse]] = relationship(back_populates="device")
     audio_book_listens: Mapped[list[AudioBookListen]] = relationship(back_populates="device")
     youtube_videos: Mapped[list[YouTubeVideo]] = relationship(back_populates="device")
     episodes_heard: Mapped[list[EpisodeHeard]] = relationship(back_populates="device")
     film_watches: Mapped[list[FilmWatch]] = relationship(back_populates="device")
+
+
+class Location(Base):
+    """
+    Where something was watched or heard: "Home", "Night Walks", "Lev
+    cinema, Tel Aviv", a flight. A list the user keeps themselves (the
+    Locations page), as devices are; an audio course, an audio book
+    listen, a podcast episode heard, a YouTube video or a film watch
+    points to one. slug is the short name the old MySQL database knew it
+    by ("" for one that was never there), and is_video says films are
+    watched there.
+    """
+
+    __tablename__ = "locations"
+    __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_location_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    slug: Mapped[str] = mapped_column(String(100), nullable=False, default="", server_default="")
+    is_video: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+
+    audio_courses: Mapped[list[AudioCourse]] = relationship(back_populates="location")
+    audio_book_listens: Mapped[list[AudioBookListen]] = relationship(back_populates="location")
+    youtube_videos: Mapped[list[YouTubeVideo]] = relationship(back_populates="location")
+    episodes_heard: Mapped[list[EpisodeHeard]] = relationship(back_populates="location")
+    film_watches: Mapped[list[FilmWatch]] = relationship(back_populates="location")
+
+
+def location_named(session: Session, owner_id: int, name: str) -> Location | None:
+    """
+    The owner's location of that name, made (and added to the session) the
+    first time it is named; None for no name. Nothing is flushed: the row
+    that names it may be half made.
+    """
+    name = " ".join(name.split())
+    if not name:
+        return None
+    for pending in session.new:
+        if isinstance(pending, Location) and (pending.owner_id, pending.name) == (owner_id, name):
+            return pending
+    with session.no_autoflush:
+        location = session.scalars(select(Location).where(Location.owner_id == owner_id, Location.name == name)).first()
+    if location is None:
+        location = Location(owner_id=owner_id, name=name)
+        session.add(location)
+    return location
 
 
 class AudioCourse(_Dated, Base):
@@ -1819,7 +1873,14 @@ class AudioCourse(_Dated, Base):
     device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True)
     device: Mapped[Device | None] = relationship(back_populates="audio_courses")
     # where it was listened to ("Night Walks", "Car")
-    listened_at: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    location_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id", ondelete="SET NULL"), nullable=True, index=True)
+    location: Mapped[Location | None] = relationship(back_populates="audio_courses")
+
+    @property
+    def listened_at(self) -> str:
+        """Where, by its name: the location's, or "" with none."""
+        return self.location.name if self.location else ""
+
     # still in progress: when it was started, and how far it got ("4/24" lectures)
     started_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     ended_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
@@ -1980,7 +2041,14 @@ class AudioBookListen(_Dated, Base):
     started_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     progress: Mapped[str] = mapped_column(String(20), nullable=False, default="")
     # where it was heard ("Night Walks"), and on what: one of the user's own devices
-    listened_at: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    location_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id", ondelete="SET NULL"), nullable=True, index=True)
+    location: Mapped[Location | None] = relationship(back_populates="audio_book_listens")
+
+    @property
+    def listened_at(self) -> str:
+        """Where, by its name: the location's, or "" with none."""
+        return self.location.name if self.location else ""
+
     device_id: Mapped[int | None] = mapped_column(
         ForeignKey("devices.id", ondelete="SET NULL", name="fk_audio_book_listens_device_id"), nullable=True
     )
@@ -2103,7 +2171,14 @@ class EpisodeHeard(_Dated, Base):
     rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     review: Mapped[str] = mapped_column(Text, nullable=False, default="")
     # where it was heard ("Night Walks"), and on what: one of the user's own devices
-    listened_at: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    location_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id", ondelete="SET NULL"), nullable=True, index=True)
+    location: Mapped[Location | None] = relationship(back_populates="episodes_heard")
+
+    @property
+    def listened_at(self) -> str:
+        """Where, by its name: the location's, or "" with none."""
+        return self.location.name if self.location else ""
+
     device_id: Mapped[int | None] = mapped_column(
         ForeignKey("devices.id", ondelete="SET NULL", name="fk_episodes_heard_device_id"), nullable=True
     )
@@ -2140,7 +2215,14 @@ class YouTubeVideo(_Dated, Base):
     device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True)
     device: Mapped[Device | None] = relationship(back_populates="youtube_videos")
     # where it was watched ("Home")
-    watched_at: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    location_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id", ondelete="SET NULL"), nullable=True, index=True)
+    location: Mapped[Location | None] = relationship(back_populates="youtube_videos")
+
+    @property
+    def watched_at(self) -> str:
+        """Where, by its name: the location's, or "" with none."""
+        return self.location.name if self.location else ""
+
     # what YouTube says about it (from the watch history): channel, category,
     # length in seconds, the day it was uploaded and how many views it had
     channel: Mapped[str] = mapped_column(String(200), nullable=False, default="")
@@ -2234,7 +2316,14 @@ class FilmWatch(_Dated, Base):
     rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     review: Mapped[str] = mapped_column(Text, nullable=False, default="")
     # where it was watched ("Home", "Cinemateque, Holon"), and on what: one of the user's own devices
-    watched_at: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    location_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id", ondelete="SET NULL"), nullable=True, index=True)
+    location: Mapped[Location | None] = relationship(back_populates="film_watches")
+
+    @property
+    def watched_at(self) -> str:
+        """Where, by its name: the location's, or "" with none."""
+        return self.location.name if self.location else ""
+
     device_id: Mapped[int | None] = mapped_column(
         ForeignKey("devices.id", ondelete="SET NULL", name="fk_film_watches_device_id"), nullable=True
     )
@@ -2680,7 +2769,7 @@ def make_engine(url: str | None = None) -> Engine:
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0050"
+SCHEMA_REVISION = "0052"
 
 
 def prepare_schema(engine: Engine) -> None:

@@ -366,7 +366,7 @@ function audioCourseCard(item) {
 		detail(list, "Rating", `${item.rating}/${state.config.rating_max}`);
 	}
 	detail(list, "Review", item.review);
-	detail(list, "Where", item.listened_at);
+	linksDetail(list, "Where", "locations", item.location ? [item.location] : []);
 	linksDetail(list, "Device", "devices", item.device ? [item.device] : []);
 	cornerLinks(card, item, COURSE_CATALOGS);
 	// any other page about it (one no longer sold)
@@ -452,7 +452,7 @@ function audioBookListenCard(item) {
 		detail(list, "Status", item.status === "in_progress" ? ["In progress", item.percent_heard ? `${Math.round(item.percent_heard)}% heard` : item.progress].filter(Boolean).join(", ") : "Not started");
 		detail(list, "Started", item.started.slice(0, 10));
 	}
-	detail(list, "Where", item.listened_at);
+	linksDetail(list, "Where", "locations", item.location ? [item.location] : []);
 	linksDetail(list, "Device", "devices", item.device ? [item.device] : []);
 	detail(list, "Added", item.added.slice(0, 10));
 	versionDetails(list, item);
@@ -519,7 +519,7 @@ function episodeHeardCard(item) {
 	linksDetail(list, "Episode", "podcast-episodes", item.episode ? [item.episode] : []);
 	detail(list, "Heard", formatDate(item));
 	rated(list, item);
-	detail(list, "Where", item.listened_at);
+	linksDetail(list, "Where", "locations", item.location ? [item.location] : []);
 	linksDetail(list, "Device", "devices", item.device ? [item.device] : []);
 	feedDetails(list, item);
 	websiteButton(card, item.url, "Listen");
@@ -568,7 +568,7 @@ function filmWatchCard(item) {
 	detail(list, "Seasons seen", item.seasons_seen.join(", "));
 	detail(list, "Not seen", item.seasons_not_seen.join(", "));
 	rated(list, item);
-	detail(list, "Where", item.watched_at);
+	linksDetail(list, "Where", "locations", item.location ? [item.location] : []);
 	linksDetail(list, "Device", "devices", item.device ? [item.device] : []);
 	linksDetail(list, "With", "people", item.people);
 	linksDetail(list, "Recommended by", "people", item.recommended_by ? [item.recommended_by] : []);
@@ -645,7 +645,7 @@ function youtubeCard(item) {
 		detail(list, "Rating", `${item.rating}/${state.config.rating_max}`);
 	}
 	detail(list, "Review", item.review);
-	detail(list, "Where", item.watched_at);
+	linksDetail(list, "Where", "locations", item.location ? [item.location] : []);
 	linksDetail(list, "Device", "devices", item.device ? [item.device] : []);
 	websiteButton(card, `https://www.youtube.com/watch?v=${item.youtube_id}`, "On YouTube");
 	return card;
@@ -726,6 +726,7 @@ export const CARDS = {
 	"person-relation-types": typeCard,
 	"person-organization-types": typeCard,
 	devices: typeCard,
+	locations: typeCard,
 	languages: languageCard,
 };
 
@@ -826,6 +827,7 @@ const TYPE_COUNTS = {
 	"person-relation-types": "Relations",
 	"person-organization-types": "Links",
 	devices: "Recordings",
+	locations: "Recordings",
 };
 
 // A language of the languages table: its code, the script it is written in, and how much is said in it
@@ -884,6 +886,9 @@ function workKindCard(item) {
 
 // A row of an enumeration (types, relation types, devices), with how many rows are of it;
 // a person relation type also with how it reads the other way ("Mother of" / "Child of")
+// what a device plays (a location has the first only), each a yes or no of its row: [field, the word for it]
+const KIND_FLAGS = [["is_video", "Video"], ["is_audio", "Audio"], ["is_text", "Text"], ["is_browser", "The web"]];
+
 function typeCard(item) {
 	const { card, body, list } = cardShell(item, item.description);
 	if ("inverse" in item) {
@@ -891,6 +896,8 @@ function typeCard(item) {
 	}
 	// always shown, 0 too
 	detail(list, TYPE_COUNTS[state.view], String(item.count));
+	// what a device plays, and whether films are watched at a location
+	detail(list, state.view === "locations" ? "For" : "Plays", KIND_FLAGS.filter(([flag]) => item[flag]).map(([, word]) => word).join(", "));
 	// a device has a photo of itself, a profession one of someone at that work
 	photoCredit(body, item);
 	return card;

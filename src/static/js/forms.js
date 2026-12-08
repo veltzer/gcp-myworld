@@ -254,7 +254,7 @@ async function filmBody(form) {
 // a film watch's form, and a series watch's
 async function filmWatchBody(form) {
 	return {
-		...Object.fromEntries(["film_id", "status", "date", "rating", "review", "device_id", "watched_at", "recommended_by_id"].map((name) => [name, form.elements[name].value])),
+		...Object.fromEntries(["film_id", "status", "date", "rating", "review", "device_id", "location_id", "recommended_by_id"].map((name) => [name, form.elements[name].value])),
 		people: chosen(form, "people"),
 		date_timezone: state.editing?.date_timezone || where(),
 	};
@@ -272,7 +272,7 @@ const WORLD_BODIES = {
 			rating: value("rating"),
 			review: value("review"),
 			device_id: value("device_id"),
-			listened_at: value("listened_at"),
+			location_id: value("location_id"),
 			started: value("started"),
 			ended: state.editing?.ended || "",
 			progress: value("progress"),
@@ -291,7 +291,7 @@ const WORLD_BODIES = {
 	}),
 	"audio-books-heard": async (form) => Object.fromEntries(["book_id", "rating", "review"].map((name) => [name, form.elements[name].value])),
 	"audio-book-listens": async (form) => {
-		const body = Object.fromEntries(["version_id", "percent_heard", "date", "started", "progress", "device_id", "listened_at"].map((name) => [name, form.elements[name].value]));
+		const body = Object.fromEntries(["version_id", "percent_heard", "date", "started", "progress", "device_id", "location_id"].map((name) => [name, form.elements[name].value]));
 		return { ...body, finished: form.elements.finished.checked, date_timezone: state.editing?.date_timezone || where() };
 	},
 	podcasts: async (form) => {
@@ -307,7 +307,7 @@ const WORLD_BODIES = {
 		"description", "enclosure_url", "image_url", "guid"].map((name) => [name, form.elements[name].value])),
 	"podcasts-heard": async (form) => Object.fromEntries(["podcast_id", "rating", "review"].map((name) => [name, form.elements[name].value])),
 	"episodes-heard": async (form) => {
-		const body = Object.fromEntries(["episode_id", "date", "rating", "review", "device_id", "listened_at"].map((name) => [name, form.elements[name].value]));
+		const body = Object.fromEntries(["episode_id", "date", "rating", "review", "device_id", "location_id"].map((name) => [name, form.elements[name].value]));
 		return { ...body, date_timezone: state.editing?.date_timezone || where() };
 	},
 	films: async (form) => filmBody(form),
@@ -328,7 +328,7 @@ const WORLD_BODIES = {
 			rating: value("rating"),
 			review: value("review"),
 			device_id: value("device_id"),
-			watched_at: value("watched_at"),
+			location_id: value("location_id"),
 		};
 	},
 	courses: async (form) => {
@@ -545,7 +545,13 @@ const WORLD_BODIES = {
 	devices: async (form) => ({
 		name: form.elements.name.value,
 		description: form.elements.description.value,
+		...Object.fromEntries(["is_video", "is_audio", "is_text", "is_browser"].map((flag) => [flag, form.elements[flag].checked])),
 		...(await pictureFields(form)),
+	}),
+	locations: async (form) => ({
+		name: form.elements.name.value,
+		description: form.elements.description.value,
+		is_video: form.elements.is_video.checked,
 	}),
 	languages: async (form) => ({
 		code: form.elements.code.value,

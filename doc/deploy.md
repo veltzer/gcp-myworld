@@ -1197,3 +1197,25 @@ DATABASE_URL="postgresql+pg8000://myworld:<password>@127.0.0.1:5432/myworld" pyt
 deploy. `scripts/import_mysql.py --people` (stage 5 of `plan.md`) fills
 them from the rows that landed; a kind of id that ids are of cannot be
 deleted.
+
+## Locations (migrations 0051 and 0052)
+
+Where something was watched or heard was a text of its row; it is a row of
+`locations` now, the account's own list (`GET /api/locations`, kept as
+`/api/devices` is), which the five tables point to with `location_id`. A
+row's JSON has `location` (`{id, name}`) and still says the name in
+`listened_at` / `watched_at`; a request names it by `location_id`, or by
+that text, which makes the location the first time it is named. Devices
+have a `slug` and say what they play (`is_video`, `is_audio`, `is_text`,
+`is_browser`); a location has a `slug` and `is_video`.
+
+The change is in two steps around the deploy:
+
+```sh
+scripts/migrate.sh --to 0051   # locations, location_id, every text made a location
+gcloud_deploy.sh               # the code that reads and writes locations
+scripts/migrate.sh             # 0052: the text columns go
+```
+
+`scripts/import_mysql.py --locations` (stage 6 of `plan.md`) brings the
+old database's locations and devices.

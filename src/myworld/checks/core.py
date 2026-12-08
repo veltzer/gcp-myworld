@@ -34,6 +34,7 @@ from myworld.models import (
     Job,
     Lecture,
     Loan,
+    Location,
     MediaKind,
     Organization,
     OrganizationType,
@@ -159,6 +160,7 @@ DATASETS: dict[str, str] = {
     "person-relation-types": "Person relation types",
     "person-organization-types": "Person-org relation types",
     "devices": "Devices",
+    "locations": "Locations",
     "languages": "Languages",
 }
 
@@ -252,6 +254,7 @@ SUBJECTS: dict[type, tuple[str, str]] = {
     PersonRelationType: (one_of("person-relation-types"), "person-relation-types"),
     PersonOrganizationType: (one_of("person-organization-types"), "person-organization-types"),
     Device: (one_of("devices"), "devices"),
+    Location: (one_of("locations"), "locations"),
 }
 
 

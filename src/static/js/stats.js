@@ -137,6 +137,7 @@ function renderStats(stats) {
 		statTile("Person relation types", stats.person_relation_types, "", "person-relation-types"),
 		statTile("Person-org relation types", stats.person_organization_types, "", "person-organization-types"),
 		statTile("Devices", stats.devices, "", "devices"),
+		statTile("Locations", stats.locations, "", "locations"),
 		statTile("Photos and logos", stats.images, "", null),
 	);
 	const charts = el("div", "stat-charts");

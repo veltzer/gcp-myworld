@@ -91,15 +91,11 @@ def store(session: Session, owner: User, ids: list[str], details: dict[str, dict
         if video is None:
             if said is None:
                 # YouTube no longer has it: only its id is known
-                session.add(
-                    YouTubeVideo(owner_id=owner.id, youtube_id=video_id, name="", review="", watched_at="", unavailable=True)
-                )
+                session.add(YouTubeVideo(owner_id=owner.id, youtube_id=video_id, name="", review="", unavailable=True))
                 counted[UNAVAILABLE] += 1
                 report.say(f"+ {video_id}: added, but YouTube no longer has it")
             else:
-                session.add(
-                    YouTubeVideo(owner_id=owner.id, youtube_id=video_id, review="", watched_at="", unavailable=False, **said)
-                )
+                session.add(YouTubeVideo(owner_id=owner.id, youtube_id=video_id, review="", unavailable=False, **said))
                 report.say(f"+ {said['name'] or video_id}: added ({said.get('channel') or 'no channel'})")
             counted[ADDED] += 1
             continue

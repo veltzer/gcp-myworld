@@ -17,6 +17,7 @@ from myworld.models import (
     Device,
     EpisodeHeard,
     FilmWatch,
+    Location,
     Organization,
     OrganizationType,
     Person,
@@ -35,7 +36,7 @@ from myworld.pictures import apply_picture, picture_json
 
 bp = flask.Blueprint("enumerations", __name__)
 
-type TypeModel = OrganizationType | PersonType | RelationType | PersonRelationType | PersonOrganizationType | Device
+type TypeModel = OrganizationType | PersonType | RelationType | PersonRelationType | PersonOrganizationType | Device | Location
 
 # path -> (type model, what the typed rows are called); an organization has any
 # number of types (organization_type_links) and of relation types
@@ -50,6 +51,15 @@ TYPES: dict[str, tuple[type[TypeModel], str]] = {
     "person-organization-types": (PersonOrganizationType, "link"),
     # not a type of a thing, but kept the same way: a list of the user's own, each used by some rows
     "devices": (Device, "recording"),
+    # where something was watched or heard: kept the same way
+    "locations": (Location, "recording"),
+}
+
+
+# what a device plays and a location shows, each a yes or no of its row
+FLAGS: dict[type[TypeModel], tuple[str, ...]] = {
+    Device: ("is_video", "is_audio", "is_text", "is_browser"),
+    Location: ("is_video",),
 }
 
 
@@ -71,6 +81,18 @@ def _type_links(what: str) -> Any:
                 select(EpisodeHeard.device_id.label("type_id")).where(EpisodeHeard.owner_id == flask.g.user.id),
                 select(FilmWatch.device_id.label("type_id")).where(FilmWatch.owner_id == flask.g.user.id),
                 select(YouTubeVideo.device_id.label("type_id")).where(YouTubeVideo.owner_id == flask.g.user.id),
+            )
+        )
+    if what == "locations":
+        # the same rows say where
+        return (
+            select(AudioCourse.location_id.label("type_id"))
+            .where(AudioCourse.owner_id == flask.g.user.id)
+            .union_all(
+                select(AudioBookListen.location_id.label("type_id")).where(AudioBookListen.owner_id == flask.g.user.id),
+                select(EpisodeHeard.location_id.label("type_id")).where(EpisodeHeard.owner_id == flask.g.user.id),
+                select(FilmWatch.location_id.label("type_id")).where(FilmWatch.owner_id == flask.g.user.id),
+                select(YouTubeVideo.location_id.label("type_id")).where(YouTubeVideo.owner_id == flask.g.user.id),
             )
         )
     if what == "person-organization-types":
@@ -104,6 +126,10 @@ def type_json(kind: TypeModel, count: int) -> dict[str, Any]:
         out["inverse"] = kind.inverse
     if isinstance(kind, (Device, PersonType)):
         out.update(picture_json(kind))
+    # what the old database said of it: its short name there, and what it plays (a device) or shows (a location)
+    if isinstance(kind, (Device, Location)):
+        out["slug"] = kind.slug
+        out.update({flag: getattr(kind, flag) for flag in FLAGS[type(kind)]})
     return out
 
 
@@ -125,10 +151,15 @@ def _apply_type(model: type[TypeModel], kind: TypeModel, body: dict[str, Any]) -
         kind.inverse = text(body, "inverse")
     if isinstance(kind, (Device, PersonType)):
         apply_picture(kind, body)
+    if isinstance(kind, (Device, Location)):
+        for flag in FLAGS[type(kind)]:
+            # not sent (an older page), it stays
+            if flag in body:
+                setattr(kind, flag, bool(body[flag]))
 
 
 @bp.route(
-    "/api/<any('organization-types', 'person-types', 'relation-types', 'person-relation-types', 'person-organization-types', devices):what>",
+    "/api/<any('organization-types', 'person-types', 'relation-types', 'person-relation-types', 'person-organization-types', devices, locations):what>",
     methods=["GET"],
 )
 @auth.login_required
@@ -147,7 +178,7 @@ def api_types(what: str) -> flask.Response:
 
 
 @bp.route(
-    "/api/<any('organization-types', 'person-types', 'relation-types', 'person-relation-types', 'person-organization-types', devices):what>",
+    "/api/<any('organization-types', 'person-types', 'relation-types', 'person-relation-types', 'person-organization-types', devices, locations):what>",
     methods=["POST"],
 )
 @auth.login_required
@@ -161,7 +192,7 @@ def api_types_add(what: str) -> tuple[flask.Response, int]:
 
 
 @bp.route(
-    "/api/<any('organization-types', 'person-types', 'relation-types', 'person-relation-types', 'person-organization-types', devices):what>/<int:row_id>",
+    "/api/<any('organization-types', 'person-types', 'relation-types', 'person-relation-types', 'person-organization-types', devices, locations):what>/<int:row_id>",
     methods=["PUT"],
 )
 @auth.login_required
@@ -174,7 +205,7 @@ def api_types_update(what: str, row_id: int) -> flask.Response:
 
 
 @bp.route(
-    "/api/<any('organization-types', 'person-types', 'relation-types', 'person-relation-types', 'person-organization-types', devices):what>/<int:row_id>",
+    "/api/<any('organization-types', 'person-types', 'relation-types', 'person-relation-types', 'person-organization-types', devices, locations):what>/<int:row_id>",
     methods=["DELETE"],
 )
 @auth.login_required

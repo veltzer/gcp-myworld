@@ -264,10 +264,12 @@ def test_the_next_episodes_are_added_as_heard_now(app: webtest.TestApp, engine: 
     )
     before = dt.datetime.now(dt.UTC).replace(tzinfo=None, microsecond=0)
     assert next_heard(app, podcast, "2")["counts"] == {"episodes heard added": 2}
-    added = heard(engine)[1:]
-    assert [(e.episode.guid, e.listened_at, e.date_timezone, e.device_id) for e in added] == [
-        ("g3", "Night Walks", "Asia/Jerusalem", device),
-        ("g4", "Night Walks", "Asia/Jerusalem", device),
+    first, *added = heard(engine)
+    # heard where the last one was: at the same location
+    assert first.location_id is not None
+    assert [(e.episode.guid, e.location_id, e.date_timezone, e.device_id) for e in added] == [
+        ("g3", first.location_id, "Asia/Jerusalem", device),
+        ("g4", first.location_id, "Asia/Jerusalem", device),
     ]
     assert all(e.date_utcz is not None and e.date_utcz >= before for e in added)
     # the next after those, as many as there are; then none

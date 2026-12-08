@@ -19,6 +19,7 @@ from myworld.models import (
     Device,
     EpisodeHeard,
     FilmWatch,
+    Location,
     OrganizationType,
     PersonOrganization,
     PersonOrganizationType,
@@ -37,7 +38,9 @@ if TYPE_CHECKING:
 
     from sqlalchemy.orm import Session
 
-type _Enumeration = type[OrganizationType | PersonType | RelationType | PersonRelationType | PersonOrganizationType | Device]
+type _Enumeration = type[
+    OrganizationType | PersonType | RelationType | PersonRelationType | PersonOrganizationType | Device | Location
+]
 
 
 def _enumeration_checks(dataset: str, model: _Enumeration, used: Callable[[Session], set[int]]) -> None:
@@ -113,5 +116,19 @@ _enumeration_checks(
         EpisodeHeard.device_id,
         FilmWatch.device_id,
         YouTubeVideo.device_id,
+    ),
+)
+
+
+_enumeration_checks(
+    "locations",
+    Location,
+    lambda session: ids(
+        session,
+        AudioCourse.location_id,
+        AudioBookListen.location_id,
+        EpisodeHeard.location_id,
+        FilmWatch.location_id,
+        YouTubeVideo.location_id,
     ),
 )

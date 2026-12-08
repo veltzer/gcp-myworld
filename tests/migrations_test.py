@@ -634,11 +634,11 @@ def test_podcasts_become_shared_and_what_was_heard_each_accounts(url: str) -> No
         ).all() == [(1, 1, 7, "So-so"), (2, 1, 9, "Great")]
         assert connection.execute(
             text(
-                "SELECT owner_id, episode_id, review, listened_at, device_id, date_ymd FROM episodes_heard ORDER BY owner_id, episode_id"
+                "SELECT owner_id, episode_id, review, (SELECT name FROM locations WHERE locations.id = location_id), device_id, date_ymd FROM episodes_heard ORDER BY owner_id, episode_id"
             )
         ).all() == [
             (1, 1, "", "Night Walks", 1, "2026-03-22"),
-            (1, 2, "Good", "", None, "2026-03-22"),
+            (1, 2, "Good", None, None, "2026-03-22"),
             (2, 1, "Short", "Car", None, "2026-03-22"),
         ]
     for table in ("podcasts", "podcast_episodes"):
@@ -784,13 +784,13 @@ def test_audio_books_become_shared_each_in_versions_and_what_was_heard_each_acco
         ).all() == [(1, 1, 9, "Sharp"), (1, 3, None, ""), (2, 3, 6, "Short")]
         # and a listen of each version it heard, as it heard it
         listens = text(
-            "SELECT owner_id, version_id, finished, percent_heard, listened_at, device_id, date_ymd FROM audio_book_listens ORDER BY owner_id, version_id"
+            "SELECT owner_id, version_id, finished, percent_heard, (SELECT name FROM locations WHERE locations.id = location_id), device_id, date_ymd FROM audio_book_listens ORDER BY owner_id, version_id"
         )
         assert [tuple(row) for row in connection.execute(listens).all()] == [
-            (1, 1, True, 100.0, "", None, None),
+            (1, 1, True, 100.0, None, None, None),
             (1, 2, True, None, "Night Walks", 1, dt.date(2016, 5, 1) if url.startswith("postgresql") else "2016-05-01"),
-            (1, 3, False, 12.5, "", None, None),
-            (2, 3, True, 100.0, "", None, None),
+            (1, 3, False, 12.5, None, None, None),
+            (2, 3, True, 100.0, None, None, None),
         ]
     assert not {"owner_id", "image_id"} & {column["name"] for column in inspect(engine).get_columns("audio_books")}
     engine.dispose()

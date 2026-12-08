@@ -77,6 +77,7 @@ export const WORLDS = {
 	"person-relation-types": ["Person relation types", "/api/person-relation-types", "person relation type", "Person relations"],
 	"person-organization-types": ["Person-org relation types", "/api/person-organization-types", "person-org relation type", "Person-org relations"],
 	devices: ["Devices", "/api/devices", "device", "Devices"],
+	locations: ["Locations", "/api/locations", "location", "Locations"],
 	// the languages table: the languages a title, a name, a reading or a copy owned can be in
 	languages: ["Languages", "/api/languages", "language", "Languages"],
 };

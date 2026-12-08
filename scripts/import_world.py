@@ -246,6 +246,7 @@ from myworld.models import (
     lecture_companions,
     lecture_lecturers,
     library_entry_authors,
+    location_named,
     make_engine,
     organization_relation_types,
     organization_type_links,
@@ -1300,7 +1301,7 @@ def import_audio_courses(session: Session, owner: User, source: Path) -> dict[st
                 rating=item.get("rating"),
                 review=item.get("review", ""),
                 device=device(item.get("device", "")),
-                listened_at=item.get("location", ""),
+                location=location_named(session, owner.id, str(item.get("location") or "")),
                 started_utcz=_stamp(item, "date_started_utcz"),
                 ended_utcz=_stamp(item, "date_ended_utcz"),
                 progress=str(item.get("progress", "")),
@@ -1380,7 +1381,7 @@ def _import_heard(session: Session, owner: User, path: Path, source: Path) -> di
                 finished=any(dates.get(key) for key in ("date_utcz", "date_ymd", "date_my", "date_y")),
                 started_utcz=_stamp(item, "date_started_utcz"),
                 progress=str(item.get("progress", "")),
-                listened_at=str(item.get("location", "")),
+                location=location_named(session, owner.id, str(item.get("location") or "")),
                 device=device(str(item.get("device", ""))),
                 **dates,
             )
@@ -1877,7 +1878,7 @@ def import_podcasts(session: Session, owner: User, source: Path) -> dict[str, in
             episode.heard.append(
                 EpisodeHeard(
                     owner_id=owner.id,
-                    listened_at=str(chapter.get("location", "")),
+                    location=location_named(session, owner.id, str(chapter.get("location") or "")),
                     device=device(str(chapter.get("device", ""))),
                     **_dates({**chapter, "name": chapter.get("title")}),
                 )
@@ -2409,7 +2410,7 @@ def import_youtube(session: Session, owner: User, source: Path) -> dict[str, int
                 rating=item.get("rating"),
                 review=item.get("review", ""),
                 device=device(item.get("device", "")),
-                watched_at=item.get("location", ""),
+                location=location_named(session, owner.id, str(item.get("location") or "")),
                 **_dates(item),
             )
         )
@@ -2538,7 +2539,7 @@ def import_films(session: Session, owner: User, source: Path) -> dict[str, int]:
                 status="done",
                 rating=item.get("rating"),
                 review=str(item.get("review") or ""),
-                watched_at=str(item.get("location") or ""),
+                location=location_named(session, owner.id, str(item.get("location") or "")),
                 device=device(str(item.get("device") or "")),
                 people=[person(name, where) for name in companions],
                 seasons_seen=sorted({int(n) for n in item.get("seasons_seen") or []}),
@@ -2677,7 +2678,6 @@ def import_youtube_history(session: Session, owner: User, source: Path) -> dict[
                     "youtube_id": item["id"],
                     "name": name,
                     "review": "",
-                    "watched_at": "",
                     # every column, in every row: a multi-row INSERT takes the same ones for all
                     "rating": None,
                     "device_id": None,

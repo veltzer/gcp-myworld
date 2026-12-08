@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from myworld import importers, youtube
 from myworld.checks import DATASETS
 from myworld.importers import core, jobs, sleep
-from myworld.models import ROLE_ADMIN, ImportRun, User, YouTubeConnection, YouTubeVideo
+from myworld.models import ROLE_ADMIN, ImportRun, User, YouTubeConnection, YouTubeVideo, location_named
 from tests.conftest import sign_in
 
 if TYPE_CHECKING:
@@ -295,14 +295,19 @@ def test_a_video_the_user_has_keeps_what_they_wrote(app: webtest.TestApp, engine
     sign_in(app)
     connect(app)
     with Session(engine) as session:
+        owner = alice(engine).id
+        home = location_named(session, owner, "Home")
+        assert home is not None
+        session.flush()
+        home_id = home.id
         session.add(
             YouTubeVideo(
-                owner_id=alice(engine).id,
+                owner_id=owner,
                 youtube_id="vidMusic001",
                 name="My name for it",
                 rating=9,
                 review="Great",
-                watched_at="Home",
+                location=home,
                 date_ymd=dt.date(2022, 1, 1),
                 channel="Old",
                 views=1,
@@ -318,11 +323,11 @@ def test_a_video_the_user_has_keeps_what_they_wrote(app: webtest.TestApp, engine
     song = videos(engine)["vidMusic001"]
     # YouTube's details are YouTube's as they are now; the rest is the user's
     assert (song.channel, song.views, song.duration) == ("Band", 5000, 3723)
-    assert (song.name, song.rating, song.review, song.watched_at, song.date_ymd) == (
+    assert (song.name, song.rating, song.review, song.location_id, song.date_ymd) == (
         "My name for it",
         9,
         "Great",
-        "Home",
+        home_id,
         dt.date(2022, 1, 1),
     )
     # one YouTube took down since keeps what was known of it, and says it is gone
@@ -506,13 +511,11 @@ def test_youtube_details_fills_in_the_videos_that_have_none(app: webtest.TestApp
         session.add_all(
             [
                 # came with a name only: gets YouTube's details, keeps the user's name and rating
-                YouTubeVideo(owner_id=owner, youtube_id="vidMusic001", name="My name", rating=7, review="", watched_at=""),
+                YouTubeVideo(owner_id=owner, youtube_id="vidMusic001", name="My name", rating=7, review=""),
                 # had them already: not asked for
-                YouTubeVideo(
-                    owner_id=owner, youtube_id="vidTalks001", name="A talk", review="", watched_at="", channel="Mine", duration=60
-                ),
+                YouTubeVideo(owner_id=owner, youtube_id="vidTalks001", name="A talk", review="", channel="Mine", duration=60),
                 # YouTube has it no more: marked so, its name stays
-                YouTubeVideo(owner_id=owner, youtube_id="vidGone0001", name="Gone", review="", watched_at=""),
+                YouTubeVideo(owner_id=owner, youtube_id="vidGone0001", name="Gone", review=""),
             ]
         )
         session.commit()

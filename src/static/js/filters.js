@@ -114,7 +114,7 @@ const VALUE_FILTERS = {
 		groups: [
 			["status", "Status", (w) => [w.status_name]],
 			["device", "Device", (w) => named(w.device)],
-			["where", "Where", (w) => (w.watched_at ? [w.watched_at] : [])],
+			["where", "Where", (w) => named(w.location)],
 			["genre", "Genre", (w) => w.genres],
 		],
 	},

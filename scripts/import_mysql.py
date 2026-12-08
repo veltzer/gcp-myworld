@@ -8,6 +8,7 @@ Bring the old MySQL database into My World, for one user, in stages (plan.md).
   scripts/import_mysql.py --email me@example.com --reference     the reference lists, from what landed (stage 3)
   scripts/import_mysql.py --email me@example.com --organizations organizations and logos, from what landed (stage 4)
   scripts/import_mysql.py --email me@example.com --people        people, their ids on other sites and friends (stage 5)
+  scripts/import_mysql.py --email me@example.com --locations     locations and devices (stage 6)
   scripts/import_mysql.py --email me@example.com --dry-run ...   do it all and say what was done, then roll it back
 
 Every row of the old database lands first, as it was (legacy_rows), and is
@@ -70,6 +71,11 @@ STAGES: tuple[Stage, ...] = (
         "people",
         "stage 5: people: each old person is one here or a new one, with their ids on other sites and who is a friend",
         legacy.people,
+    ),
+    Stage(
+        "locations",
+        "stage 6: locations and devices: each old one is the one of its name here, or a new one",
+        legacy.locations,
     ),
 )
 

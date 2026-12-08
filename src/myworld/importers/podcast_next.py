@@ -70,7 +70,7 @@ def add_next(session: Session, owner: User, podcast: Podcast, count: int | None)
             episode=episode,
             date_utcz=now,
             date_timezone=last.date_timezone if last else "",
-            listened_at=last.listened_at if last else "",
+            location_id=last.location_id if last else None,
             device_id=last.device_id if last else None,
         )
         session.add(heard)

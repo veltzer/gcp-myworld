@@ -22,8 +22,10 @@ from myworld.models import (
     LEGACY_LANDED,
     LEGACY_MERGED,
     ROLE_ADMIN,
+    AudioCourse,
     Certification,
     CreditRole,
+    Device,
     EvidenceKind,
     ExternalId,
     ExternalKind,
@@ -32,6 +34,7 @@ from myworld.models import (
     Language,
     LegacyRow,
     LegacyTable,
+    Location,
     MediaKind,
     Organization,
     Person,
@@ -466,7 +469,10 @@ def test_a_run_with_no_stage_reads_both_and_changes_nothing(
     assert count(engine) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[0] == f"a fake MySQL into sqlite://, for {EMAIL} (account {owner_id})"
-    assert out[1] == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people"
+    assert (
+        out[1]
+        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations"
+    )
     assert out[2] == "4 tables, 6 rows: 0 landed, 0 imported, 0 merged, 0 kept, 6 not here yet"
 
 
@@ -1324,3 +1330,141 @@ def test_a_person_says_their_ids_on_other_sites_and_which_of_a_name_they_are(app
         app.put_json(f"/api/people/{added['id']}", {"first_name": "George", "surname": "Miller", "ordinal": ""}).json["ordinal"]
         is None
     )
+
+
+# ─── stage 6: locations and devices ──────────────────────────────────────────
+
+WHERE = [stage for stage in import_mysql.STAGES if stage.flag == "locations"]
+
+SPOTS: dict[str, list[dict[str, Any]]] = {
+    "TbLocation": [
+        {"id": 2, "slug": "home", "name": "Home", "remark": None, "isVideo": 1},
+        {"id": 3, "slug": "night-walk", "name": "Night walk", "remark": None, "isVideo": 0},
+        {"id": 16, "slug": "lev-cinema-telaviv", "name": "Lev cinema, tel-aviv", "remark": "the small one", "isVideo": 1},
+    ],
+    "TbDevice": [
+        {
+            "id": 5,
+            "slug": "laptop",
+            "name": "Laptop",
+            "description": "my laptop",
+            "isVideo": 1,
+            "isAudio": 1,
+            "isText": 1,
+            "isBrowser": 1,
+        },
+        {
+            "id": 19,
+            "slug": "vhs",
+            "name": "VHS",
+            "description": "my old VHS tape player",
+            "isVideo": 1,
+            "isAudio": 0,
+            "isText": 0,
+            "isBrowser": 0,
+        },
+    ],
+}
+
+
+def run_locations(engine: Engine) -> int:
+    return import_mysql.import_mysql(engine, FakeSource(SPOTS), EMAIL, WHERE, dry_run=False)
+
+
+@pytest.fixture(name="spots")
+def fixture_spots(engine: Engine, admin_id: int) -> dict[str, int]:
+    """The old locations and devices landed, and ours: Home, Night Walks, and a laptop that says what it is. Their ids."""
+    assert import_mysql.import_mysql(engine, FakeSource(SPOTS), EMAIL, LAND, dry_run=False) == 0
+    with Session(engine) as session:
+        home = Location(owner_id=admin_id, name="home")
+        walks = Location(owner_id=admin_id, name="Night Walks", description="around the block")
+        laptop = Device(owner_id=admin_id, name="Laptop", description="Laptop computer system")
+        session.add_all([home, walks, laptop])
+        session.commit()
+        return {"home": home.id, "walks": walks.id, "laptop": laptop.id}
+
+
+def test_an_old_location_or_device_is_the_one_of_its_name_or_a_new_one(
+    engine: Engine, spots: dict[str, int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_locations(engine) == 0
+    where = became(engine, "TbLocation")
+    assert where[2] == (LEGACY_MERGED, "locations", spots["home"], "")
+    # one of another name here, by hand
+    assert where[3] == (LEGACY_MERGED, "locations", spots["walks"], "")
+    assert where[16][:2] == (LEGACY_IMPORTED, "locations")
+    what = became(engine, "TbDevice")
+    assert what[5] == (LEGACY_MERGED, "devices", spots["laptop"], "")
+    assert what[19][:2] == (LEGACY_IMPORTED, "devices")
+    with Session(engine) as session:
+        # ours keeps its name and what it says, and gets what it lacks
+        home = session.get_one(Location, spots["home"])
+        assert (home.name, home.slug, home.is_video) == ("home", "home", True)
+        walks = session.get_one(Location, spots["walks"])
+        assert (walks.name, walks.description, walks.slug, walks.is_video) == (
+            "Night Walks",
+            "around the block",
+            "night-walk",
+            False,
+        )
+        lev = session.get_one(Location, where[16][2])
+        assert (lev.name, lev.description, lev.slug, lev.is_video) == (
+            "Lev cinema, tel-aviv",
+            "the small one",
+            "lev-cinema-telaviv",
+            True,
+        )
+        laptop = session.get_one(Device, spots["laptop"])
+        assert (laptop.description, laptop.slug) == ("Laptop computer system", "laptop")
+        assert (laptop.is_video, laptop.is_audio, laptop.is_text, laptop.is_browser) == (True, True, True, True)
+        vhs = session.get_one(Device, what[19][2])
+        assert (vhs.name, vhs.description, vhs.slug, vhs.is_video, vhs.is_audio) == (
+            "VHS",
+            "my old VHS tape player",
+            "vhs",
+            True,
+            False,
+        )
+    out = capsys.readouterr().out
+    assert "--locations: 1 locations added, 2 locations already there, 1 devices added, 1 devices already there" in out
+    assert "    Night walk is Night Walks here" in out
+
+
+@pytest.mark.usefixtures("spots")
+def test_the_locations_again_change_nothing(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run_locations(engine) == 0
+    first = {table: became(engine, table) for table in SPOTS}
+    capsys.readouterr()
+    assert run_locations(engine) == 0
+    assert {table: became(engine, table) for table in SPOTS} == first
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Location)) == 3
+        assert session.scalar(select(func.count()).select_from(Device)) == 2
+    assert "0 locations added, 0 locations already there, 0 devices added, 0 devices already there" in capsys.readouterr().out
+
+
+def test_a_location_by_hand_that_is_not_here_stops_the_stage(
+    engine: Engine, spots: dict[str, int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with Session(engine) as session:
+        session.delete(session.get_one(Location, spots["walks"]))
+        session.commit()
+    assert run_locations(engine) == 1
+    assert "TbLocation 3 is Night Walks by hand, and there is none of that name here" in capsys.readouterr().err
+
+
+def test_a_row_says_where_by_a_location_or_by_its_name(app: webtest.TestApp, engine: Engine) -> None:
+    sign_in(app)
+    home = app.post_json("/api/locations", {"name": "Home", "is_video": True}, status=201).json
+    assert (home["name"], home["is_video"], home["slug"], home["count"]) == ("Home", True, "", 0)
+    course = app.post_json("/api/audio-courses", {"name": "Greeks", "location_id": home["id"]}, status=201).json
+    assert (course["location"], course["listened_at"]) == ({"id": home["id"], "name": "Home"}, "Home")
+    # by its name, as an import says it: the one there is, or a new one
+    again = app.put_json(f"/api/audio-courses/{course['id']}", {"name": "Greeks", "listened_at": "Night Walks"}).json
+    assert again["location"]["name"] == "Night Walks"
+    assert [(row["name"], row["count"]) for row in app.get("/api/locations").json] == [("Home", 0), ("Night Walks", 1)]
+    # one that rows are at stays
+    app.delete(f"/api/locations/{again['location']['id']}", status=409)
+    app.delete(f"/api/locations/{home['id']}", status=204)
+    with Session(engine) as session:
+        assert session.scalars(select(AudioCourse)).one().location_id == again["location"]["id"]

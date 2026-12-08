@@ -50,6 +50,7 @@ from myworld.models import (
     ROLE_ADMIN,
     Certification,
     CreditRole,
+    Device,
     EvidenceKind,
     ExternalId,
     ExternalKind,
@@ -58,6 +59,7 @@ from myworld.models import (
     Language,
     LegacyRow,
     LegacyTable,
+    Location,
     MediaKind,
     Organization,
     Person,
@@ -920,6 +922,75 @@ def people(run: Run) -> dict[str, int]:
         settle(row, LEGACY_MERGED, Person.__tablename__, key=f"honorific {row.data['name']}".strip())
     counts["honorifics merged"] = len(words)
     run.session.flush()
+    return counts
+
+
+# ─── stage 6: locations and devices ──────────────────────────────────────────
+
+# an old location that is one of ours under another name: its old id -> the name ours has
+LOCATIONS_BY_HAND = {3: "Night Walks"}
+DEVICE_FLAGS = {"is_video": "isVideo", "is_audio": "isAudio", "is_text": "isText", "is_browser": "isBrowser"}
+LOCATION_FLAGS = {"is_video": "isVideo"}
+
+
+def _bring_listed(
+    run: Run, table: str, model: type[Device | Location], what: str, flags: dict[str, str], by_hand: dict[int, str]
+) -> dict[str, int]:
+    """
+    The rows of an old list the account keeps (devices, locations): each is
+    the one of ours of its name (however it is cased, or the one the hand
+    says), which gets only what it lacks: its description, its old short
+    name, and what it plays when ours says nothing of that. One that is
+    none of ours is added.
+    """
+    session, owner = run.session, run.owner
+    ours = {row.name.casefold(): row for row in session.scalars(select(model).where(model.owner_id == owner.id))}
+    counts = {f"{what} added": 0, f"{what} already there": 0}
+    added: list[tuple[LegacyRow, Device | Location]] = []
+    for row in waiting(run, table):
+        old = row.data
+        said = {ours_flag: bool(old[theirs]) for ours_flag, theirs in flags.items()}
+        description = old.get("description") or old.get("remark") or ""
+        name = by_hand.get(row.source_id, old["name"])
+        mine = ours.get(name.casefold())
+        if mine is None:
+            if row.source_id in by_hand:
+                raise LegacyError(f"{table} {row.source_id} is {name} by hand, and there is none of that name here")
+            new = model(owner_id=owner.id, name=name, description=description, slug=old["slug"], **said)
+            session.add(new)
+            ours[name.casefold()] = new
+            added.append((row, new))
+            counts[f"{what} added"] += 1
+            continue
+        filled = []
+        if description and not mine.description:
+            mine.description = description
+            filled.append("description")
+        if not mine.slug:
+            mine.slug = old["slug"]
+        if any(said.values()) and not any(getattr(mine, flag) for flag in flags):
+            for flag, value in said.items():
+                setattr(mine, flag, value)
+        if filled:
+            run.notes.append(f"{mine.name}: filled {', '.join(filled)}")
+        if name != old["name"]:
+            run.notes.append(f"{old['name']} is {mine.name} here")
+        settle(row, LEGACY_MERGED, model.__tablename__, mine.id)
+        counts[f"{what} already there"] += 1
+    session.flush()
+    for row, new in added:
+        settle(row, LEGACY_IMPORTED, model.__tablename__, new.id)
+    return counts
+
+
+def locations(run: Run) -> dict[str, int]:
+    """
+    Stage 6 of the plan: where things were watched and heard, and on what.
+    The old locations and devices are rows of the account's own lists of
+    them (the Locations and Devices pages), matched by name.
+    """
+    counts = _bring_listed(run, "TbLocation", Location, "locations", LOCATION_FLAGS, LOCATIONS_BY_HAND)
+    counts.update(_bring_listed(run, "TbDevice", Device, "devices", DEVICE_FLAGS, {}))
     return counts
 
 
