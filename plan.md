@@ -2,8 +2,10 @@
 
 A plan for bringing everything in the old local MySQL database `myworld`
 (MySQL 8.4, 47 tables, last written in May 2019) into My World, in stages,
-without losing any of it. Stages 0, 1 and 2 are done: every row of the old database is in My World,
-as it was. Nothing after them is done.
+without losing any of it. Stages 0 to 9 are done: every row of the old database is in My World,
+as it was, and the reference lists, organizations, people, locations,
+films, YouTube clips and audio courses are merged into tables of their
+own. Stage 10 is next.
 
 ## What "nothing lost" means
 
@@ -492,6 +494,24 @@ The largest stage: 4,722 films with 5,950 viewings.
   stage 14.
 - Check done: 480 clips and their 492 viewings in a state.
 
+**Done on 2026-12-08.**
+
+- `scripts/import_mysql.py --youtube`, run in the ops job from the landed
+  rows (migration 0054 first).
+- A video watched again is another row of `youtube_videos` (ten old clips
+  were watched more than once, one of them four times): the unique
+  constraint on the video became an index, and a second row is refused
+  only for the same video on the same day.
+- Each of the 492 viewings is the video of that day here, which gets what
+  it lacks (66), or a new row (426), with its device, location, language
+  (7) and remark (1); length in seconds into `duration` where empty. The
+  size is not brought, as for films.
+- 5 companions in the new `youtube_video_companions`, shown on the card
+  and in the person's connections.
+- 427 reviews, each the rating and review of the viewing it was written
+  after, with when it was written (`reviewed_utcz`); none was left over.
+- A second run changes nothing.
+
 ### Stage 9: audio courses
 
 - The 108 audio courses into `audio_courses`, matched to the 52 there by
@@ -505,6 +525,27 @@ The largest stage: 4,722 films with 5,950 viewings.
   as My World already allows.
 - Check done: 108 works and their viewings, credits, ids and chapters in
   a state.
+
+**Done on 2026-12-08.**
+
+- `scripts/import_mysql.py --courses`, run in the ops job.
+- One course was here by its Great Courses id (How to Listen to and
+  Understand Great Music; the old name adds "3rd Edition"); its hearing
+  was on another day than the one here, so it became a second row. The
+  dry run named the closest name here for each of the other 107: none is
+  the same course (the 52 here were heard after the old database ends),
+  so no hand list was needed and 107 courses were added.
+- Length (minutes), size, parts and language in the new columns.
+- 80 Great Courses ids into `great_courses_id`; the 29 other ids
+  (Amazon, Goodreads, pages) into `external_ids.audio_course_id`.
+- 109 lecturers into the course's lecturers (108 added); the producer
+  (TTC 105, Pimsleur 1) and the one school as organization credits
+  (`credits.organization_id`).
+- The 23,769 chapter rows are 3,467 files in `media_files`, each part
+  and path once; the 20,302 repeats merged into them.
+- 108 hearings as the course's date, device, location and language; 108
+  reviews as its rating, review and `reviewed_utcz`.
+- A second run changes nothing.
 
 ### Stage 10: audio books and the other audio
 

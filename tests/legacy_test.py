@@ -2097,6 +2097,13 @@ def test_a_stage_runs_from_the_rows_that_landed(engine: Engine, capsys: pytest.C
     assert ", 0 not here yet" in out
 
 
+@pytest.mark.usefixtures("tube")
+def test_what_landed_is_checked_against_itself_with_its_blobs(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+    # a logo landed as what is kept of its bytes, which the check takes as it is
+    assert check_mysql_import.check(engine, legacy.LandedSource(engine, EMAIL), EMAIL, safe=True) == 0
+    assert "safe here" in capsys.readouterr().out
+
+
 def test_the_rows_that_landed_are_of_an_account_there_is(engine: Engine) -> None:
     with pytest.raises(legacy.LegacyError, match=r"no account for nobody@example\.com"):
         legacy.LandedSource(engine, "nobody@example.com")

@@ -298,7 +298,14 @@ def landed_value(value: object, where: str) -> object:
         return {"sha256": hashlib.sha256(value).hexdigest(), "size": len(value), "content_type": content_type_of(value, where)}
     if value is None or isinstance(value, (int, str)):
         return value
+    # bytes already kept so (the landed rows read back, as --landed does)
+    if isinstance(value, dict) and set(value) == BLOB_KEYS:
+        return value
     raise LegacyError(f"{where}: a value of a kind that is not kept ({type(value).__name__})")
+
+
+# what a landed row keeps of bytes
+BLOB_KEYS = frozenset({"sha256", "size", "content_type"})
 
 
 def landed_data(table: str, row: dict[str, Any]) -> dict[str, Any]:
