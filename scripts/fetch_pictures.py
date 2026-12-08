@@ -122,7 +122,7 @@ PUBLIC = re.compile(
     MUSIC.pattern
     + r"|\b(actor|actress|comedian|dancer|conductor|performer|entertainer|writer|author|novelist|poet|playwright|journalist|essayist"
     r"|scientist|physicist|mathematician|philosopher|biologist|psychologist|economist|historian|professor|lecturer|scholar|academic|musicologist"
-    r"|programmer|engineer|chess|cartoonist|critic|educator)\b|סופר|משורר|שחקן|פרופסור|מדען|עיתונאי|פסנתרן|גיטריסט|יוצר|קומיקאי|רקדן|מלחין|מרצה|חוקר",
+    r"|programmer|engineer|chess|cartoonist|critic|educator|director|filmmaker|film-maker|producer|screenwriter|cinematographer|animator)\b|במאי|סופר|משורר|שחקן|פרופסור|מדען|עיתונאי|פסנתרן|גיטריסט|יוצר|קומיקאי|רקדן|מלחין|מרצה|חוקר",
     re.IGNORECASE,
 )
 # what an article about a device says it is ("a smartphone", "a desktop computer")
