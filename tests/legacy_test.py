@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 import check_mysql_import
 import import_mysql
 import legacy
+import reconcile
 from myworld.models import (
     LEGACY_IMPORTED,
     LEGACY_KEPT,
@@ -2663,6 +2664,11 @@ LAST_STAGE = [stage for stage in import_mysql.STAGES if stage.flag == "last"]
 # show, with who took part and its files; and the TED talk, which has no YouTube id, watched a second time and reviewed
 LAST: dict[str, list[dict[str, Any]]] = {
     **TUBE,
+    # one tag group, which names nothing: there are no tags
+    "TbTgTagGrp": [{"id": 1}],
+    "TbTgTag": [],
+    "TbTgTagGrpMembers": [],
+    "TbTgTagRelation": [],
     "TbWkWorkType": [
         *TUBE["TbWkWorkType"],
         {"id": 5, "name": "audio show", "remark": None, "isVideo": 0, "isAudio": 1, "isLive": 0, "isText": 0, "isStudy": 1},
@@ -2781,6 +2787,36 @@ def test_a_talk_is_a_row_of_talks_and_watched_again_another(engine: Engine) -> N
         "TbWkWorkReview",
     ):
         assert LEGACY_LANDED not in {state for state, *_ in became(engine, table).values()}, table
+    # the empty tag group stays as it landed, for good
+    assert became(engine, "TbTgTagGrp") == {1: (LEGACY_KEPT, "", None, "")}
+
+
+@pytest.mark.usefixtures("last")
+def test_the_reconciliation_agrees_and_finds_what_is_lost(engine: Engine) -> None:
+    assert run_last(engine) == 0
+    with Session(engine) as session:
+        owner = legacy.find_owner(session, EMAIL)
+        check = reconcile.Reconciler(session, owner.id, FakeSource(LAST))
+        assert [line for line in [*check.found(), *check.totals()] if not line.ok] == []
+        # the show, field by field: its name, its viewing, its id and its credit
+        spots = check.spot(41)
+        assert {spot.field for spot in spots} >= {"name", "language", "viewing 8: when (UTC)", "id youtube_video_id", "credit 5"}
+        assert [spot for spot in spots if not spot.ok] == []
+        session.delete(session.scalars(select(Talk).where(Talk.kind == "show")).one())
+        session.flush()
+        check = reconcile.Reconciler(session, owner.id, FakeSource(LAST))
+        wrong = {line.what for line in [*check.found(), *check.totals()] if not line.ok}
+        assert {"TbWkWork", "works: audio show", "viewings: audio show", "credits: Participant"} <= wrong
+        assert not all(spot.ok for spot in check.spot(41))
+
+
+def test_a_tag_group_with_tags_stops_the_last_works(engine: Engine, admin_id: int) -> None:
+    with Session(engine) as session:
+        session.add(Person(owner_id=admin_id, first_name="Dana", surname="Levi", is_self=True))
+        session.commit()
+    tagged = {**LAST, "TbTgTag": [{"id": 1}]}
+    assert import_mysql.import_mysql(engine, FakeSource(tagged), EMAIL, LAND, dry_run=False) == 0
+    assert import_mysql.import_mysql(engine, FakeSource(tagged), EMAIL, LAST_STAGE, dry_run=False) == 1
 
 
 @pytest.mark.usefixtures("last")

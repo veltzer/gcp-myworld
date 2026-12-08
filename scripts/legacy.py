@@ -1602,7 +1602,7 @@ LECTURER_ROLE = "Lecturer"
 COURSES_BY_HAND: dict[int, str] = {}
 
 
-def _israel_day(when: dt.datetime | None) -> dt.date | None:
+def israel_day(when: dt.datetime | None) -> dt.date | None:
     """The day a time in UTC was in Israel, where the old database's times are from."""
     return None if when is None else when.replace(tzinfo=dt.UTC).astimezone(ISRAEL).date()
 
@@ -1790,7 +1790,7 @@ def youtube_clips(run: Run) -> dict[str, int]:
         old = works[work][1]
         code = code_of[work]
         free = [video for video in have[code] if id(video) not in claimed]
-        same = [video for video in free if when is not None and _israel_day(video.date_utcz) == _israel_day(when)]
+        same = [video for video in free if when is not None and israel_day(video.date_utcz) == israel_day(when)]
         undated = [video for video in free if video.date_utcz is None]
         found = (same or undated or (free if when is None else []) or [None])[0]
         if found is None:
@@ -2096,7 +2096,7 @@ def _courses(run: Run, work_kind: str, *, video: bool) -> dict[str, int]:
         when = old_time(old["endViewDate"])
         rows = of_work[old["workId"]]
         free = [row for row in rows if id(row) not in {id(v) for v in of_view.values()}]
-        row = next((r for r in free if r.date_utcz is None or _israel_day(r.date_utcz) == _israel_day(when)), None)
+        row = next((r for r in free if r.date_utcz is None or israel_day(r.date_utcz) == israel_day(when)), None)
         if row is None:
             row = hearing(old["workId"])
             rows.append(row)
@@ -2134,7 +2134,7 @@ VERSION_ROLES = frozenset({"Narrator", "Producer"})
 BOOKS_BY_HAND: dict[int, int] = {}
 
 
-def _book_key(title: str) -> str:
+def book_key(title: str) -> str:
     """A title to match books by, the same whatever its punctuation and case: "Zero,The Biography" finds "Zero: The Biography"."""
     return " ".join("".join(c if c.isalnum() else " " for c in title.replace("&", " and ").casefold()).split())
 
@@ -2159,7 +2159,7 @@ def _match_books(run: Run, works: list[Landed], goodreads_of: dict[int, str]) ->
     by_id = {book.id: book for book in books}
     by_key: dict[str, list[AudioBook]] = collections.defaultdict(list)
     for book in books:
-        for key in {_book_key(book.name), _book_key(f"{book.name} {book.subtitle}")}:
+        for key in {book_key(book.name), book_key(f"{book.name} {book.subtitle}")}:
             by_key[key].append(book)
     by_goodreads = {book.goodreads_id: book for book in books if book.goodreads_id}
     found: dict[int, AudioBook | None] = {}
@@ -2172,7 +2172,7 @@ def _match_books(run: Run, works: list[Landed], goodreads_of: dict[int, str]) ->
             continue
         book = by_goodreads.get(goodreads_of.get(old["id"], ""))
         if book is None:
-            keys = {_book_key(old["name"]), _book_key(_title_parts(old["name"])[0])}
+            keys = {book_key(old["name"]), book_key(_title_parts(old["name"])[0])}
             matches = {b.id: b for key in keys for b in by_key.get(key, [])}
             if len(matches) > 1:
                 raise LegacyError(
@@ -2384,7 +2384,7 @@ def _bring_book_listens(run: Run, versions: dict[int, AudioBookVersion], counts:
             session.add(listen)
             mine[version.id] = listen
             added.add(old["id"])
-        elif listen.date_utcz is not None and _israel_day(listen.date_utcz) != _israel_day(when):
+        elif listen.date_utcz is not None and israel_day(listen.date_utcz) != israel_day(when):
             raise LegacyError(
                 f"TbWkWorkView {old['id']}: {version.book.name} (MP3) was heard here on another day, and a version is heard once"
             )
@@ -2498,7 +2498,7 @@ def _match_works(run: Run, works: list[Landed], kinds: dict[int, str]) -> dict[i
     for entry in entries:
         for title in {entry.work.title, *(t.title for t in entry.work.titles)}:
             # by the whole title, and by the title before its subtitle ("The Blank Slate: The Modern Denial ...")
-            for key in {_book_key(title), _book_key(_title_parts(title)[0])}:
+            for key in {book_key(title), book_key(_title_parts(title)[0])}:
                 if entry not in by_key[entry.work.kind, key]:
                     by_key[entry.work.kind, key].append(entry)
     every = sorted({title for (_kind, _key), listed in by_key.items() for e in listed for title in [e.work.title]})
@@ -2510,7 +2510,7 @@ def _match_works(run: Run, works: list[Landed], kinds: dict[int, str]) -> dict[i
                 raise LegacyError(f"WORKS_BY_HAND: {old['id']} ({old['name']}) is to be work {hand}, which is not in the library")
             found[old["id"]] = by_work[hand]
             continue
-        matches = {e.work_id: e for e in by_key.get((kinds[old["id"]], _book_key(old["name"])), [])}
+        matches = {e.work_id: e for e in by_key.get((kinds[old["id"]], book_key(old["name"])), [])}
         if len(matches) > 1:
             raise LegacyError(f"{old['id']} ({old['name']}) could be any of works {sorted(matches)}: say which in WORKS_BY_HAND")
         entry = next(iter(matches.values()), None)
@@ -2670,7 +2670,7 @@ def _bring_readings(run: Run, entries: dict[int, UserWork], counts: dict[str, in
     added: set[int] = set()
     for _row_id, old in views:
         entry = entries[old["workId"]]
-        day = _israel_day(old_time(old["endViewDate"]))
+        day = israel_day(old_time(old["endViewDate"]))
         free = [read for read in entry.reads if id(read) not in {id(r) for r in of_view.values()}]
         read = next((r for r in free if day is not None and r.read_on == day), None) or next(
             (r for r in free if r.read_on is None and r.status == "done"), None
@@ -2680,7 +2680,7 @@ def _bring_readings(run: Run, entries: dict[int, UserWork], counts: dict[str, in
             entry.reads.append(read)
             added.add(old["id"])
         read.read_on = read.read_on or day
-        read.started_on = read.started_on or _israel_day(old_time(old["startViewDate"]))
+        read.started_on = read.started_on or israel_day(old_time(old["startViewDate"]))
         if read.language is None and old["langId"] is not None:
             read.language = languages_old[old["langId"]]
         read.device_id = read.device_id or targets_cache(run, "TbDevice")[old["deviceId"]]
@@ -2718,7 +2718,7 @@ def _bring_reading_reviews(run: Run, entries: dict[int, UserWork], counts: dict[
         if people.get(old["reviewerId"]) != me:
             raise LegacyError(f"TbWkWorkReview {old['id']}: a review by someone else, and a review here is the user's own")
         entry = entries[old["workId"]]
-        written = _israel_day(old_time(old["reviewDate"]))
+        written = israel_day(old_time(old["reviewDate"]))
         before = sorted(
             (r for r in entry.reads if r.read_on is not None and written is not None and r.read_on <= written),
             key=lambda r: r.read_on or dt.date.min,
@@ -2811,8 +2811,43 @@ def last_works(run: Run) -> dict[str, int]:
     """
     counts = {f"video {key}": value for key, value in _courses(run, VIDEO_COURSE_WORK_KIND, video=True).items()}
     counts.update(_talks(run))
+    counts["tag groups kept"] = _keep_tag_groups(run)
     run.session.expire_all()
     return counts
+
+
+# the tables of the old database's tags: the groups, and what would make a group mean something
+TAG_GROUPS = "TbTgTagGrp"
+TAG_TABLES = ("TbTgTag", "TbTgTagGrpMembers", "TbTgTagRelation")
+
+
+def _keep_tag_groups(run: Run) -> int:
+    """
+    The old tag groups, kept as they landed for good: the old database has
+    no tag, no member of a group and no relation of tags, so a group names
+    nothing, and the works that point to one keep that in their landed
+    rows. A group with tags to it would need a table of ours, and stops the
+    run.
+    """
+    groups = waiting(run, TAG_GROUPS)
+    if not groups:
+        return 0
+    recorded = dict(
+        run.session.execute(
+            select(LegacyTable.name, LegacyTable.rows).where(
+                LegacyTable.owner_id == run.owner.id, LegacyTable.name.in_(TAG_TABLES)
+            )
+        ).all()
+    )
+    full = [table for table in TAG_TABLES if recorded.get(table) != 0]
+    if full:
+        raise LegacyError(
+            f"{TAG_GROUPS}: the tag groups are not empty ({', '.join(full)} has rows, or is not recorded): they need a table of ours"
+        )
+    for row in groups:
+        settle(row, LEGACY_KEPT)
+    run.session.flush()
+    return len(groups)
 
 
 def _talks(run: Run) -> dict[str, int]:
