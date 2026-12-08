@@ -1256,12 +1256,16 @@ scripts/migrate.sh              # the migrations, in the job
   `Dockerfile.ops` (the site's image, the scripts, and the `ops`
   dependency group: Alembic and PyMySQL), by Cloud Build, a few minutes;
   the site is not touched, so a migration that must precede a deploy can.
-  Only committed code is built.
+  A commit that changes none of the code (a document) builds nothing, and
+  a run that needs no build takes about a minute. Only committed code is
+  run.
 - Files: `--file PATH` (any number) puts a file in the ops bucket
   (`gcp_ops_bucket`: private, emptied after a month;
   `scripts/ops_bucket_setup.sh` makes it, once) and the script finds it in
   the folder the environment names as `OPS_IN`. What the script writes
   into the folder `OPS_OUT` comes back into `--out DIRECTORY`.
+  `scripts/job_files.py` says what files a run was sent, each with its
+  size and SHA-256: for checking that a file arrived whole.
 - The importer of the old database reads MySQL, which the job has not:
   `--landed` makes it read the rows that landed instead, which is all the
   stages after the first need. Landing itself, and

@@ -17,8 +17,9 @@
 # The job runs the code of this commit, not the site's: when the job was
 # built from another commit its image is built again from this one first
 # (Cloud Build, from Dockerfile.ops, a few minutes), without touching the
-# site, so a migration that must precede a deploy can. Only committed code is built, as with
-# gcloud_deploy.sh.
+# site, so a migration that must precede a deploy can. A commit that
+# changes none of the code (a document) builds nothing. Only committed code
+# is run, as with gcloud_deploy.sh.
 #
 # Files: each --file is put in the ops bucket (gcp_ops_bucket; private,
 # emptied after a month, scripts/ops_bucket_setup.sh makes it) and the
@@ -83,19 +84,25 @@ export CLOUDSDK_ACTIVE_CONFIG_NAME="${gcp_project}"
 log="$(mktemp)"
 trap 'rm -f "${log}"' EXIT
 
-# the job is this commit's code: built again when it is another's
-commit="$(git rev-parse --short=12 HEAD)"
-built="$(gcloud run jobs describe "${gcp_ops_job}" --region "${gcp_region}" --format 'value(metadata.labels.commit)' 2> /dev/null || true)"
-if [[ "${built}" != "${commit}" ]]
+# the job is this commit's code: built again when what its image is made of (CODE) differs from what it was built
+# from. That is named by the trees of the commit, so a commit that changes none of it (a document) builds nothing;
+# and what is run is what is committed, so those paths have no uncommitted change
+CODE=(src scripts pyproject.toml uv.lock Dockerfile.ops cloudbuild.ops.yaml .gcloudignore.ops .gcloudignore)
+porcelain="$(git status --porcelain -- "${CODE[@]}")"
+if [[ -n "${porcelain}" ]]
 then
-	porcelain="$(git status --porcelain)"
-	if [[ -n "${porcelain}" ]]
-	then
-		echo "${0}: the job is to be built from this commit, and the working tree has uncommitted changes; commit them first:" >&2
-		git status --short >&2
-		exit 1
-	fi
-	echo "== building ${gcp_ops_job} from ${commit} (it was ${built:-not there})" >&2
+	echo "${0}: the job runs committed code, and these have uncommitted changes; commit them first:" >&2
+	git status --short -- "${CODE[@]}" >&2
+	exit 1
+fi
+trees="$(git ls-tree HEAD -- "${CODE[@]}")"
+code="$(sha1sum <<< "${trees}")"
+code="${code:0:12}"
+built="$(gcloud run jobs describe "${gcp_ops_job}" --region "${gcp_region}" --format 'value(metadata.labels.code)' 2> /dev/null || true)"
+if [[ "${built}" != "${code}" ]]
+then
+	commit="$(git rev-parse --short=12 HEAD)"
+	echo "== building ${gcp_ops_job} from ${commit} (code ${code}; it was ${built:-not there})" >&2
 	deploy_date="$(date --utc --iso-8601=seconds)"
 	git_describe="$(git describe --always --dirty --tags)"
 	jq -n \
@@ -111,7 +118,7 @@ then
 		|| ! gcloud run jobs deploy "${gcp_ops_job}" \
 			--image "${image}" \
 			--region "${gcp_region}" \
-			--labels "commit=${commit}" \
+			--labels "commit=${commit},code=${code}" \
 			--quiet \
 			"${gcp_ops_job_args[@]}" >> "${log}" 2>&1
 	then
