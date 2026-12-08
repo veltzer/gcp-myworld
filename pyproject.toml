@@ -6,36 +6,36 @@ name = "gcp-myworld"
 version = "0.0.0"
 requires-python = ">=3.14"
 dependencies = [
-    "babel",
-    "cryptography",
-    "flask",
-    "google-auth",
-    # the bucket of the images (src/myworld/storage.py)
-    "google-cloud-storage",
-    "gunicorn",
-    "pg8000",
-    "pycountry",
-    "requests",
-    "sqlalchemy",
+	"babel",
+	"cryptography",
+	"flask",
+	"google-auth",
+	# the bucket of the images (src/myworld/storage.py)
+	"google-cloud-storage",
+	"gunicorn",
+	"pg8000",
+	"pycountry",
+	"requests",
+	"sqlalchemy",
 ]
 
 [dependency-groups]
 dev = [
-    "alembic",
-    "chess",
-    # reads the old MySQL database (scripts/import_mysql.py, plan.md); MIT
-    "pillow",
-    "pymysql",
-    "pyrefly",
-    "pytest",
-    "pyyaml",
-    "ruff",
-    "types-PyMySQL",
-    "types-PyYAML",
-    "types-WebTest",
-    "types-requests",
-    "vtracer",
-    "webtest",
+	"alembic",
+	"chess",
+	# reads the old MySQL database (scripts/import_mysql.py, plan.md); MIT
+	"pillow",
+	"pymysql",
+	"pyrefly",
+	"pytest",
+	"pyyaml",
+	"ruff",
+	"types-PyMySQL",
+	"types-PyYAML",
+	"types-WebTest",
+	"types-requests",
+	"vtracer",
+	"webtest",
 ]
 
 [tool.uv]
@@ -48,9 +48,9 @@ package = false
 # Warnings fail the check like errors (pyrefly lets them pass by default).
 min-severity = "warn"
 search-path = [
-    "src",
-    "scripts",
-    ".",
+	"src",
+	"scripts",
+	".",
 ]
 
 [tool.pyrefly.errors]
