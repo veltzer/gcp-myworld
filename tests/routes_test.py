@@ -556,3 +556,20 @@ def test_a_region_is_a_row_its_cities_share(app: webtest.TestApp, engine: Engine
 
 def test_regions_need_a_session(app: webtest.TestApp) -> None:
     app.get("/api/regions", status=401)
+
+
+def test_a_film_says_when_it_was_last_seen(app: webtest.TestApp) -> None:
+    """What the films are sorted by, as Last seen: the latest of the user's watches that says when; nothing for a film not seen, or seen no one knows when."""
+    sign_in(app)
+    watch = minimal(app, "film-watches")[0]
+    assert [f["date_sort"] for f in app.get("/api/films").json] == [""]
+    app.post_json("/api/film-watches", watch, status=201)
+    assert [f["date_sort"] for f in app.get("/api/films").json] == [""]
+    app.post_json("/api/film-watches", {**watch, "date": "2019-03"}, status=201)
+    app.post_json("/api/film-watches", {**watch, "date": "2021-07-04"}, status=201)
+    app.post_json("/api/film-watches", {**watch, "date": "2020"}, status=201)
+    [film] = app.get("/api/films").json
+    assert (film["date_sort"], len(film["watches"])) == ("2021-07-04", 4)
+    # another account has not seen it
+    sign_in(app, sub="someone-else")
+    assert [f["date_sort"] for f in app.get("/api/films").json] == [""]

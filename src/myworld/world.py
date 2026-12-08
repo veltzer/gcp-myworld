@@ -768,6 +768,7 @@ def film_json(
         people = _film_people([film.id])
     if evidence is None:
         evidence = _film_evidence([film.id])
+    watches = sorted(((date_json(w)["date_sort"], w) for w in mine), key=lambda dated: dated[0], reverse=True)
     return {
         "id": film.id,
         "name": film.name,
@@ -776,9 +777,9 @@ def film_json(
         "titles": [title.title for title in film.titles],
         "credits": people.get(film.id, []),
         "known_by": evidence.get(film.id, []),
-        "watches": [
-            {"id": w.id, "name": _watch_name(w)} for w in sorted(mine, key=lambda w: date_json(w)["date_sort"], reverse=True)
-        ],
+        # what the sorting goes by: when it was last seen ("" when no watch of it says when)
+        "date_sort": watches[0][0] if watches else "",
+        "watches": [{"id": w.id, "name": _watch_name(w)} for _, w in watches],
     }
 
 

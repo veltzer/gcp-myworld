@@ -112,6 +112,8 @@ const SORTS = {
 		["year", "Year", (f) => f.year, "desc"],
 		["director", "Director", (f) => f.directors, "asc"],
 		["watched", "Watched", (f) => f.watches.length, "desc"],
+		// when a watch of it last was
+		["seen", "Last seen", (f) => f.date_sort, "desc"],
 	],
 	"film-watches": [
 		["date", "Watched", (w) => w.date_sort, "desc"],
@@ -125,6 +127,8 @@ const SORTS = {
 		["name", "Title", (f) => f.name, "asc"],
 		["year", "Started", (f) => f.year, "desc"],
 		["watched", "Watched", (f) => f.watches.length, "desc"],
+		// when a watch of it last was
+		["seen", "Last seen", (f) => f.date_sort, "desc"],
 	],
 	"series-watches": [
 		["date", "Watched", (w) => w.date_sort, "desc"],
