@@ -2,11 +2,11 @@
 
 A plan for bringing everything in the old local MySQL database `myworld`
 (MySQL 8.4, 47 tables, last written in May 2019) into My World, in stages,
-without losing any of it. Stages 0 to 12 are done: every row of the old
+without losing any of it. Stages 0 to 13 are done: every row of the old
 database is in My World, as it was, and the reference lists,
 organizations, people, locations, films, YouTube clips, audio courses,
-audio books, books, articles and the activity log are merged into tables
-of their own. Stage 13 is next.
+audio books, books, articles, the activity log and the smaller sets are
+merged into tables of their own. Stage 14 is next.
 
 ## What "nothing lost" means
 
@@ -662,6 +662,24 @@ One page each, the same way:
 - `colors` (753 named colours).
 - The 7 calendar names and the 27 backup dates: a table each
   (`calendars`, `backups`), as every row goes into a table of ours.
+
+**Done on 2026-12-08.**
+
+- `scripts/import_mysql.py --smaller`, run in the ops job (migration 0058
+  first, which makes the tables).
+- Six pages: Music played, Courses taught, Graphs and Backups under
+  Yours, Colors and Calendars under Your types; each in every layout with
+  its dialog, a Stats tile, in views, and checks. A graph's card draws its
+  line; a color's shows it.
+- 1,495 tracks played (each when, its tags and its file), 156 courses
+  taught, the graph `openbook_progress` with its 1,223 points, 753 colors,
+  7 calendars and 27 backups: all added, none was here.
+- The Checks page lists what the old data lacks or has twice: 326 tracks
+  with no title (the card names them by their file) and 320 with no
+  genre; 95 colors that are another under a name written two ways (the
+  X11 list has "ghost white" and `GhostWhite`); 3 backups recorded twice
+  in the same minute.
+- A second run changes nothing.
 
 ### Stage 14: the works left for the end
 
