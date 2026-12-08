@@ -1286,6 +1286,51 @@
 					<button type="submit">Add</button>
 				</div>
 			</form>
+			<!-- the reference lists the old database brought: kinds of id on other sites, what someone did in a work, how a work is known -->
+			<form id="site-kind-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="What the kind of id is known by: imdb_title_id, linkedin_id" class="wide">Name <input name="name" required maxlength="50" placeholder="imdb_title_id"></label>
+					<label title="The same in words" class="wide">Label <input name="label" maxlength="100" placeholder="imdb title id"></label>
+				</div>
+				<div class="row">
+					<label title="The address of the page such an id has on its site, with $external_id where the id goes" class="wide">Address <input name="template" maxlength="300" placeholder="http://www.imdb.com/title/tt$external_id/"></label>
+				</div>
+				<div class="row">
+					<label title="Anything else worth saying of it" class="wide">Remark <textarea name="remark" rows="2"></textarea></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
+			<form id="credit-role-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="What someone did in a work: Movie Director, Narrator" class="wide">Name <input name="name" required maxlength="100" placeholder="Movie Director"></label>
+					<label title="What the role is known by, which never changes: movie_director" class="wide">Known as <input name="slug" required maxlength="50" placeholder="movie_director"></label>
+				</div>
+				<div class="row">
+					<label title="The role in a sentence" class="wide">Description <textarea name="description" rows="2"></textarea></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
+			<form id="way-of-knowing-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="A way a work is known to have been seen, or to be had: view_cinema, have_dvd" class="wide">Name <input name="name" required maxlength="100" placeholder="view_cinema"></label>
+				</div>
+				<div class="row">
+					<label title="The way in a sentence" class="wide">Description <textarea name="description" rows="2"></textarea></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
 			<form id="place-form" class="dialog-form" hidden>
 				<div class="row">
 					<label title="What the place is called" class="wide">Name <input name="name" required placeholder="Tmuna Theater"></label>

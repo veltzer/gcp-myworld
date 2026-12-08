@@ -2226,6 +2226,51 @@ class SharedView(Base):
     owner: Mapped[User] = relationship()
 
 
+class ExternalKind(Base):
+    """
+    A kind of id on another site: "imdb_title_id", "linkedin_id". name is
+    what it is known by and never changes; label says it in words; template
+    is the address of the page such an id has there, with $external_id where
+    the id goes ("http://www.imdb.com/title/tt$external_id/"). Shared, kept
+    by admins; brought from the old MySQL database (plan.md, stage 3).
+    """
+    __tablename__ = "external_kinds"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
+    label: Mapped[str] = mapped_column(String(100), nullable=False, default="", server_default="")
+    template: Mapped[str] = mapped_column(String(300), nullable=False, default="", server_default="")
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+
+
+class CreditRole(Base):
+    """
+    What someone did in a work: "Movie Director", "Narrator", "Publisher".
+    slug is what it is known by and never changes ("movie_director"). Shared,
+    kept by admins; brought from the old MySQL database (plan.md, stage 3).
+    """
+    __tablename__ = "credit_roles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    slug: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+
+
+class EvidenceKind(Base):
+    """
+    A way a work is known to have been seen, or to be had: "view_cinema"
+    (saw it in a movie theater), "have_dvd", "imdb". name is what it is
+    known by and never changes. Shared, kept by admins; brought from the
+    old MySQL database (plan.md, stage 3).
+    """
+    __tablename__ = "evidence_kinds"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+
+
 # what became of a row of the old database: landed (here as it was, and no more yet), imported (it became
 # a row of a table of ours), merged (it was folded into a row that was there), kept (it stays as landed, for good)
 LEGACY_LANDED = "landed"
@@ -2249,9 +2294,12 @@ class LegacyRow(Base):
     landing again adds nothing.
 
     state says what became of it, and target_table and target_id which row
-    it became (imported) or was folded into (merged); both are empty while
-    it is only landed, and for one kept as landed. The import is whole when
-    no row is left landed (scripts/check_mysql_import.py).
+    it became (imported) or was folded into (merged). target_key says it
+    where a number cannot: the key of a row whose key is a text (a
+    language's code), or what in the table it was folded into (the rating a
+    row of ratings is). All three are empty while it is only landed, and
+    for one kept as landed. The import is whole when no row is left landed
+    (scripts/check_mysql_import.py).
     """
     __tablename__ = "legacy_rows"
     __table_args__ = (
@@ -2267,6 +2315,7 @@ class LegacyRow(Base):
     state: Mapped[str] = mapped_column(String(10), nullable=False, default=LEGACY_LANDED)
     target_table: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     target_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    target_key: Mapped[str] = mapped_column(String(100), nullable=False, default="", server_default="")
 
 
 class LegacyTable(Base):
@@ -2319,7 +2368,7 @@ def make_engine(url: str | None = None) -> Engine:
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0047"
+SCHEMA_REVISION = "0048"
 
 
 def prepare_schema(engine: Engine) -> None:

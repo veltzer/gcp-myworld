@@ -81,6 +81,9 @@ MINIMAL: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
     "currencies": ({"code": "ILS", "name": "Shekel"}, {"code": "ILS", "name": "New Shekel"}),
     "place-kinds": ({"name": "Lecture hall"}, {"name": "Auditorium"}),
     "visit-types": ({"name": "Lecture"}, {"name": "Talk"}),
+    "external-kinds": ({"name": "imdb_title_id"}, {"name": "imdb_title_id", "label": "imdb title id", "template": "http://www.imdb.com/title/tt$external_id/"}),
+    "credit-roles": ({"name": "Narrator", "slug": "narrator"}, {"name": "Narrator", "slug": "narrator", "description": "Audio work narrator"}),
+    "evidence-kinds": ({"name": "view_cinema"}, {"name": "view_cinema", "description": "Saw it in a movie theater"}),
 }
 
 

@@ -104,7 +104,6 @@ migration, run before its deploy (`doc/deploy.md`).
 | `taught_courses` | the 156 courses taught, by category |
 | `graphs`, `graph_points` | the one graph and its 1,223 samples |
 | `colors` | the 753 named colours |
-| `iso_languages` | the 486 ISO 639-2 languages (most have no two-letter code, so they cannot be `languages`) |
 | columns on `films` | length |
 | columns on `film_watches` | the language it was watched in, a remark, when the review was written, how many tickets |
 | columns on `devices` | slug and the four flags (video, audio, text, browser) |
@@ -240,10 +239,10 @@ landed rows into rows of real tables.
 
 ### Stage 3: reference lists
 
-- **Languages** (`TbLanguage`, 486): into the new shared `iso_languages`
-  (the three codes and the name), each linked to its `languages` row when it
-  has a two-letter code. The three languages the old data uses (English,
-  Hebrew, Russian) are already languages.
+- **Languages** (`TbLanguage`, 486): the 12 that are languages of ours
+  (by their two-letter code) are *merged* into `languages`; the other 474
+  are *kept as landed*, and get no table. The three languages the old data
+  uses (English, Hebrew, Russian) are among the 12.
 - **Site kinds** (`TbExternalType`, 94): into the shared `external_kinds`
   (name, label, URL template, remark). All 94 are in use.
 - **Roles** (`TbWkWorkContribType`, 16): into the shared `credit_roles`.
@@ -258,6 +257,27 @@ landed rows into rows of real tables.
 - **Genres** (`TbGenre`, 19) and **media** (`TbMedia`, 11): nothing in the
   old database points at them. They stay *kept as landed* unless stage 13
   finds a use.
+
+**Done on 2026-12-08.**
+
+- Migration 0048 (an add) made `external_kinds`, `credit_roles` and
+  `evidence_kinds`, shared by every account, and gave `legacy_rows` a
+  `target_key`: what a row became where a number cannot say it (a
+  language's code, the rating a row of ratings is).
+- `scripts/import_mysql.py --reference` works from the landed rows, not
+  from MySQL, and only on rows still merely landed, so it runs again and
+  changes nothing. A row of a shared list that is there already keeps its
+  id and what it says. Only an admin runs it.
+- What became of the rows: 94 site kinds, 16 credit roles and 15 ways of
+  knowing imported; 12 languages and 10 ratings merged; 474 languages, 19
+  genres and 11 media kept as landed.
+- Kinds of work: 5 merged into the table their works go to (video movie,
+  audio course, audio book, text book, text article); 7 that no work is
+  of kept as landed; 5 wait, landed, with their works for stage 14 (video
+  clip, video course, audio lecture, audio show, audio essay). The 7
+  honorifics wait, landed, for stage 5.
+- Site kinds, Credit roles and Ways of knowing are pages under "Shared by
+  everyone".
 
 ### Stage 4: organizations and logos
 
@@ -489,7 +509,7 @@ Where every table goes. "Landed" means the row stays readable in
 | `TbExternalType` | `external_kinds` | 3 |
 | `TbRating` | the rating integer | 3 |
 | `TbGenre`, `TbMedia` | landed | 3 |
-| `TbLanguage` | `iso_languages`, linked to `languages` | 3 |
+| `TbLanguage` | `languages` for the 12 of ours; the rest landed | 3 |
 | `TbOrganization` | `organizations` | 4 |
 | `TbImage` | `images` and the bucket | 2, 4 |
 | `TbIdPerson` | `people` | 5 |
@@ -535,6 +555,9 @@ Settled by the user on 2026-12-07:
   watch into a reference to `locations`.
 - **The archive is not committed to git.** The dump of stage 0 goes into
   no repository; it is kept in the project's private bucket.
+- **The old languages get no table** (2026-12-08). The 12 that are
+  languages of ours are merged into `languages`; the other 474 stay as
+  landed rows.
 - **The works that fit no table are dealt with at the end.** The 74 of
   stage 14 wait, landed, until every other stage is done; whether they
   get one table or several is decided then.

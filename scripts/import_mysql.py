@@ -5,6 +5,7 @@ Bring the old MySQL database into My World, for one user, in stages (plan.md).
 
   scripts/import_mysql.py --email me@example.com                 only say what the old database has and what is here
   scripts/import_mysql.py --email me@example.com --land          land every table and row, as it is (stage 2)
+  scripts/import_mysql.py --email me@example.com --reference     the reference lists, from what landed (stage 3)
   scripts/import_mysql.py --email me@example.com --dry-run ...   do it all and say what was done, then roll it back
 
 Every row of the old database lands first, as it was (legacy_rows), and is
@@ -53,6 +54,7 @@ class Stage:
 # the stages there are, in the order they are done in
 STAGES: tuple[Stage, ...] = (
     Stage("land", "stage 2: land every table and every row of the old database, as it is; its blobs become images", legacy.land),
+    Stage("reference", "stage 3: the reference lists: kinds of id on other sites, credit roles, ways of knowing, languages, ratings, kinds of work", legacy.reference),
 )
 
 

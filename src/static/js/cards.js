@@ -711,6 +711,9 @@ export const CARDS = {
 	currencies: currencyCard,
 	"place-kinds": sharedNameCard,
 	"visit-types": sharedNameCard,
+	"external-kinds": externalKindCard,
+	"credit-roles": describedCard,
+	"evidence-kinds": describedCard,
 	groups: groupCard,
 	organizations: organizationCard,
 	people: personCard,
@@ -817,6 +820,26 @@ function languageCard(item) {
 function sharedNameCard(item) {
 	const { card, list } = cardShell(item, "");
 	detail(list, state.view === "place-kinds" ? "Places" : "Your visits", String(item.count));
+	return card;
+}
+
+// A kind of id on another site: what it is called in words, and the address its ids have there
+function externalKindCard(item) {
+	const { card, list } = cardShell(item, item.label);
+	detail(list, "Label", item.label);
+	detail(list, "Address", item.template);
+	detail(list, "Remark", item.remark);
+	return card;
+}
+
+// A row of a shared list that says what it is in a sentence (credit roles, ways of knowing); a role also has
+// the name it is known by
+function describedCard(item) {
+	const { card, list } = cardShell(item, item.description);
+	if ("slug" in item) {
+		detail(list, "Known as", item.slug);
+	}
+	detail(list, "Description", item.description);
 	return card;
 }
 

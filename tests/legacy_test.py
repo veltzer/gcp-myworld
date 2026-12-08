@@ -16,7 +16,21 @@ from sqlalchemy.orm import Session
 import check_mysql_import
 import import_mysql
 import legacy
-from myworld.models import LEGACY_IMPORTED, LEGACY_KEPT, LEGACY_LANDED, LEGACY_MERGED, Image, LegacyRow, LegacyTable, User
+from myworld.models import (
+    LEGACY_IMPORTED,
+    LEGACY_KEPT,
+    LEGACY_LANDED,
+    LEGACY_MERGED,
+    ROLE_ADMIN,
+    CreditRole,
+    EvidenceKind,
+    ExternalKind,
+    Image,
+    Language,
+    LegacyRow,
+    LegacyTable,
+    User,
+)
 from tests.conftest import sign_in, sign_in_admin
 
 if TYPE_CHECKING:
@@ -28,6 +42,9 @@ if TYPE_CHECKING:
     from myworld import storage
 
 EMAIL = "me@example.com"
+# the stage that lands, and the one of the reference lists
+LAND = [stage for stage in import_mysql.STAGES if stage.flag == "land"]
+REFERENCE = [stage for stage in import_mysql.STAGES if stage.flag == "reference"]
 
 
 class FakeSource:
@@ -86,7 +103,7 @@ def land(engine: Engine, owner_id: int, table: str, source_id: int, state: str =
 
 def land_all(engine: Engine, owner_id: int, state: str) -> None:
     """ What --land does, and every row then said to be in a state. """
-    assert import_mysql.import_mysql(engine, FakeSource(OLD), EMAIL, import_mysql.STAGES, dry_run=False) == 0
+    assert import_mysql.import_mysql(engine, FakeSource(OLD), EMAIL, LAND, dry_run=False) == 0
     with Session(engine) as session:
         for row in session.scalars(select(LegacyRow).where(LegacyRow.owner_id == owner_id)):
             row.state = state
@@ -141,7 +158,7 @@ def test_an_account_and_its_landed_rows_go_together(engine: Engine, owner_id: in
 # ─── landing ─────────────────────────────────────────────────────────────────
 
 def run_land(engine: Engine, old: dict[str, list[dict[str, Any]]] | None = None, *, dry_run: bool = False) -> int:
-    return import_mysql.import_mysql(engine, FakeSource(OLD if old is None else old), EMAIL, import_mysql.STAGES, dry_run=dry_run)
+    return import_mysql.import_mysql(engine, FakeSource(OLD if old is None else old), EMAIL, LAND, dry_run=dry_run)
 
 
 def landed(engine: Engine, table: str) -> dict[int, dict[str, Any]]:
@@ -397,7 +414,7 @@ def test_a_run_with_no_stage_reads_both_and_changes_nothing(engine: Engine, owne
     assert count(engine) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[0] == f"a fake MySQL into sqlite://, for {EMAIL} (account {owner_id})"
-    assert out[1] == "no stage was asked for, so nothing was changed. The stages: --land"
+    assert out[1] == "no stage was asked for, so nothing was changed. The stages: --land, --reference"
     assert out[2] == "4 tables, 6 rows: 0 landed, 0 imported, 0 merged, 0 kept, 6 not here yet"
 
 
@@ -491,7 +508,7 @@ def test_the_check_of_an_account_that_is_not_there_is_an_error(engine: Engine, c
 def land_for_alice(app: webtest.TestApp, engine: Engine) -> None:
     """ Alice, an admin, signed in, with OLD landed for her. """
     sign_in_admin(app, engine)
-    assert import_mysql.import_mysql(engine, FakeSource(OLD), "alice@example.com", import_mysql.STAGES, dry_run=False) == 0
+    assert import_mysql.import_mysql(engine, FakeSource(OLD), "alice@example.com", LAND, dry_run=False) == 0
 
 
 def test_only_an_admin_sees_what_landed(app: webtest.TestApp) -> None:
@@ -519,7 +536,7 @@ def test_an_admin_sees_the_rows_of_an_old_table(app: webtest.TestApp, engine: En
     found = app.get("/api/admin/legacy/TbWkWork").json
     assert (found["table"], found["total"], found["page"], found["pages"]) == ("TbWkWork", 3, 1, 1)
     assert found["rows"][0] == {
-        "source_id": 3, "state": "landed", "target_table": "", "target_id": None,
+        "source_id": 3, "state": "landed", "target_table": "", "target_id": None, "target_key": "",
         "data": {"id": 3, "name": "Brazil", "length": "8520.00", "nameCheckedDate": "2014-03-02 10:11:12"},
     }
     assert [row["source_id"] for row in found["rows"]] == [3, 5, 8]
@@ -543,7 +560,7 @@ def test_a_landed_blob_says_where_its_bytes_are(app: webtest.TestApp, engine: En
 def test_the_rows_come_a_page_at_a_time(app: webtest.TestApp, engine: Engine) -> None:
     sign_in_admin(app, engine)
     many = {"TbTdDone": [{"id": n, "remark": f"done {n}"} for n in range(1, 251)]}
-    assert import_mysql.import_mysql(engine, FakeSource(many), "alice@example.com", import_mysql.STAGES, dry_run=False) == 0
+    assert import_mysql.import_mysql(engine, FakeSource(many), "alice@example.com", LAND, dry_run=False) == 0
     first = app.get("/api/admin/legacy/TbTdDone").json
     assert (first["total"], first["pages"], len(first["rows"]), first["rows"][0]["source_id"]) == (250, 3, 100, 1)
     last = app.get("/api/admin/legacy/TbTdDone?page=3").json
@@ -556,3 +573,194 @@ def test_an_admin_sees_only_their_own_old_rows(app: webtest.TestApp, engine: Eng
     sign_in_admin(app, engine, "bob")
     assert app.get("/api/admin/legacy").json["tables"] == []
     app.get("/api/admin/legacy/TbWkWork", status=404)
+
+
+# ─── stage 3: the reference lists ────────────────────────────────────────────
+
+# the reference lists of a small old database: one row or two of each, and the works that say which kinds of work are used
+LISTS: dict[str, list[dict[str, Any]]] = {
+    "TbExternalType": [
+        {"id": 1, "name": "imdb_title_id", "remark": None, "idname": "imdb title id", "template": "http://www.imdb.com/title/tt$external_id/"},
+        {"id": 8, "name": "linkedin_id", "remark": "of a person", "idname": "linkedin id", "template": "http://www.linkedin.com/in/$external_id"},
+    ],
+    "TbWkWorkContribType": [
+        {"id": 6, "slug": "movie_director", "name": "Movie Director", "description": "Movie director"},
+        {"id": 13, "slug": "narrator", "name": "Narrator", "description": "Audio work narrator"},
+    ],
+    "TbAuthorization": [{"id": 15, "name": "view_cinema", "description": "Saw it in a movie theater"}],
+    "TbLanguage": [
+        {"id": 1, "iso_639_1_code": "en", "name": "English"},
+        {"id": 2, "iso_639_1_code": "he", "name": "Hebrew"},
+        {"id": 3, "iso_639_1_code": "ab", "name": "Abkhazian"},
+        {"id": 4, "iso_639_1_code": None, "name": "Achinese"},
+    ],
+    "TbRating": [{"id": 1, "name": 1, "value": 1}, {"id": 10, "name": 10, "value": 10}],
+    "TbIdHonorific": [{"id": 2, "name": "Ph.D.", "description": "doctor"}],
+    "TbGenre": [{"id": 1, "slug": "drama", "name": "Drama", "remark": None}],
+    "TbMedia": [{"id": 1, "name": "dvd", "description": "A DVD"}],
+    "TbWkWorkType": [
+        {"id": 1, "name": "audio album"},
+        {"id": 12, "name": "video clip"},
+        {"id": 15, "name": "video movie"},
+    ],
+    "TbWkWork": [{"id": 3, "name": "Brazil", "typeId": 15}, {"id": 9, "name": "A clip", "typeId": 12}],
+}
+
+
+@pytest.fixture(name="admin_id")
+def fixture_admin_id(engine: Engine) -> int:
+    with Session(engine) as session:
+        user = User(email=EMAIL, role=ROLE_ADMIN)
+        session.add(user)
+        session.commit()
+        return user.id
+
+
+def run_reference(engine: Engine, *, dry_run: bool = False) -> int:
+    return import_mysql.import_mysql(engine, FakeSource(LISTS), EMAIL, REFERENCE, dry_run=dry_run)
+
+
+def became(engine: Engine, table: str) -> dict[int, tuple[str, str, int | None, str]]:
+    """ What became of the rows of an old table: id -> (state, the table of ours, the id there, the key). """
+    with Session(engine) as session:
+        rows = session.scalars(select(LegacyRow).where(LegacyRow.source_table == table))
+        return {row.source_id: (row.state, row.target_table, row.target_id, row.target_key) for row in rows}
+
+
+@pytest.fixture(name="lists")
+def fixture_lists(engine: Engine, admin_id: int) -> int:
+    """ The reference lists landed, for an admin. """
+    assert import_mysql.import_mysql(engine, FakeSource(LISTS), EMAIL, LAND, dry_run=False) == 0
+    return admin_id
+
+
+@pytest.mark.usefixtures("lists")
+def test_the_site_kinds_the_roles_and_the_ways_of_knowing_become_shared_rows(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run_reference(engine) == 0
+    with Session(engine) as session:
+        kinds = {kind.name: kind for kind in session.scalars(select(ExternalKind))}
+        assert (kinds["imdb_title_id"].label, kinds["imdb_title_id"].template, kinds["imdb_title_id"].remark) == (
+            "imdb title id", "http://www.imdb.com/title/tt$external_id/", "",
+        )
+        assert kinds["linkedin_id"].remark == "of a person"
+        roles = {role.slug: role for role in session.scalars(select(CreditRole))}
+        assert (roles["movie_director"].name, roles["narrator"].description) == ("Movie Director", "Audio work narrator")
+        way = session.scalars(select(EvidenceKind)).one()
+        assert (way.name, way.description) == ("view_cinema", "Saw it in a movie theater")
+        assert became(engine, "TbExternalType") == {
+            1: (LEGACY_IMPORTED, "external_kinds", kinds["imdb_title_id"].id, ""),
+            8: (LEGACY_IMPORTED, "external_kinds", kinds["linkedin_id"].id, ""),
+        }
+        assert became(engine, "TbWkWorkContribType")[13] == (LEGACY_IMPORTED, "credit_roles", roles["narrator"].id, "")
+        assert became(engine, "TbAuthorization") == {15: (LEGACY_IMPORTED, "evidence_kinds", way.id, "")}
+    out = capsys.readouterr().out
+    assert "2 site kinds added, 0 site kinds already there, 2 credit roles added" in out
+
+
+@pytest.mark.usefixtures("lists")
+def test_a_language_of_ours_is_merged_and_the_others_are_kept_as_landed(engine: Engine) -> None:
+    with Session(engine) as session:
+        before = sorted(session.scalars(select(Language.code)))
+    assert {"en", "he"} <= set(before)
+    assert "ab" not in before
+    assert run_reference(engine) == 0
+    assert became(engine, "TbLanguage") == {
+        1: (LEGACY_MERGED, "languages", None, "en"),
+        2: (LEGACY_MERGED, "languages", None, "he"),
+        3: (LEGACY_KEPT, "", None, ""),
+        4: (LEGACY_KEPT, "", None, ""),
+    }
+    with Session(engine) as session:
+        assert sorted(session.scalars(select(Language.code))) == before
+
+
+@pytest.mark.usefixtures("lists")
+def test_a_rating_is_merged_into_the_number_it_is(engine: Engine) -> None:
+    assert run_reference(engine) == 0
+    assert became(engine, "TbRating") == {1: (LEGACY_MERGED, "", None, "rating 1"), 10: (LEGACY_MERGED, "", None, "rating 10")}
+
+
+def test_a_rating_that_is_not_a_number_of_ours_stops_the_stage(engine: Engine, admin_id: int, capsys: pytest.CaptureFixture[str]) -> None:
+    old = {"TbRating": [{"id": 11, "name": 11, "value": 11}]}
+    assert import_mysql.import_mysql(engine, FakeSource(old), EMAIL, LAND, dry_run=False) == 0
+    assert import_mysql.import_mysql(engine, FakeSource(old), EMAIL, REFERENCE, dry_run=False) == 1
+    assert "TbRating 11: 11 worth 11 is not a rating from 1 to 10" in capsys.readouterr().err
+    assert became(engine, "TbRating") == {11: (LEGACY_LANDED, "", None, "")}
+    assert admin_id
+
+
+@pytest.mark.usefixtures("lists")
+def test_genres_and_media_are_kept_as_landed_and_honorifics_wait(engine: Engine) -> None:
+    assert run_reference(engine) == 0
+    assert became(engine, "TbGenre") == {1: (LEGACY_KEPT, "", None, "")}
+    assert became(engine, "TbMedia") == {1: (LEGACY_KEPT, "", None, "")}
+    assert became(engine, "TbIdHonorific") == {2: (LEGACY_LANDED, "", None, "")}
+    # and the works are no reference list
+    assert {state for state, *_ in became(engine, "TbWkWork").values()} == {LEGACY_LANDED}
+
+
+@pytest.mark.usefixtures("lists")
+def test_a_kind_of_work_goes_where_its_works_go(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run_reference(engine) == 0
+    assert became(engine, "TbWkWorkType") == {
+        # no work is an audio album
+        1: (LEGACY_KEPT, "", None, ""),
+        # the clips are left for the end, and their kind with them
+        12: (LEGACY_LANDED, "", None, ""),
+        15: (LEGACY_MERGED, "films", None, "video movie"),
+    }
+    assert "1 kinds of work merged, 1 kinds of work kept as landed, 1 kinds of work left for the end" in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("lists")
+def test_a_row_that_is_there_already_keeps_its_id_and_what_it_says(engine: Engine) -> None:
+    with Session(engine) as session:
+        kind = ExternalKind(name="imdb_title_id", label="IMDb title", template="")
+        role = CreditRole(slug="director", name="Movie Director", description="")
+        session.add_all([kind, role])
+        session.commit()
+        kind_id, role_id = kind.id, role.id
+    assert run_reference(engine) == 0
+    with Session(engine) as session:
+        kind = session.get_one(ExternalKind, kind_id)
+        # what it said stays, what it left empty is filled
+        assert (kind.label, kind.template) == ("IMDb title", "http://www.imdb.com/title/tt$external_id/")
+        # found by its name, where what it is known by is another: that stays too
+        role = session.get_one(CreditRole, role_id)
+        assert (role.slug, role.description) == ("director", "Movie director")
+        assert session.scalar(select(func.count()).select_from(ExternalKind)) == 2
+        assert session.scalar(select(func.count()).select_from(CreditRole)) == 2
+    assert became(engine, "TbExternalType")[1] == (LEGACY_MERGED, "external_kinds", kind_id, "")
+    assert became(engine, "TbWkWorkContribType")[6] == (LEGACY_MERGED, "credit_roles", role_id, "")
+
+
+@pytest.mark.usefixtures("lists")
+def test_the_reference_lists_again_change_nothing(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run_reference(engine) == 0
+    tables = [name for name in LISTS if name != "TbWkWork"]
+    first = {name: became(engine, name) for name in tables}
+    capsys.readouterr()
+    assert run_reference(engine) == 0
+    assert {name: became(engine, name) for name in tables} == first
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(ExternalKind)) == 2
+        assert session.scalar(select(func.count()).select_from(CreditRole)) == 2
+        assert session.scalar(select(func.count()).select_from(EvidenceKind)) == 1
+    assert "0 site kinds added, 0 site kinds already there" in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("lists")
+def test_a_dry_run_of_the_reference_lists_keeps_nothing(engine: Engine) -> None:
+    assert run_reference(engine, dry_run=True) == 0
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(ExternalKind)) == 0
+    assert {state for state, *_ in became(engine, "TbLanguage").values()} == {LEGACY_LANDED}
+
+
+def test_only_an_admin_brings_the_reference_lists(engine: Engine, owner_id: int, capsys: pytest.CaptureFixture[str]) -> None:
+    assert import_mysql.import_mysql(engine, FakeSource(LISTS), EMAIL, LAND, dry_run=False) == 0
+    assert run_reference(engine) == 1
+    assert f"{EMAIL} is not an admin" in capsys.readouterr().err
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(ExternalKind)) == 0
+    assert owner_id

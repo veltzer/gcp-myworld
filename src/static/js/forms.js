@@ -453,6 +453,11 @@ const WORLD_BODIES = {
 	},
 	"place-kinds": async (form) => ({ name: form.elements.name.value }),
 	"visit-types": async (form) => ({ name: form.elements.name.value }),
+	"external-kinds": async (form) => ({
+		name: form.elements.name.value, label: form.elements.label.value, template: form.elements.template.value, remark: form.elements.remark.value,
+	}),
+	"credit-roles": async (form) => ({ name: form.elements.name.value, slug: form.elements.slug.value, description: form.elements.description.value }),
+	"evidence-kinds": async (form) => ({ name: form.elements.name.value, description: form.elements.description.value }),
 	countries: async (form) => {
 		const value = (name) => form.elements[name].value;
 		return {

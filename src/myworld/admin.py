@@ -273,6 +273,7 @@ def api_legacy_rows(name: str) -> flask.Response:
                 "state": row.state,
                 "target_table": row.target_table,
                 "target_id": row.target_id,
+                "target_key": row.target_key,
                 "data": {column: _legacy_value(value) for column, value in row.data.items()},
             }
             for row in rows

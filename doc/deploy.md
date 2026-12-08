@@ -811,7 +811,8 @@ a person is written with `type_ids`, a list.
   there, how many rows it had and how many are here in each state.
   `GET /api/admin/legacy/<table>?page=N` has its rows, 100 to a page, in
   the order of their ids there: the id, the state, the row of ours it
-  became, and every column as it was. A blob says its hash, size and
+  became (its id, or its key where a number cannot say it), and every
+  column as it was. A blob says its hash, size and
   type, and the address its bytes are fetched from.
 - `GET /api/importers`, `POST /api/importers/<name>/runs`,
   `GET /api/import-runs`: the importers and running them, the user's own
@@ -1052,6 +1053,11 @@ The Imports page and its API are in `imports.md`.
   `place_id` points to one, and a visit's), with their kinds in
   `place_kind_links` to `place_kinds` ("Museum", "Concert venue", ...).
     - `visit_types` ("Museum visit", ...).
+    - `external_kinds` (a kind of id on another site, with the address
+  its ids have there), `credit_roles` (what someone did in a work) and
+  `evidence_kinds` (a way a work is known to have been seen or to be
+  had): the reference lists of the old MySQL database
+  (`scripts/import_mysql.py --reference`).
     - `podcasts` (name, page, RSS feed, cover) and `podcast_episodes`
   (everything a podcast's feed says of an episode, brought by the Podcast
   feeds importer): what a user heard and thinks of them is theirs, in
@@ -1089,7 +1095,8 @@ The Imports page and its API are in `imports.md`.
     - `legacy_rows`: the rows of the old MySQL database as they were,
   each with what became of it, and `legacy_tables`: its tables, each
   with how it was defined and how many rows it had (`plan.md`;
-  `scripts/import_mysql.py --land` lands them,
+  `scripts/import_mysql.py --land` lands them, the later stages
+  (`--reference`, ...) say what became of each,
   `scripts/check_mysql_import.py` counts them and compares them with
   the old database). The bytes of a blob are an image of the bucket,
   named by an `images` row called `mysql-<table>-<id>-<column>`.

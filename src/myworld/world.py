@@ -58,10 +58,13 @@ from myworld.models import (
     Concert,
     Country,
     Course,
+    CreditRole,
     Currency,
     Degree,
     Device,
     EpisodeHeard,
+    EvidenceKind,
+    ExternalKind,
     Film,
     FilmWatch,
     Group,
@@ -1671,6 +1674,43 @@ def visit_type_json(kind: VisitType) -> dict[str, Any]:
     return {"id": kind.id, "name": kind.name, "count": len(_mine(kind.visits))}
 
 
+def external_kind_json(kind: ExternalKind) -> dict[str, Any]:
+    return {"id": kind.id, "name": kind.name, "label": kind.label, "template": kind.template, "remark": kind.remark}
+
+
+def credit_role_json(role: CreditRole) -> dict[str, Any]:
+    return {"id": role.id, "name": role.name, "slug": role.slug, "description": role.description}
+
+
+def evidence_kind_json(kind: EvidenceKind) -> dict[str, Any]:
+    return {"id": kind.id, "name": kind.name, "description": kind.description}
+
+
+def _once(model: type[Any], column: Any, value: str, row: Any, what: str) -> str:
+    """ A value that is in a shared list once (its name, its slug): refused when another row has it. """
+    if flask.g.db.execute(select(model.id).where(column == value, model.id != row.id)).first() is not None:
+        raise ApiError(409, f"{value} is already in {what}")
+    return value
+
+
+def _apply_external_kind(kind: ExternalKind, body: dict[str, Any]) -> None:
+    kind.name = _once(ExternalKind, ExternalKind.name, text(body, "name", required=True), kind, "Site kinds")
+    kind.label = text(body, "label")
+    kind.template = text(body, "template")
+    kind.remark = text(body, "remark")
+
+
+def _apply_credit_role(role: CreditRole, body: dict[str, Any]) -> None:
+    role.name = _once(CreditRole, CreditRole.name, text(body, "name", required=True), role, "Credit roles")
+    role.slug = _once(CreditRole, CreditRole.slug, text(body, "slug", required=True), role, "Credit roles")
+    role.description = text(body, "description")
+
+
+def _apply_evidence_kind(kind: EvidenceKind, body: dict[str, Any]) -> None:
+    kind.name = _once(EvidenceKind, EvidenceKind.name, text(body, "name", required=True), kind, "Ways of knowing")
+    kind.description = text(body, "description")
+
+
 def _apply_named(model: type[PlaceKind | VisitType], what: str) -> Callable[[Any, dict[str, Any]], None]:
     """ How a body is applied to a shared list of names (place kinds, visit types): a name once in it. """
     def apply(row: Any, body: dict[str, Any]) -> None:
@@ -2502,10 +2542,14 @@ VIEWS: dict[str, _View] = {
     "currencies": _View(Currency, _apply_currency, currency_json),
     "place-kinds": _View(PlaceKind, _apply_named(PlaceKind, "Place kinds"), place_kind_json),
     "visit-types": _View(VisitType, _apply_named(VisitType, "Visit types"), visit_type_json),
+    # the reference lists the old MySQL database brought: kinds of id on other sites, what someone did in a work, how a work is known
+    "external-kinds": _View(ExternalKind, _apply_external_kind, external_kind_json),
+    "credit-roles": _View(CreditRole, _apply_credit_role, credit_role_json),
+    "evidence-kinds": _View(EvidenceKind, _apply_evidence_kind, evidence_kind_json),
 }
 
 
-@bp.route("/api/<any('place-kinds', 'visit-types'):what>", methods=["GET"])
+@bp.route("/api/<any('place-kinds', 'visit-types', 'external-kinds', 'credit-roles', 'evidence-kinds'):what>", methods=["GET"])
 @auth.login_required
 def api_shared_names(what: str) -> flask.Response:
     view = VIEWS[what]
