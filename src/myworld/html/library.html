@@ -432,6 +432,7 @@
 					<label title="How long the course runs, in minutes">Minutes <input name="minutes" type="number" min="1" max="100000"></label>
 					<label title="In how many parts (lectures, files) it comes">Parts <input name="parts" type="number" min="1" max="10000"></label>
 					<label title="The language you heard it in, when that is worth saying">Language <select name="language" data-languages data-blank="Not said" title="The language you heard it in, when that is worth saying"></select></label>
+					<label title="Tick for a video course, watched rather than heard" class="check"><input name="video" type="checkbox"> Video</label>
 				</div>
 				<div class="row">
 					<label title="The course's number at The Great Courses, for the link to its page">Great Courses id <input name="great_courses_id" type="number" min="1"></label>
@@ -1016,6 +1017,35 @@
 				</div>
 				<div class="row">
 					<label title="Anything worth keeping about that time: what you did in it" class="wide">Remark <input name="remark"></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
+			<form id="talk-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="The talk: its title, and who gave it when the title says so" class="wide">Name <input name="name" required></label>
+					<label title="What it is: a talk watched, or a lecture, a show or an essay heard">Kind <select name="kind"><option value="video">Video talk</option><option value="lecture">Audio lecture</option><option value="show">Audio show</option><option value="essay">Audio essay</option></select></label>
+				</div>
+				<div class="row">
+					<label title="How much of the date is known">When <span class="date-pick"><input type="date" class="date-day" min="1000-01-01" max="2999-12-31"><select class="date-precision" title="How much of the date is known" aria-label="How much of the date is known"><option value="day">Day</option><option value="month">Month only</option><option value="year">Year only</option></select><input type="hidden" name="date"></span></label>
+					<label title="Your rating of the talk, from 1 (worst) to 10 (best); empty when you have not rated it">Rating <input name="rating" type="number"></label>
+				</div>
+				<div class="row">
+					<label title="What you thought of the talk, in your own words" class="wide">Review <input name="review"></label>
+				</div>
+				<div class="row">
+					<label title="What you watched or heard it on, one of Devices; add a new one on the Devices page">Device <select name="device_id"></select></label>
+					<label title="Where you watched or heard it: one of Locations; add a new one on the Locations page">Where <select name="location_id" data-picker="locations" data-placeholder="Type a location" title="Where you watched or heard it: one of Locations; add a new one on the Locations page"></select></label>
+				</div>
+				<div class="row">
+					<label title="How long the talk runs, in minutes">Minutes <input name="minutes" type="number" min="1" max="100000"></label>
+					<label title="The language you watched or heard it in, when that is worth saying">Language <select name="language" data-languages data-blank="Not said" title="The language you watched or heard it in, when that is worth saying"></select></label>
+				</div>
+				<div class="row">
+					<label title="Anything worth keeping about it" class="wide">Remark <input name="remark"></label>
 				</div>
 				<div class="dialog-actions">
 					<button type="button" class="text danger delete" hidden>Delete</button>

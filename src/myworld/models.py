@@ -2097,6 +2097,8 @@ class AudioCourse(_Dated, Base):
     audible_asin: Mapped[str] = mapped_column(String(20), nullable=False, default="")
     # any other page about the course, for one that is no longer sold
     link: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
+    # a video course, watched (The Great Courses sell both): most are audio, heard
+    video: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     image_id: Mapped[int | None] = mapped_column(ForeignKey("images.id", ondelete="SET NULL"), nullable=True)
     image: Mapped[Image | None] = relationship()
 
@@ -2128,6 +2130,7 @@ class MediaFile(Base):
     __table_args__ = (
         UniqueConstraint("audio_course_id", "position", "path", name="uq_media_file"),
         UniqueConstraint("audio_book_version_id", "position", "path", name="uq_media_file_of_version"),
+        UniqueConstraint("talk_id", "position", "path", name="uq_media_file_of_talk"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -2139,6 +2142,10 @@ class MediaFile(Base):
         ForeignKey("audio_book_versions.id", ondelete="CASCADE", name="fk_media_files_audio_book_version_id"),
         nullable=True,
         index=True,
+    )
+    # or of a talk (plan.md, stage 14)
+    talk_id: Mapped[int | None] = mapped_column(
+        ForeignKey("talks.id", ondelete="CASCADE", name="fk_media_files_talk_id"), nullable=True, index=True
     )
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     path: Mapped[str] = mapped_column(String(1024), nullable=False)
@@ -2509,6 +2516,59 @@ class YouTubeVideo(_Dated, Base):
     people: Mapped[list[Person]] = relationship(secondary=youtube_video_companions)
 
 
+# what a talk is -> its name: one watched, or one heard (a lecture, a radio show, an essay read aloud)
+TALK_KINDS: dict[str, str] = {
+    "video": "Video talk",
+    "lecture": "Audio lecture",
+    "show": "Audio show",
+    "essay": "Audio essay",
+}
+
+
+class Talk(_Dated, Base):
+    """
+    A talk watched or heard, that is no YouTube video and no course: a TED
+    talk, a conference talk, a lecture, a radio show, an essay read aloud.
+    The date (_Dated) is when; one watched again is another row, as a
+    YouTube video is. Its ids on other sites (the TED talk, the address it
+    was at), who gave and produced it (credits) and its files are rows of
+    their own. Brought from the old MySQL database (plan.md, stage 14).
+    """
+
+    __tablename__ = "talks"
+    __table_args__ = (
+        CheckConstraint(f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_talk_rating_range"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, default="video", server_default="video")
+    name: Mapped[str] = mapped_column(String(500), nullable=False)
+    rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    review: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    reviewed_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    # what it was watched on and where: one of the user's own devices and locations
+    device_id: Mapped[int | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="SET NULL", name="fk_talks_device_id"), nullable=True, index=True
+    )
+    device: Mapped[Device | None] = relationship()
+    location_id: Mapped[int | None] = mapped_column(
+        ForeignKey("locations.id", ondelete="SET NULL", name="fk_talks_location_id"), nullable=True, index=True
+    )
+    location: Mapped[Location | None] = relationship()
+    language: Mapped[str | None] = mapped_column(ForeignKey("languages.code", name="fk_talks_language"), nullable=True)
+    # how long it runs, how many bytes its files are and in how many parts it comes
+    minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    size: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    parts: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    credits: Mapped[list[Credit]] = relationship(back_populates="talk", cascade="all, delete-orphan", lazy="selectin")
+    external_ids: Mapped[list[ExternalId]] = relationship(cascade="all, delete-orphan", lazy="selectin")
+    files: Mapped[list[MediaFile]] = relationship(
+        cascade="all, delete-orphan", order_by=lambda: (MediaFile.position, MediaFile.id), lazy="selectin"
+    )
+
+
 # what a film is -> its name: a film, or a series (of seasons)
 FILM_KINDS: dict[str, str] = {
     "film": "Film",
@@ -2629,6 +2689,11 @@ class Credit(Base):
         index=True,
     )
     audio_book_version: Mapped[AudioBookVersion | None] = relationship(back_populates="credits")
+    # or a talk (who gave it, who produced it: plan.md, stage 14)
+    talk_id: Mapped[int | None] = mapped_column(
+        ForeignKey("talks.id", ondelete="CASCADE", name="fk_credits_talk_id"), nullable=True, index=True
+    )
+    talk: Mapped[Talk | None] = relationship(back_populates="credits")
     checked_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
 
     @property
@@ -2640,6 +2705,8 @@ class Credit(Base):
             return self.audio_course.name
         if self.audio_book:
             return self.audio_book.name
+        if self.talk:
+            return self.talk.name
         return self.audio_book_version.book.name if self.audio_book_version else ""
 
 
@@ -2974,6 +3041,10 @@ class ExternalId(Base):
     audio_book_id: Mapped[int | None] = mapped_column(
         ForeignKey("audio_books.id", ondelete="CASCADE", name="fk_external_ids_audio_book_id"), nullable=True, index=True
     )
+    # or of a talk (plan.md, stage 14)
+    talk_id: Mapped[int | None] = mapped_column(
+        ForeignKey("talks.id", ondelete="CASCADE", name="fk_external_ids_talk_id"), nullable=True, index=True
+    )
 
     @property
     def url(self) -> str:
@@ -3167,7 +3238,7 @@ def make_engine(url: str | None = None) -> Engine:
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0058"
+SCHEMA_REVISION = "0059"
 
 
 def prepare_schema(engine: Engine) -> None:

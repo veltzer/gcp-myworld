@@ -50,6 +50,7 @@ for _module in (
     "outings",
     "loans",
     "activities",
+    "talks",
     "music",
     "graphs",
     "keeping",

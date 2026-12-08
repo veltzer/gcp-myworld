@@ -113,6 +113,11 @@ STAGES: tuple[Stage, ...] = (
         "stage 13: the smaller sets: music played, courses taught, the graph and its points, colors, calendars and backups",
         legacy.smaller_sets,
     ),
+    Stage(
+        "last",
+        "stage 14: the works left for the end: the video courses (audio courses marked video) and the talks",
+        legacy.last_works,
+    ),
 )
 
 

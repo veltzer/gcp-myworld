@@ -185,6 +185,11 @@ const SORTS = {
 		["name", "Activity", (d) => d.name, "asc"],
 		["where", "Where", (d) => d.location?.name, "asc"],
 	],
+	talks: [
+		["date", "When", (t) => t.date_sort, "desc"],
+		["name", "Name", (t) => t.name, "asc"],
+		["rating", "Rating", (t) => t.rating, "desc"],
+	],
 	"music-plays": [
 		["date", "When", (p) => p.date_sort, "desc"],
 		["artist", "Artist", (p) => p.artist, "asc"],

@@ -93,6 +93,7 @@ MINIMAL: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
     "activities": ({"name": "Piano"}, {"name": "Piano workout", "remark": "an hour"}),
     # of an activity of the user's, which minimal() adds first
     "activity-log": ({}, {"date": "2010-11-25", "remark": "rudiments"}),
+    "talks": ({"name": "Do schools kill creativity?"}, {"name": "Sir Ken Robinson: Do schools kill creativity?", "rating": 9}),
     "music-plays": ({"title": "Little Tracy"}, {"title": "Little Tracy", "artist": "Wynton Kelly", "date": "2011-04-24"}),
     "taught-courses": ({"name": "Programming"}, {"name": "Programming", "category": "Java"}),
     "graphs": ({"name": "progress"}, {"name": "openbook progress", "description": "lines of the book"}),

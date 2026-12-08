@@ -60,6 +60,7 @@ from myworld.models import (
     PersonRelationType,
     Read,
     RelationType,
+    Talk,
     TaughtCourse,
     User,
     UserWork,
@@ -495,7 +496,7 @@ def test_a_run_with_no_stage_reads_both_and_changes_nothing(
     assert out[0] == f"a fake MySQL into sqlite://, for {EMAIL} (account {owner_id})"
     assert (
         out[1]
-        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations, --films, --youtube, --courses, --books, --library, --activities, --smaller"
+        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations, --films, --youtube, --courses, --books, --library, --activities, --smaller, --last"
     )
     assert out[2] == "4 tables, 6 rows: 0 landed, 0 imported, 0 merged, 0 kept, 6 not here yet"
 
@@ -2652,6 +2653,154 @@ def test_a_dry_run_of_the_smaller_sets_adds_none(engine: Engine) -> None:
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(MusicPlay)) == 0
     assert became(engine, "TbMsHearing")[1][0] == LEGACY_LANDED
+
+
+# ─── stage 14: the works left for the end ────────────────────────────────────
+
+LAST_STAGE = [stage for stage in import_mysql.STAGES if stage.flag == "last"]
+
+# besides the old clips and courses of stages 8 and 9: a video course with its lecturer, maker and files; an audio
+# show, with who took part and its files; and the TED talk, which has no YouTube id, watched a second time and reviewed
+LAST: dict[str, list[dict[str, Any]]] = {
+    **TUBE,
+    "TbWkWorkType": [
+        *TUBE["TbWkWorkType"],
+        {"id": 5, "name": "audio show", "remark": None, "isVideo": 0, "isAudio": 1, "isLive": 0, "isText": 0, "isStudy": 1},
+        {"id": 13, "name": "video course", "remark": None, "isVideo": 1, "isAudio": 0, "isLive": 0, "isText": 0, "isStudy": 1},
+    ],
+    "TbWkWorkContribType": [*TUBE["TbWkWorkContribType"], {"id": 3, "slug": "part", "name": "Participant", "description": ""}],
+    "TbWkWork": [
+        *TUBE["TbWkWork"],
+        old_work(40, "Joy of Mathematics", typeId=13, length="44378.63", chapters=2),
+        old_work(41, "The Myth of Free Will", typeId=5, length="2435.00", size=900, chapters=2, languageId=144),
+    ],
+    "TbWkWorkExternal": [
+        *TUBE["TbWkWorkExternal"],
+        {"id": 5, "externalCode": "1411", "externalId": 2, "workId": 40},
+        {"id": 6, "externalCode": " hkjvWzJ2e3Q ", "externalId": 40, "workId": 41},
+    ],
+    "TbWkWorkContrib": [
+        *TUBE["TbWkWorkContrib"],
+        {"id": 3, "workId": 40, "organizationId": None, "personId": 3, "typeId": 2, "checkedDate": None},
+        {"id": 4, "workId": 40, "organizationId": 7, "personId": None, "typeId": 1, "checkedDate": None},
+        {"id": 5, "workId": 41, "organizationId": None, "personId": 2, "typeId": 3, "checkedDate": None},
+    ],
+    "TbWkWorkChapter": [
+        *TUBE["TbWkWorkChapter"],
+        {"id": 6, "ordinal": 1, "name": "/v/01.mp4", "workId": 40},
+        {"id": 7, "ordinal": 2, "name": "/v/02.mp4", "workId": 40},
+        {"id": 8, "ordinal": 1, "name": "/s/01.mp3", "workId": 41},
+        {"id": 9, "ordinal": 2, "name": "/s/02.mp3", "workId": 41},
+        {"id": 10, "ordinal": 2, "name": "/s/02.mp3", "workId": 41},
+    ],
+    "TbWkWorkView": [
+        *TUBE["TbWkWorkView"],
+        old_view(6, 21, "2012-02-02 10:00:00"),
+        old_view(7, 40, "2017-01-01 20:00:00"),
+        old_view(8, 41, "2018-01-01 20:00:00"),
+    ],
+    "TbWkWorkViewPerson": [
+        *TUBE["TbWkWorkViewPerson"],
+        {"id": 6, "viewId": 3, "viewerId": 1},
+        {"id": 7, "viewId": 6, "viewerId": 1},
+        {"id": 8, "viewId": 7, "viewerId": 1},
+        {"id": 9, "viewId": 8, "viewerId": 1},
+    ],
+    "TbWkWorkReview": [
+        *TUBE["TbWkWorkReview"],
+        old_review(5, 21, 6, "Fine", "2012-02-03 10:00:00"),
+        old_review(6, 40, 9, "Lovely", "2017-01-02 10:00:00"),
+    ],
+}
+
+
+def run_last(engine: Engine, *, dry_run: bool = False) -> int:
+    return import_mysql.import_mysql(engine, FakeSource(LAST), EMAIL, LAST_STAGE, dry_run=dry_run)
+
+
+@pytest.fixture(name="last")
+def fixture_last(engine: Engine, admin_id: int) -> None:
+    """The old works landed, with the stages before brought: what is left is the video course, the show and the TED talk."""
+    with Session(engine) as session:
+        session.add_all(
+            [
+                Person(owner_id=admin_id, first_name="Dana", surname="Levi", is_self=True),
+                Organization(owner_id=admin_id, name="The Teaching Company"),
+            ]
+        )
+        session.commit()
+    before = [*BEFORE_CLIPS, *CLIPS_AND_COURSES]
+    assert import_mysql.import_mysql(engine, FakeSource(LAST), EMAIL, before, dry_run=False) == 0
+
+
+@pytest.mark.usefixtures("last")
+def test_a_video_course_is_an_audio_course_marked_video(engine: Engine) -> None:
+    assert run_last(engine) == 0
+    with Session(engine) as session:
+        joy = session.scalars(select(AudioCourse).where(AudioCourse.name == "Joy of Mathematics")).one()
+        assert (joy.video, joy.great_courses_id, joy.minutes, joy.rating, joy.review) == (True, 1411, 740, 9, "Lovely")
+        assert ([p.name for p in joy.lecturers], [f.path for f in joy.files]) == (
+            ["Robert Greenberg"],
+            ["/v/01.mp4", "/v/02.mp4"],
+        )
+        assert [c.organization.name for c in joy.credits if c.organization] == ["The Teaching Company"]
+        assert not any(c.video for c in session.scalars(select(AudioCourse).where(AudioCourse.name != "Joy of Mathematics")))
+
+
+@pytest.mark.usefixtures("last")
+def test_a_talk_is_a_row_of_talks_and_watched_again_another(engine: Engine) -> None:
+    assert run_last(engine) == 0
+    with Session(engine) as session:
+        first, again, show = session.scalars(select(Talk).order_by(Talk.date_utcz)).all()
+        assert (first.name, first.kind, str(first.date_utcz), first.rating) == (
+            "A TED talk",
+            "video",
+            "2011-01-01 08:00:00",
+            None,
+        )
+        assert (again.name, str(again.date_utcz), again.rating, again.review) == ("A TED talk", "2012-02-02 08:00:00", 6, "Fine")
+        # the one watched again has its ids too, a row of its own
+        assert [e.code for e in first.external_ids] == [e.code for e in again.external_ids] == ["talk"]
+        assert (show.kind, show.minutes, show.size, show.parts, show.language) == ("show", 41, 900, 2, "en")
+        assert [(c.person.name if c.person else "", c.role.name) for c in show.credits] == [("Adel", "Participant")]
+        assert ([e.code for e in show.external_ids], [f.path for f in show.files]) == (
+            ["hkjvWzJ2e3Q"],
+            ["/s/01.mp3", "/s/02.mp3"],
+        )
+        assert (show.location and show.location.name, show.device and show.device.name) == ("Home", "Laptop")
+    assert became(engine, "TbWkWork")[41][:2] == (LEGACY_IMPORTED, "talks")
+    assert became(engine, "TbWkWorkView")[6][:2] == (LEGACY_IMPORTED, "talks")
+    assert became(engine, "TbWkWorkChapter")[10][:2] == (LEGACY_MERGED, "media_files")
+    for table in (
+        "TbWkWork",
+        "TbWkWorkExternal",
+        "TbWkWorkContrib",
+        "TbWkWorkChapter",
+        "TbWkWorkView",
+        "TbWkWorkViewPerson",
+        "TbWkWorkReview",
+    ):
+        assert LEGACY_LANDED not in {state for state, *_ in became(engine, table).values()}, table
+
+
+@pytest.mark.usefixtures("last")
+def test_the_last_works_again_change_nothing(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run_last(engine) == 0
+    capsys.readouterr()
+    assert run_last(engine) == 0
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Talk)) == 3
+    out = capsys.readouterr().out
+    assert "0 video courses added" in out
+    assert "0 talks added" in out
+
+
+@pytest.mark.usefixtures("last")
+def test_a_dry_run_of_the_last_works_adds_none(engine: Engine) -> None:
+    assert run_last(engine, dry_run=True) == 0
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Talk)) == 0
+    assert became(engine, "TbWkWork")[41][0] == LEGACY_LANDED
 
 
 def test_a_film_says_its_titles_its_people_and_how_it_is_known(app: webtest.TestApp, engine: Engine) -> None:

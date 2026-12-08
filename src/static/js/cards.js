@@ -325,6 +325,30 @@ function loggedActivityCard(item) {
 	return card;
 }
 
+// a talk watched or heard: when, who gave it, where it can be found again
+function talkCard(item) {
+	const people = item.made_by.filter((maker) => maker.view === "people");
+	const { card, list } = cardShell(item, [item.kind_name, ...people.map((p) => p.name)].join(" \u00b7 "));
+	detail(list, "When", formatDate(item));
+	for (const maker of item.made_by) {
+		linksDetail(list, maker.role, maker.view, [maker]);
+	}
+	if (item.rating !== null) {
+		detail(list, "Rating", `${item.rating}/${state.config.rating_max}`);
+	}
+	detail(list, "Review", item.review);
+	detail(list, "Reviewed", item.reviewed);
+	linksDetail(list, "Where", "locations", item.location ? [item.location] : []);
+	linksDetail(list, "Device", "devices", item.device ? [item.device] : []);
+	detail(list, "In", item.language ? languageName(item.language) : "");
+	detail(list, "Length", formatMinutes(item.minutes));
+	detail(list, "On other sites", item.external_ids.map((external) => external.label).join(", "));
+	detail(list, "Files", item.files.length ? String(item.files.length) : "");
+	detail(list, "Remark", item.remark);
+	websiteButton(card, item.url, "Where to watch or hear it");
+	return card;
+}
+
 // a track the user played: what its tags say, and when
 function musicPlayCard(item) {
 	const { card, list } = cardShell(item, [item.artist, item.album].filter(Boolean).join(" \u00b7 "));
@@ -447,6 +471,7 @@ function rallyCard(item) {
 
 function audioCourseCard(item) {
 	const { card, list } = cardShell(item, item.lecturers.map((p) => p.name).join(", "));
+	detail(list, "Kind", item.video ? "Video course" : "");
 	linksDetail(list, "Lecturer", "people", item.lecturers);
 	if (item.status === "in_progress") {
 		detail(list, "Status", ["In progress", item.progress].filter(Boolean).join(", "));
@@ -829,6 +854,7 @@ export const CARDS = {
 	websites: websiteCard,
 	activities: activityCard,
 	"activity-log": loggedActivityCard,
+	talks: talkCard,
 	"music-plays": musicPlayCard,
 	"taught-courses": taughtCourseCard,
 	graphs: graphCard,

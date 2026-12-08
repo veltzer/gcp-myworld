@@ -283,6 +283,7 @@ const WORLD_BODIES = {
 			great_courses_slug: value("great_courses_slug"),
 			audible_asin: value("audible_asin"),
 			link: value("link"),
+			video: form.elements.video.checked,
 			...(await pictureBody(form)),
 		};
 	},
@@ -360,6 +361,10 @@ const WORLD_BODIES = {
 	activities: async (form) => Object.fromEntries(["name", "remark"].map((name) => [name, form.elements[name].value])),
 	"activity-log": async (form) => ({
 		...Object.fromEntries(["activity_id", "date", "location_id", "remark"].map((name) => [name, form.elements[name].value])),
+		date_timezone: state.editing?.date_timezone || where(),
+	}),
+	talks: async (form) => ({
+		...Object.fromEntries(["name", "kind", "date", "rating", "review", "device_id", "location_id", "minutes", "language", "remark"].map((name) => [name, form.elements[name].value])),
 		date_timezone: state.editing?.date_timezone || where(),
 	}),
 	"music-plays": async (form) => ({

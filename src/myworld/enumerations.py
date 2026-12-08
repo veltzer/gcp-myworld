@@ -29,6 +29,7 @@ from myworld.models import (
     PersonType,
     Read,
     RelationType,
+    Talk,
     YouTubeVideo,
     organization_relation_types,
     organization_type_links,
@@ -84,6 +85,7 @@ def _type_links(what: str) -> Any:
                 select(FilmWatch.device_id.label("type_id")).where(FilmWatch.owner_id == flask.g.user.id),
                 select(YouTubeVideo.device_id.label("type_id")).where(YouTubeVideo.owner_id == flask.g.user.id),
                 select(Read.device_id.label("type_id")).where(Read.owner_id == flask.g.user.id),
+                select(Talk.device_id.label("type_id")).where(Talk.owner_id == flask.g.user.id),
             )
         )
     if what == "locations":
@@ -98,6 +100,7 @@ def _type_links(what: str) -> Any:
                 select(YouTubeVideo.location_id.label("type_id")).where(YouTubeVideo.owner_id == flask.g.user.id),
                 select(Read.location_id.label("type_id")).where(Read.owner_id == flask.g.user.id),
                 select(ActivityDone.location_id.label("type_id")).where(ActivityDone.owner_id == flask.g.user.id),
+                select(Talk.location_id.label("type_id")).where(Talk.owner_id == flask.g.user.id),
             )
         )
     if what == "person-organization-types":

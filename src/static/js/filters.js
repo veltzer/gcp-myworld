@@ -44,6 +44,7 @@ const VALUE_FILTERS = {
 		all: "All courses",
 		groups: [
 			["status", "Status", (c) => [c.date ? "Finished" : "In progress"]],
+			["kind", "Kind", (c) => [c.video ? "Video" : "Audio"]],
 			["device", "Device", (c) => named(c.device)],
 		],
 	},
@@ -158,6 +159,15 @@ const VALUE_FILTERS = {
 		groups: [
 			["person", "To", (l) => named(l.person)],
 			["returned", "Returned", (l) => [l.returned ? "Returned" : "Not returned"]],
+		],
+	},
+	talks: {
+		all: "All talks",
+		groups: [
+			["kind", "Kind", (t) => [t.kind_name]],
+			["by", "By", (t) => t.made_by.filter((maker) => maker.view === "people").map((maker) => maker.name)],
+			["device", "Device", (t) => named(t.device)],
+			["where", "Where", (t) => named(t.location)],
 		],
 	},
 	"music-plays": {

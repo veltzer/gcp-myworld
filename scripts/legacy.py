@@ -92,6 +92,7 @@ from myworld.models import (
     PersonType,
     Read,
     RelationType,
+    Talk,
     TaughtCourse,
     User,
     UserWork,
@@ -1455,7 +1456,7 @@ def _bring_film_watches(run: Run, films: dict[int, int], counts: dict[str, int])
             run.notes.append(f"viewing {old['id']} names no one who watched: it is yours")
 
 
-def _pair[W: (FilmWatch, YouTubeVideo, AudioCourse)](
+def _pair[W: (FilmWatch, YouTubeVideo, AudioCourse, Talk)](
     reviews: list[dict[str, Any]], watches: list[W]
 ) -> list[tuple[dict[str, Any], W | None]]:
     """
@@ -1630,7 +1631,7 @@ def _viewings(run: Run, works: set[int]) -> list[Landed]:
     )
 
 
-def _viewed(row: YouTubeVideo | AudioCourse | AudioBookListen, old: dict[str, Any], run: Run) -> None:
+def _viewed(row: YouTubeVideo | AudioCourse | AudioBookListen | Talk, old: dict[str, Any], run: Run) -> None:
     """A viewing said of a row: its date, device, location and language where the row says none."""
     when = old_time(old["endViewDate"])
     if row.date_utcz is None and when is not None:
@@ -1653,7 +1654,7 @@ def targets_cache(run: Run, table: str) -> dict[int, int]:
 
 def _bring_viewers(
     run: Run,
-    rows: dict[int, YouTubeVideo] | dict[int, AudioCourse] | dict[int, AudioBookListen] | dict[int, Read],
+    rows: dict[int, YouTubeVideo] | dict[int, AudioCourse] | dict[int, AudioBookListen] | dict[int, Read] | dict[int, Talk],
     counts: dict[str, int],
     *,
     company: Table | None = None,
@@ -1699,7 +1700,7 @@ def _bring_viewers(
         counts["companions added"] = len(others)
 
 
-def _bring_reviews[W: (YouTubeVideo, AudioCourse)](
+def _bring_reviews[W: (YouTubeVideo, AudioCourse, Talk)](
     run: Run, works: set[int], rows: dict[int, list[W]], make: Callable[[int], W], counts: dict[str, int]
 ) -> None:
     """
@@ -1870,16 +1871,19 @@ def youtube_clips(run: Run) -> dict[str, int]:
     return counts
 
 
-def _bring_courses(run: Run, counts: dict[str, int]) -> tuple[set[int], dict[int, AudioCourse]]:
+def _bring_courses(
+    run: Run, counts: dict[str, int], work_kind: str = COURSE_WORK_KIND, *, video: bool = False
+) -> tuple[set[int], dict[int, AudioCourse]]:
     """
-    The old works that are audio courses: each is the course here of its
+    The old works that are audio courses (or of work_kind: video courses,
+    marked video): each is the course here of its
     Great Courses id, or of its name (COURSES_BY_HAND, else the same name),
     which gets what it lacks, or a new one. Its id at The Great Courses is
     merged into it, and its other ids are rows of external_ids. The old
     works, and old work id -> its course, of those brought now.
     """
     session, owner = run.session, run.owner
-    kind = _old_id_of(run, "TbWkWorkType", COURSE_WORK_KIND)
+    kind = _old_id_of(run, "TbWkWorkType", work_kind)
     great = _old_id_of(run, "TbExternalType", GREAT_COURSES_KIND)
     kinds, languages = targets(run, "TbExternalType"), _languages(run)
     works = [(row_id, data) for row_id, data in landed(run, "TbWkWork") if data["typeId"] == kind]
@@ -1904,7 +1908,7 @@ def _bring_courses(run: Run, counts: dict[str, int]) -> tuple[set[int], dict[int
         minutes = round(float(old["length"]) / 60) if old["length"] else None
         language = None if old["languageId"] is None else languages[old["languageId"]]
         if course is None:
-            course = AudioCourse(owner_id=owner.id, name=old["name"], great_courses_id=number)
+            course = AudioCourse(owner_id=owner.id, name=old["name"], great_courses_id=number, video=video)
             session.add(course)
             added.add(old["id"])
             counts["courses added"] += 1
@@ -1914,6 +1918,8 @@ def _bring_courses(run: Run, counts: dict[str, int]) -> tuple[set[int], dict[int
         else:
             if names.key(course.name) != names.key(old["name"]):
                 run.notes.append(f"course {old['id']} ({old['name']}) is {course.name} here")
+            if course.video != video:
+                run.notes.append(f"course {old['id']} ({old['name']}) is a {work_kind}, and {course.name} here is not marked so")
             if number is not None and course.great_courses_id not in (None, number):
                 run.notes.append(
                     f"course {old['id']} ({old['name']}): Great Courses id {number} there, {course.great_courses_id} here"
@@ -2053,9 +2059,14 @@ def audio_courses(run: Run) -> dict[str, int]:
     (a course heard twice); its review is the rating and review of the
     hearing it is of.
     """
+    return _courses(run, COURSE_WORK_KIND, video=False)
+
+
+def _courses(run: Run, work_kind: str, *, video: bool) -> dict[str, int]:
+    """The courses of an old kind of work, audio or video, as audio_courses says."""
     session, owner = run.session, run.owner
     counts: dict[str, int] = {}
-    works, courses = _bring_courses(run, counts)
+    works, courses = _bring_courses(run, counts, work_kind, video=video)
     _bring_course_credits(run, courses, counts)
     _bring_course_files(run, courses, counts)
     of_work: dict[int, list[AudioCourse]] = {work: [course] for work, course in courses.items()}
@@ -2076,6 +2087,7 @@ def audio_courses(run: Run) -> dict[str, int]:
             parts=first.parts,
             language=first.language,
             lecturers=list(first.lecturers),
+            video=first.video,
         )
         session.add(second)
         return second
@@ -2781,6 +2793,183 @@ def activity_log(run: Run) -> dict[str, int]:
     counts["of no time"] = sum(1 for _row_id, row in done if row.date_utcz is None)
     session.expire_all()
     return counts
+
+
+# ─── stage 14: the works left for the end ────────────────────────────────────
+
+VIDEO_COURSE_WORK_KIND = "video course"
+# the old kinds of work that are talks -> the kind of talk here
+TALK_WORK_KINDS = {"video clip": "video", "audio lecture": "lecture", "audio show": "show", "audio essay": "essay"}
+
+
+def last_works(run: Run) -> dict[str, int]:
+    """
+    Stage 14 of the plan: the works left for the end. The video courses
+    are audio courses marked video, brought as the audio courses were
+    (stage 9); the talks (TED and conference talks, lectures, shows and an
+    essay heard) are rows of talks.
+    """
+    counts = {f"video {key}": value for key, value in _courses(run, VIDEO_COURSE_WORK_KIND, video=True).items()}
+    counts.update(_talks(run))
+    run.session.expire_all()
+    return counts
+
+
+def _talks(run: Run) -> dict[str, int]:
+    """
+    The talks: each old work a talk, with its length, size, parts and
+    language, who made it (credits), its ids on other sites and its files.
+    Its first viewing is the talk's date, where and on what; another is a
+    talk of its own, the same talk again. Its reviews are the rating and
+    review of the viewing each is of.
+    """
+    session, owner = run.session, run.owner
+    counts: dict[str, int] = {}
+    kinds = {
+        data["id"]: TALK_WORK_KINDS[data["name"]]
+        for _row_id, data in _all_landed(run, "TbWkWorkType")
+        if data["name"] in TALK_WORK_KINDS
+    }
+    languages = _languages(run)
+    works = [(row_id, old) for row_id, old in landed(run, "TbWkWork") if old["typeId"] in kinds]
+    talks: dict[int, Talk] = {}
+    for _row_id, old in works:
+        if old["languageId"] is not None and old["languageId"] not in languages:
+            raise LegacyError(f"TbWkWork {old['id']}: its language is not here yet (run --reference first)")
+        talk = Talk(
+            owner_id=owner.id,
+            kind=kinds[old["typeId"]],
+            name=" ".join(old["name"].split()),
+            minutes=round(float(old["length"]) / 60) or None if old["length"] else None,
+            size=old["size"],
+            parts=old["chapters"],
+            language=None if old["languageId"] is None else languages[old["languageId"]],
+        )
+        session.add(talk)
+        talks[old["id"]] = talk
+    session.flush()
+    settle_many(run, LEGACY_IMPORTED, Talk.__tablename__, [(row_id, talks[old["id"]].id, "") for row_id, old in works])
+    counts["talks added"] = len(works)
+    _bring_talk_credits(run, talks, counts)
+    _bring_talk_ids(run, talks, counts)
+    _bring_talk_files(run, talks, counts)
+    of_work: dict[int, list[Talk]] = {work: [talk] for work, talk in talks.items()}
+
+    def again(work: int) -> Talk:
+        """The talk of an old work watched again: a row of its own, with its credits and ids."""
+        first = talks[work]
+        copy = Talk(
+            owner_id=owner.id,
+            kind=first.kind,
+            name=first.name,
+            minutes=first.minutes,
+            size=first.size,
+            parts=first.parts,
+            language=first.language,
+            credits=[
+                Credit(
+                    owner_id=owner.id,
+                    role_id=c.role_id,
+                    person_id=c.person_id,
+                    organization_id=c.organization_id,
+                    checked_at=c.checked_at,
+                )
+                for c in first.credits
+            ],
+            external_ids=[ExternalId(owner_id=owner.id, kind_id=e.kind_id, code=e.code) for e in first.external_ids],
+        )
+        session.add(copy)
+        return copy
+
+    views = _viewings(run, set(talks))
+    of_view: dict[int, Talk] = {}
+    merged: list[tuple[int, int]] = []
+    seen: list[tuple[int, int]] = []
+    for row_id, old in views:
+        work = old["workId"]
+        used = {id(row) for row in of_view.values()}
+        row = next((r for r in of_work[work] if id(r) not in used), None)
+        if row is None:
+            row = again(work)
+            of_work[work].append(row)
+            seen.append((row_id, old["id"]))
+        else:
+            merged.append((row_id, old["id"]))
+        _viewed(row, old, run)
+        of_view[old["id"]] = row
+    session.flush()
+    settle_many(run, LEGACY_MERGED, Talk.__tablename__, [(row_id, of_view[view].id, "") for row_id, view in merged])
+    settle_many(run, LEGACY_IMPORTED, Talk.__tablename__, [(row_id, of_view[view].id, "") for row_id, view in seen])
+    counts["viewings"] = len(views)
+    counts["talks watched again"] = len(seen)
+    _bring_viewers(run, dict(of_view), counts)
+    _bring_reviews(run, set(talks), of_work, again, counts)
+    return counts
+
+
+def _bring_talk_credits(run: Run, talks: dict[int, Talk], counts: dict[str, int]) -> None:
+    """Who made the talks: each old credit a credit of the talk, of the person or else the organization, in its role."""
+    session, owner = run.session, run.owner
+    people, organizations, roles = targets(run, "TbIdPerson"), targets(run, "TbOrganization"), targets(run, "TbWkWorkContribType")
+    made: list[tuple[int, Credit]] = []
+    for row_id, old in _of_works(run, "TbWkWorkContrib", set(talks)):
+        person, organization = people.get(old["personId"] or 0), organizations.get(old["organizationId"] or 0)
+        if old["typeId"] not in roles or (person is None and organization is None):
+            raise LegacyError(
+                f"TbWkWorkContrib {old['id']}: its person, organization or role is not here yet (run the stages before)"
+            )
+        credit = Credit(
+            owner_id=owner.id,
+            role_id=roles[old["typeId"]],
+            person_id=person,
+            organization_id=None if person is not None else organization,
+            talk=talks[old["workId"]],
+            checked_at=dt.datetime.fromisoformat(old["checkedDate"]) if old["checkedDate"] else None,
+        )
+        session.add(credit)
+        made.append((row_id, credit))
+    session.flush()
+    settle_many(run, LEGACY_IMPORTED, Credit.__tablename__, [(row_id, credit.id, "") for row_id, credit in made])
+    counts["talk credits added"] = len(made)
+
+
+def _bring_talk_ids(run: Run, talks: dict[int, Talk], counts: dict[str, int]) -> None:
+    """The ids the talks have on other sites (TED, the address of a video or a download): each a row of external_ids."""
+    session, owner = run.session, run.owner
+    kinds = targets(run, "TbExternalType")
+    ids: list[tuple[int, ExternalId]] = []
+    for row_id, old in _of_works(run, "TbWkWorkExternal", set(talks)):
+        if old["externalId"] not in kinds:
+            raise LegacyError(f"TbWkWorkExternal {old['id']}: its kind of id is not here yet (run --reference first)")
+        external = ExternalId(owner_id=owner.id, kind_id=kinds[old["externalId"]], code=old["externalCode"].strip())
+        talks[old["workId"]].external_ids.append(external)
+        ids.append((row_id, external))
+    session.flush()
+    settle_many(run, LEGACY_IMPORTED, ExternalId.__tablename__, [(row_id, external.id, "") for row_id, external in ids])
+    counts["talk ids added"] = len(ids)
+
+
+def _bring_talk_files(run: Run, talks: dict[int, Talk], counts: dict[str, int]) -> None:
+    """The files of the talks, from their old chapters: each part and path once, a row of media_files; a repeat is merged into it."""
+    session = run.session
+    have: dict[tuple[int, int, str], MediaFile] = {}
+    added: list[tuple[int, MediaFile]] = []
+    merged: list[tuple[int, MediaFile]] = []
+    for row_id, old in _of_works(run, "TbWkWorkChapter", set(talks)):
+        talk = talks[old["workId"]]
+        key = (old["workId"], old["ordinal"], old["name"] or "")
+        file = have.get(key)
+        if file is None:
+            file = MediaFile(owner_id=run.owner.id, position=key[1], path=key[2])
+            talk.files.append(file)
+            have[key] = file
+            added.append((row_id, file))
+        else:
+            merged.append((row_id, file))
+    session.flush()
+    settle_many(run, LEGACY_IMPORTED, MediaFile.__tablename__, [(row_id, file.id, "") for row_id, file in added])
+    settle_many(run, LEGACY_MERGED, MediaFile.__tablename__, [(row_id, file.id, "") for row_id, file in merged])
+    counts.update({"talk files added": len(added), "talk file repeats merged": len(merged)})
 
 
 def _bring_keyed[T](

@@ -46,6 +46,7 @@ from myworld.models import (
     MUSEUM_VISIT,
     RATING_MAX,
     RATING_MIN,
+    TALK_KINDS,
     YOUTUBE_ID_LENGTH,
     Activity,
     ActivityDone,
@@ -107,6 +108,7 @@ from myworld.models import (
     RelationType,
     Skill,
     SpokenLanguage,
+    Talk,
     TaughtCourse,
     Trip,
     Visit,
@@ -412,6 +414,7 @@ def audio_course_json(course: AudioCourse) -> dict[str, Any]:
         "great_courses_slug": course.great_courses_slug,
         "audible_asin": course.audible_asin,
         "link": course.link,
+        "video": course.video,
         "url": _course_url(course),
         "image": image_url(course.image_id),
     }
@@ -1161,6 +1164,57 @@ def backup_json(backup: Backup) -> dict[str, Any]:
     return {"id": backup.id, "name": backup.name, "at": f"{backup.at_utcz:%Y-%m-%dT%H:%M:%S}", "remark": backup.remark}
 
 
+def _credits_json(made: list[Credit]) -> list[dict[str, Any]]:
+    """Who made a work: each person or organization credited, with what they did, and the page they are on."""
+    return [
+        {
+            "id": credit.person_id or credit.organization_id,
+            "name": credit.person.name if credit.person else credit.organization.name if credit.organization else "",
+            "role": credit.role.name,
+            "view": "people" if credit.person_id else "organizations",
+        }
+        for credit in sorted(made, key=lambda credit: credit.id)
+    ]
+
+
+def _external_ids_json(external_ids: list[ExternalId]) -> list[dict[str, Any]]:
+    """A row's ids on other sites, each with the page it has there."""
+    return [
+        {"kind": external.kind.name, "label": external.kind.label, "code": external.code, "url": external.url}
+        for external in sorted(external_ids, key=lambda external: (external.kind_id, external.id))
+    ]
+
+
+def talk_json(talk: Talk) -> dict[str, Any]:
+    """A talk watched or heard: what, when, where, who gave it, its ids and files."""
+    ids = _external_ids_json(talk.external_ids)
+    return {
+        "id": talk.id,
+        "name": talk.name,
+        "kind": talk.kind,
+        "kind_name": TALK_KINDS.get(talk.kind, talk.kind),
+        **date_json(talk),
+        "date_timezone": talk.date_timezone,
+        "rating": talk.rating,
+        "review": talk.review,
+        "reviewed": _local_day(talk.reviewed_utcz, talk.date_timezone),
+        "device": _ref(talk.device),
+        "device_id": talk.device_id,
+        "location": _ref(talk.location),
+        "location_id": talk.location_id,
+        "language": talk.language or "",
+        "minutes": talk.minutes,
+        "size": talk.size,
+        "parts": talk.parts,
+        "remark": talk.remark,
+        "made_by": _credits_json(talk.credits),
+        "external_ids": ids,
+        # where it can be watched or heard: the page of its first id that has one
+        "url": next((external["url"] for external in ids if external["url"].startswith(("https://", "http://"))), ""),
+        "files": [file.path for file in talk.files],
+    }
+
+
 def website_json(website: Website) -> dict[str, Any]:
     return {"id": website.id, "name": website.name, "url": website.url, "topic": website.topic, "remark": website.remark}
 
@@ -1558,6 +1612,23 @@ def _rows_of_user[T](model: type[T]) -> list[T]:
     """Every row of a model of the user's."""
     table: Any = model
     return list(flask.g.db.scalars(select(table).where(table.owner_id == flask.g.user.id)))
+
+
+@bp.route("/api/talks", methods=["GET"])
+@auth.login_required
+def api_talks() -> flask.Response:
+    """Every talk the user watched or heard, newest first."""
+    query = (
+        select(Talk)
+        .where(Talk.owner_id == flask.g.user.id)
+        .options(
+            selectinload(Talk.device),
+            selectinload(Talk.location),
+            selectinload(Talk.credits).selectinload(Credit.person),
+            selectinload(Talk.credits).selectinload(Credit.role),
+        )
+    )
+    return flask.jsonify(_newest_first([talk_json(t) for t in flask.g.db.scalars(query)]))
 
 
 @bp.route("/api/music-plays", methods=["GET"])
@@ -2036,7 +2107,8 @@ def _apply_dates(
     | Lecture
     | Rally
     | ActivityDone
-    | MusicPlay,
+    | MusicPlay
+    | Talk,
     body: dict[str, Any],
 ) -> None:
     """
@@ -2343,6 +2415,8 @@ def _apply_audio_course(course: AudioCourse, body: dict[str, Any]) -> None:
     course.link = text(body, "link")
     if course.link and not course.link.startswith(("https://", "http://")):
         raise ApiError(400, "link: expected an http(s) URL")
+    if "video" in body:
+        course.video = bool(body["video"])
     apply_image(course, body)
     _apply_dates(course, body)
 
@@ -2404,6 +2478,23 @@ def _unique_name(model: Any, row: Any, name: str, where: str, *also: Any) -> Non
     ).first()
     if clash is not None:
         raise ApiError(409, f"{name} is already in {where}")
+
+
+def _apply_talk(talk: Talk, body: dict[str, Any]) -> None:
+    talk.name = text(body, "name", required=True)
+    kind = text(body, "kind") or "video"
+    if kind not in TALK_KINDS:
+        raise ApiError(400, f"kind: one of {', '.join(TALK_KINDS)}")
+    talk.kind = kind
+    talk.rating = opt_int(body, "rating", RATING_MIN, RATING_MAX)
+    talk.review = text(body, "review")
+    talk.device = owned_ref(body, "device_id", Device, "device")
+    talk.location = owned_ref(body, "location_id", Location, "location")
+    if "language" in body:
+        talk.language = _language(body)
+    talk.minutes = opt_int(body, "minutes", 1, 100_000)
+    talk.remark = text(body, "remark")
+    _apply_dates(talk, body)
 
 
 def _apply_music_play(play: MusicPlay, body: dict[str, Any]) -> None:
@@ -3335,6 +3426,7 @@ VIEWS: dict[str, _View] = {
     "websites": _View(Website, _apply_website, website_json),
     "activities": _View(Activity, _apply_activity, activity_json),
     "activity-log": _View(ActivityDone, _apply_activity_done, activity_done_json),
+    "talks": _View(Talk, _apply_talk, talk_json),
     "music-plays": _View(MusicPlay, _apply_music_play, music_play_json),
     "taught-courses": _View(TaughtCourse, _apply_taught_course, taught_course_json),
     "graphs": _View(Graph, _apply_graph, graph_json),

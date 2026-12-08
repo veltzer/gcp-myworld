@@ -4098,3 +4098,14 @@ def test_colors_graphs_and_backups(app: webtest.TestApp) -> None:
     app.post_json("/api/music-plays", {"artist": "Wynton Kelly"}, status=400)
     play = app.post_json("/api/music-plays", {"path": "/music/a/untitled.mp3"}, status=201).json
     assert play["name"] == "untitled.mp3"
+
+
+def test_a_talk_and_a_video_course(app: webtest.TestApp) -> None:
+    """A talk is of a kind, watched or heard; an audio course can be a video course."""
+    sign_in(app)
+    talk = app.post_json("/api/talks", {"name": "The Myth of Free Will", "kind": "show", "date": "2018-01-01"}, status=201).json
+    assert (talk["kind"], talk["kind_name"], talk["made_by"], talk["url"], talk["files"]) == ("show", "Audio show", [], "", [])
+    app.post_json("/api/talks", {"name": "A talk", "kind": "podcast"}, status=400)
+    course = app.post_json("/api/audio-courses", {"name": "Joy of Mathematics", "video": True}, status=201).json
+    assert course["video"] is True
+    assert app.put_json(f"/api/audio-courses/{course['id']}", {"name": "Joy of Mathematics"}).json["video"] is True

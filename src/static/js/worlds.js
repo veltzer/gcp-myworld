@@ -42,6 +42,8 @@ export const WORLDS = {
 	activities: ["Activities", "/api/activities", "activity", "Activities"],
 	"activity-log": ["Activity log", "/api/activity-log", "logged activity", "Activity log"],
 	// the smaller sets of the old database: music played, courses taught, graphs, colors, calendars, backups
+	// a talk watched or heard that is no YouTube video and no course: TED, a conference, a radio show
+	talks: ["Talks", "/api/talks", "talk", "Talks"],
 	"music-plays": ["Music played", "/api/music-plays", "music play", "Music played"],
 	"taught-courses": ["Courses taught", "/api/taught-courses", "taught course", "Courses taught"],
 	graphs: ["Graphs", "/api/graphs", "graph", "Graphs"],

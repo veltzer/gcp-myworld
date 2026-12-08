@@ -235,6 +235,14 @@ By dataset: the key is the page's name in the app (`#book`) and what
 - `activity-log-places`: every logged activity says where it was done.
 - `activities-done`: every activity was done at least once.
 
+### Talks (`talks`)
+
+- `talk-speakers`: every talk credits at least one person (who gave it,
+  read it or took part); many old ones say it only in their name.
+- `talk-dates`: every talk says when it was watched or heard.
+- `talk-pages`: every talk has an id on another site that leads to a page
+  (its TED talk, the address it was at).
+
 ### Music played (`music-plays`)
 
 - `music-play-titles`: every track played has a title (some files the old
