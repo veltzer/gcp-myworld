@@ -167,7 +167,8 @@ def summary(title: str, lang: str = "en") -> dict[str, Any] | None:
         found: dict[str, Any] = json.loads(get(SUMMARY.format(lang=lang) + urllib.parse.quote(title.replace(" ", "_"))))
         found["lang"] = lang
     except urllib.error.HTTPError as e:
-        if e.code == 404:
+        # 404: no such article; 400: no title Wikipedia takes ("PS3/Desktop")
+        if e.code in (400, 404):
             return None
         raise
     else:
@@ -431,6 +432,15 @@ def search(query: str, lang: str = "en", limit: int = 5) -> list[str]:
     return [hit["title"] for hit in json.loads(get(f"{API.format(lang=lang)}?{params}"))["query"]["search"]]
 
 
+# words too common to tell a device by ("Prime TV" is not "Sky Open (TV channel)")
+COMMON_WORDS = frozenset({"tv", "hd", "on", "at", "of", "the", "new", "my", "location", "player", "players", "mp3", "media"})
+
+
+def _words(text: str) -> set[str]:
+    """The words of a name that tell it apart, any case ("Samsung", "s25")."""
+    return set(re.findall(r"\w+", text.casefold())) - COMMON_WORDS
+
+
 def device_picture(device: Device, overrides: dict[str, tuple[str, str]]) -> tuple[dict[str, Any], str] | None:
     """(article, file) for a device: --title's article, else the first about a device its name is or search finds, with a free photo."""
     pointed = named(overrides, "device", device.name)
@@ -441,7 +451,12 @@ def device_picture(device: Device, overrides: dict[str, tuple[str, str]]) -> tup
         found = summary(title)
         if found is None or found.get("type") != "standard":
             continue
-        if not DEVICE.search(found.get("description", "") + " " + found.get("extract", "")[:300]):
+        if title == device.name:
+            if not DEVICE.search(found.get("description", "") + " " + found.get("extract", "")[:300]):
+                continue
+        elif not (DEVICE.search(found.get("description", "")) and _words(title) & _words(device.name)):
+            # one search finds is taken only when it says it is a device and shares a word of its name
+            # ("Samsung Galaxy S25" for "Samsung S25"), not a person or a show its text mentions one in
             continue
         chosen = picture(found, is_country=False)
         if chosen and free(found, chosen):
