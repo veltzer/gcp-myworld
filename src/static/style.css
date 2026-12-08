@@ -501,7 +501,10 @@ button.with-icon .login-icon,
 	border: 1px solid var(--line);
 	border-radius: 14px;
 	cursor: pointer;
-	transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+	transition:
+		border-color 0.15s,
+		box-shadow 0.15s,
+		transform 0.1s;
 }
 
 .method img {
@@ -576,7 +579,9 @@ button.with-icon .login-icon,
 	padding: 0.65rem 0.8rem;
 	font-weight: 400;
 	border-radius: 10px;
-	transition: border-color 0.15s, box-shadow 0.15s;
+	transition:
+		border-color 0.15s,
+		box-shadow 0.15s;
 }
 
 .field input:focus {
@@ -622,7 +627,9 @@ button.primary {
 	background: linear-gradient(135deg, #4f46e5, #2563eb);
 	border-color: transparent;
 	box-shadow: 0 6px 16px rgb(37 99 235 / 25%);
-	transition: transform 0.1s, box-shadow 0.15s;
+	transition:
+		transform 0.1s,
+		box-shadow 0.15s;
 }
 
 button.primary:hover {
@@ -1023,7 +1030,10 @@ button.danger {
 	padding: 0.35rem 1.6rem 0.35rem 0.7rem;
 	border: 1px solid var(--line);
 	border-radius: 6px;
-	background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 10l5 5 5-5z' fill='%236b7280'/%3E%3C/svg%3E") right 0.3rem center / 18px no-repeat;
+	background:
+		var(--surface)
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 10l5 5 5-5z' fill='%236b7280'/%3E%3C/svg%3E")
+		right 0.3rem center / 18px no-repeat;
 	color: var(--ink);
 	text-align: left;
 	white-space: nowrap;
@@ -1841,13 +1851,21 @@ a.stat-tile:hover {
 	place-items: center;
 	/* it adds something: red, as everything that changes things */
 	background: var(--danger);
-	box-shadow: 0 3px 5px -1px rgb(0 0 0 / 20%), 0 6px 10px rgb(0 0 0 / 14%), 0 1px 18px rgb(0 0 0 / 12%);
-	transition: box-shadow 0.2s, transform 0.2s;
+	box-shadow:
+		0 3px 5px -1px rgb(0 0 0 / 20%),
+		0 6px 10px rgb(0 0 0 / 14%),
+		0 1px 18px rgb(0 0 0 / 12%);
+	transition:
+		box-shadow 0.2s,
+		transform 0.2s;
 	z-index: 10;
 }
 
 .fab:hover {
-	box-shadow: 0 5px 5px -3px rgb(0 0 0 / 20%), 0 8px 10px 1px rgb(0 0 0 / 14%), 0 3px 14px 2px rgb(0 0 0 / 12%);
+	box-shadow:
+		0 5px 5px -3px rgb(0 0 0 / 20%),
+		0 8px 10px 1px rgb(0 0 0 / 14%),
+		0 3px 14px 2px rgb(0 0 0 / 12%);
 	transform: translateY(-1px);
 }
 
@@ -1865,7 +1883,9 @@ a.stat-tile:hover {
 	border-radius: 28px;
 	background: var(--surface);
 	color: var(--ink);
-	box-shadow: 0 11px 15px -7px rgb(0 0 0 / 20%), 0 24px 38px 3px rgb(0 0 0 / 14%);
+	box-shadow:
+		0 11px 15px -7px rgb(0 0 0 / 20%),
+		0 24px 38px 3px rgb(0 0 0 / 14%);
 }
 
 .dialog::backdrop {
@@ -2411,7 +2431,6 @@ button.text.check-toggle {
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
-
 
 .import-runs td.pass {
 	color: var(--pass);
