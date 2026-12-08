@@ -67,7 +67,9 @@ def main() -> int:
         warnings.simplefilter("ignore")
         app = create_app(engine)
     client = app.test_client()
-    with client.session_transaction() as cookie:
+    # asked on the site's own name, as a browser asks: another is sent there (redirect_to_canonical_host)
+    base = f"https://{app.config['CANONICAL_HOST'] or 'localhost'}"
+    with client.session_transaction(base_url=base) as cookie:
         cookie["login_id"] = login_id
     print(f"{'path':<28} {'fastest ms':>10} {'median ms':>10} {'kB':>8} {'statements':>10}")
     rows = []
@@ -77,7 +79,7 @@ def main() -> int:
         for _ in range(max(1, args.repeat)):
             statements[0] = 0
             start = time.perf_counter()
-            response = client.get(path)
+            response = client.get(path, base_url=base)
             times.append((time.perf_counter() - start) * 1000)
             size, made, status = len(response.data), statements[0], response.status_code
         rows.append((path, min(times), statistics.median(times), size, made, status))
