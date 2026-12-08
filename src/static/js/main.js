@@ -79,9 +79,9 @@ export async function libraryPage() {
 				return;
 			}
 			body.title = titles[0].title;
-			body.title_locale = titles[0].locale;
+			body.title_language = titles[0].language;
 			body.titles = titles.slice(1);
-			body.original_locale = $("book-original").value;
+			body.original_language = $("book-original").value;
 		}
 		// where the user is with it, their rating and review: those of each reading
 		body.reads = readsValues();

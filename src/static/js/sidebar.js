@@ -12,7 +12,7 @@ const NAV_GROUPS = [
 	["Yours", ["concerts", "museums", "audio-courses", "audio-books-heard", "audio-book-listens", "podcasts-heard", "episodes-heard", "film-watches", "series-watches", "youtube", "chess", "certifications", "courses", "jobs", "degrees", "spoken-languages", "skills", "trips", "lectures", "rallies", "loans", "websites"]],
 	["Your people", ["people", "groups", "organizations"]],
 	["Your types", ["organization-types", "person-types", "relation-types", "person-relation-types", "person-organization-types", "devices"]],
-	["Shared by everyone", ["places", "podcasts", "podcast-episodes", "audio-books", "audio-book-versions", "films", "series", "cities", "countries", "currencies", "place-kinds", "visit-types", "locales"]],
+	["Shared by everyone", ["places", "podcasts", "podcast-episodes", "audio-books", "audio-book-versions", "films", "series", "cities", "countries", "currencies", "place-kinds", "visit-types", "languages"]],
 ];
 
 function sideLink(label, key, open) {
@@ -110,7 +110,7 @@ export async function loadCounts() {
 		concerts: "concerts", museums: "museum_visits", "audio-courses": "audio_courses", "audio-books-heard": "audio_books_heard", "audio-book-listens": "audio_book_listens", "audio-books": "audio_books", "audio-book-versions": "audio_book_versions", "podcasts-heard": "podcasts_heard", "episodes-heard": "episodes_heard", podcasts: "podcasts", "podcast-episodes": "podcast_episodes", films: "films", "film-watches": "film_watches", series: "series", "series-watches": "series_watches", youtube: "youtube_videos", chess: "chess_games", certifications: "certifications", courses: "courses", jobs: "jobs", degrees: "degrees", "spoken-languages": "spoken_languages", skills: "skills", trips: "trips", lectures: "lectures", rallies: "rallies", loans: "loans", websites: "websites",
 		places: "places", cities: "cities", countries: "countries", currencies: "currencies", people: "people", groups: "groups", organizations: "organizations", "organization-types": "organization_types",
 		"person-types": "person_types", "relation-types": "relation_types", "person-relation-types": "person_relation_types",
-		"person-organization-types": "person_organization_types", devices: "devices", locales: "locales",
+		"person-organization-types": "person_organization_types", devices: "devices", languages: "languages",
 		"place-kinds": "place_kinds", "visit-types": "visit_types",
 	};
 	for (const [view, key] of Object.entries(keys)) {

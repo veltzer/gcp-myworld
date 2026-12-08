@@ -264,18 +264,18 @@
 					<!-- sent with the form: the first title and its language (what the work is known by),
 					     and a book's author text, made from its authors (below) -->
 					<input type="hidden" name="title">
-					<input type="hidden" name="title_locale">
+					<input type="hidden" name="title_language">
 					<input type="hidden" name="creator">
 				</div>
 				<div class="row adder" id="book-title-row" hidden>
-					<label title="The language of the title, chosen by its letters as you type (a Hebrew title is Hebrew)">Language <select id="book-title-locale" data-locales aria-label="Language of the title to add" title="The language of the title, chosen by its letters as you type (a Hebrew title is Hebrew)"></select></label>
+					<label title="The language of the title, chosen by its letters as you type (a Hebrew title is Hebrew)">Language <select id="book-title-language" data-languages aria-label="Language of the title to add" title="The language of the title, chosen by its letters as you type (a Hebrew title is Hebrew)"></select></label>
 					<label title="A title of the book in the language chosen: Enter or Add adds it to Titles" class="wide">Title <input id="book-title-text" dir="auto" placeholder="The book's title in this language (one per language): Enter adds it"></label>
 					<button type="button" class="danger" id="book-title-add">Add</button>
 				</div>
 				<div class="row">
 					<label title="Who wrote the book, each one of People; add a new one on the People page" class="wide">Authors <select id="book-authors" multiple data-chips="people" data-field="authors" data-placeholder="Type a person (a book's authors, any number)"><option value=""></option></select></label>
 					<label title="The year the book was released in (negative before the common era, -375 is 375 BCE); the pencil lets you change it">Year released <input name="year" type="number" min="-3000" max="3000" placeholder="The year it came out" title="The year the book was released in (negative before the common era, -375 is 375 BCE); the pencil lets you change it"></label>
-					<label title="The language the book was first written in (Dune: English, whatever you read it in); the pencil lets you change it">Original language <select id="book-original" data-locales data-blank="Not known" title="The language the book was first written in (Dune: English, whatever you read it in); the pencil lets you change it"></select></label>
+					<label title="The language the book was first written in (Dune: English, whatever you read it in); the pencil lets you change it">Original language <select id="book-original" data-languages data-blank="Not known" title="The language the book was first written in (Dune: English, whatever you read it in); the pencil lets you change it"></select></label>
 				</div>
 				<div class="row">
 					<label title="The book's covers: the first is the one its card shows. + adds a cover, − takes one away" class="wide">Covers <span class="chips pictures" id="add-pictures" data-pictures="many" data-what="cover"></span></label>
@@ -293,7 +293,7 @@
 					<div class="row">
 						<label title="Where you are with this reading: want to read it, reading it, read it, or gave it up">Status <select id="book-read-status" data-first aria-label="Status of the reading" title="Where you are with this reading: want to read it, reading it, read it, or gave it up"></select></label>
 						<label title="Your rating of the book at this reading, from 1 (worst) to 10 (best); empty when you have not rated it">Rating <input id="book-read-rating" type="number" title="Your rating of the book at this reading, from 1 (worst) to 10 (best); empty when you have not rated it"></label>
-						<label title="The language you read it in">In <select id="book-read-locale" data-locales data-blank="Not said" aria-label="Language of the reading" title="The language you read it in"></select></label>
+						<label title="The language you read it in">In <select id="book-read-language" data-languages data-blank="Not said" aria-label="Language of the reading" title="The language you read it in"></select></label>
 					</div>
 					<div class="row">
 						<label title="The day you started this reading; leave it empty when you do not know">Started <input id="book-read-started" type="date" title="The day you started this reading; leave it empty when you do not know"></label>
@@ -308,7 +308,7 @@
 					<label title="The languages you own the book in: one for each language you have a copy in; with none, you own no copy. + adds a language, − takes one away" class="wide">Owned in <span class="chips" id="book-owned"></span></label>
 				</div>
 				<div class="row adder" id="book-owned-row" hidden>
-					<label title="A language you own the book in: Add adds it to Owned in">Language <select id="book-owned-locale" data-locales data-first aria-label="Language you own the book in" title="A language you own the book in: Add adds it to Owned in"></select></label>
+					<label title="A language you own the book in: Add adds it to Owned in">Language <select id="book-owned-language" data-languages data-first aria-label="Language you own the book in" title="A language you own the book in: Add adds it to Owned in"></select></label>
 					<button type="button" class="danger" id="book-owned-add">Add</button>
 				</div>
 				<div class="row">
@@ -904,7 +904,7 @@
 			</form>
 			<form id="spoken-language-form" class="dialog-form" hidden>
 				<div class="row">
-					<label title="The language, one of Languages: an admin adds a new one there" class="wide">Language <select name="locale" data-locales required title="The language, one of Languages: an admin adds a new one there"></select></label>
+					<label title="The language, one of Languages: an admin adds a new one there" class="wide">Language <select name="language" data-languages required title="The language, one of Languages: an admin adds a new one there"></select></label>
 					<label title="How well you speak it">Level <select name="level"><option value=""></option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="proficient">Proficient</option><option value="native">Native or bilingual</option></select></label>
 				</div>
 				<div class="row">
@@ -1061,7 +1061,7 @@
 				</div>
 				<div class="adder" id="person-name-row" hidden>
 					<div class="row">
-						<label title="The language of the name, chosen by its letters as you type">Language <select id="person-name-locale" data-locales aria-label="Language of the name" title="The language of the name, chosen by its letters as you type"></select></label>
+						<label title="The language of the name, chosen by its letters as you type">Language <select id="person-name-language" data-languages aria-label="Language of the name" title="The language of the name, chosen by its letters as you type"></select></label>
 						<label title="One word, without spaces; usually empty">Honorific <input id="person-name-honorific" dir="auto" pattern="\S*" placeholder="Dr., Sir" title="One word, without spaces; usually empty"></label>
 						<label title="One word, without spaces" class="wide">First name <input id="person-name-first" data-first dir="auto" pattern="\S*" title="One word, without spaces"></label>
 					</div>
@@ -1460,8 +1460,8 @@
 				<p class="settings-hint">
 					Yours alone: no other account has it.
 				</p>
-				<label title="The language you prefer: a book with titles in several languages, or a person with names in several, is shown by the one in it" for="settings-locale">Preferred language</label>
-				<select id="settings-locale" name="locale" data-locales></select>
+				<label title="The language you prefer: a book with titles in several languages, or a person with names in several, is shown by the one in it" for="settings-language">Preferred language</label>
+				<select id="settings-language" name="language" data-languages></select>
 				<p class="settings-hint">
 					A book with titles in several languages is shown by its title in this one, and a person with names in several by their name in it.
 				</p>

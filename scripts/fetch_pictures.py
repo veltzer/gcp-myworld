@@ -463,7 +463,7 @@ def person_picture(person: Person, overrides: dict[str, tuple[str, str]]) -> tup
         chosen = picture(pointed, is_country=False)
         return (pointed, chosen) if chosen and free(pointed, chosen) else None
     english = " ".join(part for part in (person.first_name, person.middle_name, person.surname) if part)
-    titles = [("en", english), *(("he", other.name) for other in person.names if other.locale == "he")]
+    titles = [("en", english), *(("he", other.name) for other in person.names if other.language == "he")]
     for lang, title in titles:
         if len(title.split()) < 2:
             # one word names too many people

@@ -121,7 +121,7 @@ One-off reference importers:
 - **Cities:** from GeoNames, with coordinates, population and time zone,
   linked to countries by country code.
 - **Languages:** from ISO 639, for tagging books, movies and courses by
-  language (`locales` already holds the languages titles are in).
+  language (`languages` already holds the languages titles are in).
 - **Currencies:** from ISO 4217, as their own table.
 - **Airports:** from OurAirports, for logging flights and showing them on
   the map.

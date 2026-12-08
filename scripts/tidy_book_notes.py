@@ -53,7 +53,7 @@ def readings_said(sentence: str, codes: dict[str, str]) -> list[Read] | None:
     """
     The readings a sentence of the notes lists ("Read in Hebrew (date
     unknown); English (2004-08-13)"), each a Done reading; None when the
-    sentence is not exactly such a list. codes is locale name (lowercase) -> code.
+    sentence is not exactly such a list. codes is language name (lowercase) -> code.
     """
     if not sentence.startswith("Read in "):
         return None
@@ -65,13 +65,13 @@ def readings_said(sentence: str, codes: dict[str, str]) -> list[Read] | None:
         language, day, rating, review = found.groups()
         reads.append(Read(
             read_on=None if day == "date unknown" else dt.date.fromisoformat(day),
-            locale=codes[language.lower()], status="done", rating=int(rating) if rating else None, review=review or "",
+            language=codes[language.lower()], status="done", rating=int(rating) if rating else None, review=review or "",
         ))
     return reads
 
 
 def _goes_by(entry: UserWork) -> tuple[object, ...]:
-    return (entry.status, entry.rating, entry.review, entry.locale, entry.finished_on, entry.started_on)
+    return (entry.status, entry.rating, entry.review, entry.language, entry.finished_on, entry.started_on)
 
 
 def tidy_entry(entry: UserWork, codes: dict[str, str]) -> tuple[int, str] | None:
@@ -101,16 +101,16 @@ def tidy_entry(entry: UserWork, codes: dict[str, str]) -> tuple[int, str] | None
     gained = 0
     for wanted in said:
         read = wanted
-        match = next((old for old in have if (old.read_on, old.locale) == (wanted.read_on, wanted.locale)), None)
+        match = next((old for old in have if (old.read_on, old.language) == (wanted.read_on, wanted.language)), None)
         if match is not None:
             have.remove(match)
-            read = Read(read_on=match.read_on, locale=match.locale, status=match.status, rating=match.rating, review=match.review, started_on=match.started_on)
+            read = Read(read_on=match.read_on, language=match.language, status=match.status, rating=match.rating, review=match.review, started_on=match.started_on)
         else:
             gained += 1
         ordered.append(read)
     if gained:
         went_by = _goes_by(entry)
-        entry.reads = [*ordered, *(Read(read_on=old.read_on, locale=old.locale, status=old.status, rating=old.rating, review=old.review, started_on=old.started_on) for old in have)]
+        entry.reads = [*ordered, *(Read(read_on=old.read_on, language=old.language, status=old.status, rating=old.rating, review=old.review, started_on=old.started_on) for old in have)]
         if _goes_by(entry) != went_by:
             raise ValueError(f"{entry.work.title}: would go by {_goes_by(entry)} where it goes by {went_by}")
     entry.notes = notes
@@ -119,7 +119,7 @@ def tidy_entry(entry: UserWork, codes: dict[str, str]) -> tuple[int, str] | None
 
 def tidy(session: Session) -> tuple[int, int, int]:
     """ Tidy the notes of every book in the session (not committed), printing each: books changed, readings gained, books left. """
-    codes = {locale.name.lower(): code for code, locale in languages.known(session).items()}
+    codes = {language.name.lower(): code for code, language in languages.known(session).items()}
     changed = gained = left = 0
     for entry in session.scalars(select(UserWork)).all():
         try:

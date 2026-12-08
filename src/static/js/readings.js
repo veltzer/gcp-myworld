@@ -3,13 +3,13 @@
 import { $ } from "./core.js";
 import { removeButton, toggleAdder } from "./dialog.js";
 import { state } from "./library.js";
-import { localeName } from "./names.js";
+import { languageName } from "./names.js";
 import { el } from "./worlds.js";
 
 // Each has its own status, rating, review, the days it was started and finished
 // and its language: a book read twice has two, each with what was thought then.
 
-// the readings in the dialog, as the server sends them: {date, locale, status, rating, review, started_on}
+// the readings in the dialog, as the server sends them: {date, language, status, rating, review, started_on}
 let editingReads = [];
 
 // the reading the row is editing (its place in the list), null when the row adds one
@@ -19,7 +19,7 @@ let editingRead = null;
 // finished says where it is ("Want to")
 export function readText(read) {
 	const done = !read.status || read.status === "done";
-	const when = [read.date || (done ? "date unknown" : ""), read.locale ? `in ${localeName(read.locale)}` : ""].filter(Boolean).join(" ");
+	const when = [read.date || (done ? "date unknown" : ""), read.language ? `in ${languageName(read.language)}` : ""].filter(Boolean).join(" ");
 	const parts = [when];
 	if (!done) {
 		parts.push(state.config.statuses[read.status] || read.status);
@@ -34,7 +34,7 @@ export function readText(read) {
 function fillReadRow(read) {
 	$("book-read-status").value = read?.status || "done";
 	$("book-read-rating").value = read?.rating ?? "";
-	$("book-read-locale").value = read?.locale || "";
+	$("book-read-language").value = read?.language || "";
 	$("book-read-started").value = read?.started_on || "";
 	$("book-read-date").value = read?.date || "";
 	$("book-read-review").value = read?.review || "";
@@ -93,7 +93,7 @@ export function addRead() {
 	}
 	const read = {
 		date: $("book-read-date").value || null,
-		locale: $("book-read-locale").value,
+		language: $("book-read-language").value,
 		status: $("book-read-status").value,
 		rating: rating.value === "" ? null : Number(rating.value),
 		started_on: $("book-read-started").value || null,

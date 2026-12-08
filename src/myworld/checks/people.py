@@ -99,13 +99,13 @@ def check_person_hebrew_names(session: Session) -> Result:
     """
     authors: dict[int, tuple[Person, str]] = {}
     for book in entries_of(session, "book"):
-        if "he" in {book.work.title_locale, *(t.locale for t in book.work.titles)}:
+        if "he" in {book.work.title_language, *(t.language for t in book.work.titles)}:
             for person in book.authors:
                 authors.setdefault(person.id, (person, book.work.title))
     problems = [
         problem(person, f"wrote {title}, which has a Hebrew title, but has no Hebrew name")
         for person, title in sorted(authors.values(), key=lambda found: (found[0].owner_id, found[0].id))
-        if not any(name.locale == "he" for name in person.names)
+        if not any(name.language == "he" for name in person.names)
     ]
     return Result(checked=len(authors), problems=problems)
 
@@ -118,14 +118,14 @@ def check_person_name_languages(session: Session) -> Result:
     Russian. scripts/fix_languages.py sets the language its letters say.
     """
     people = rows(session, Person)
-    locales = languages.known(session)
+    by_code = languages.known(session)
     problems: list[Problem] = []
     checked = 0
     for person in people:
         for other in person.names:
             checked += 1
-            if not languages.fits(locales[other.locale], other.name):
-                message = f"the name {other.name!r} says {locales[other.locale].name} but is written in {languages.script_of(other.name)} letters"
+            if not languages.fits(by_code[other.language], other.name):
+                message = f"the name {other.name!r} says {by_code[other.language].name} but is written in {languages.script_of(other.name)} letters"
                 problems.append(problem(person, message))
     return Result(checked=checked, problems=problems)
 

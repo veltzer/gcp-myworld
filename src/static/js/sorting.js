@@ -275,7 +275,7 @@ const SORTS = {
 		["name", "Name", (t) => t.name, "asc"],
 		["count", "Used by", (t) => t.count, "desc"],
 	],
-	locales: [
+	languages: [
 		["order", "Order", (l) => l.id, "asc"],
 		["name", "Name", (l) => l.name, "asc"],
 		["code", "Code", (l) => l.code, "asc"],

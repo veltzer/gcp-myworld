@@ -462,31 +462,31 @@ def test_books(engine: Engine) -> None:
         # the authors are each account's own people
         ann, bobs_ann = Person(owner_id=alice.id, first_name="Ann"), Person(owner_id=bob.id, first_name="Ann")
         works = {
-            "Good": Work(owner_id=alice.id, kind="book", title="Good", creator="Ann", goodreads_id="1", year=1999, original_locale="en"),
+            "Good": Work(owner_id=alice.id, kind="book", title="Good", creator="Ann", goodreads_id="1", year=1999, original_language="en"),
             # written in Hebrew, but its only title is an English one
-            "Hebrew": Work(owner_id=alice.id, kind="book", title="Hebrew", creator="Ben", simania_id="2", year=2001, original_locale="he"),
+            "Hebrew": Work(owner_id=alice.id, kind="book", title="Hebrew", creator="Ben", simania_id="2", year=2001, original_language="he"),
             "Bare": Work(owner_id=alice.id, kind="book", title="Bare", creator=""),
-            "Twice": Work(owner_id=alice.id, kind="book", title="Twice", creator="Cy", goodreads_id="3", year=1990, original_locale="en"),
-            "twice ": Work(owner_id=alice.id, kind="book", title="twice ", creator="cy", goodreads_id="4", year=1990, original_locale="en"),
+            "Twice": Work(owner_id=alice.id, kind="book", title="Twice", creator="Cy", goodreads_id="3", year=1990, original_language="en"),
+            "twice ": Work(owner_id=alice.id, kind="book", title="twice ", creator="cy", goodreads_id="4", year=1990, original_language="en"),
             # a film is not a book: none of the book checks look at it
             "Film": Work(owner_id=alice.id, kind="film", title="Film", creator=""),
             # bob has the same book as alice: his own row of it
-            "Bob's": Work(owner_id=bob.id, kind="book", title="Good", creator="Ann", goodreads_id="1", year=1999, original_locale="en"),
+            "Bob's": Work(owner_id=bob.id, kind="book", title="Good", creator="Ann", goodreads_id="1", year=1999, original_language="en"),
         }
         session.add_all([cover, ann, bobs_ann, *works.values()])
         session.flush()
         session.add_all([
             # every rule kept: read, rated, with a cover and a link
-            UserWork(owner_id=alice.id, work_id=works["Good"].id, image_id=cover.id, authors=[ann], reads=[Read(locale="en", rating=8)]),
+            UserWork(owner_id=alice.id, work_id=works["Good"].id, image_id=cover.id, authors=[ann], reads=[Read(language="en", rating=8)]),
             # not read yet: no rating asked for, nor the language and the day of a reading that was not
             UserWork(owner_id=alice.id, work_id=works["Hebrew"].id, image_id=cover.id, authors=[ann], reads=[Read(status="wishlist")]),
             # each of these breaks rules
             UserWork(owner_id=alice.id, work_id=works["Bare"].id),
-            UserWork(owner_id=alice.id, work_id=works["Twice"].id, image_id=cover.id, authors=[ann], reads=[Read(locale="he", rating=6)]),
-            UserWork(owner_id=alice.id, work_id=works["twice "].id, image_id=cover.id, authors=[ann], reads=[Read(locale="he", rating=6)]),
+            UserWork(owner_id=alice.id, work_id=works["Twice"].id, image_id=cover.id, authors=[ann], reads=[Read(language="he", rating=6)]),
+            UserWork(owner_id=alice.id, work_id=works["twice "].id, image_id=cover.id, authors=[ann], reads=[Read(language="he", rating=6)]),
             UserWork(owner_id=alice.id, work_id=works["Film"].id, reads=[Read()]),
             # bob has the same book as alice: two accounts, no duplicate
-            UserWork(owner_id=bob.id, work_id=works["Bob's"].id, image_id=cover.id, authors=[bobs_ann], reads=[Read(locale="en", rating=5)]),
+            UserWork(owner_id=bob.id, work_id=works["Bob's"].id, image_id=cover.id, authors=[bobs_ann], reads=[Read(language="en", rating=5)]),
         ])
         session.commit()
 
@@ -500,7 +500,7 @@ def test_books(engine: Engine) -> None:
         assert found("book-original-languages") == [("Bare", "has no original language")]
         # a book has a title in the language it was written in; one that does not say its language is not asked
         assert found("book-original-titles") == [("Hebrew", "was written in Hebrew but has no title in it")]
-        works["Hebrew"].titles.append(WorkTitle(locale="he", title="עברית"))
+        works["Hebrew"].titles.append(WorkTitle(language="he", title="עברית"))
         session.commit()
         assert found("book-original-titles") == []
         # every book has a reading, where its status is; one finished says its language and its day
@@ -510,19 +510,19 @@ def test_books(engine: Engine) -> None:
         good = session.get(UserWork, (alice.id, works["Good"].id))
         assert good is not None
         # the entry goes by its latest dated read
-        good.reads = [Read(read_on=dt.date(2001, 5, 1), locale="he"), Read(read_on=dt.date(1999, 1, 1), locale="en"), Read()]
+        good.reads = [Read(read_on=dt.date(2001, 5, 1), language="he"), Read(read_on=dt.date(1999, 1, 1), language="en"), Read()]
         session.commit()
-        assert (good.locale, good.finished_on) == ("he", dt.date(2001, 5, 1))
+        assert (good.language, good.finished_on) == ("he", dt.date(2001, 5, 1))
         assert found("book-languages") == [("Good", "has a reading that does not say the language it was read in")]
         assert [name for name, _ in found("book-read-dates")] == ["Good", "Twice", "twice ", "Good"]
         # it is rated by the latest reading rated, and where it is by a reading still open
-        good.reads = [Read(read_on=dt.date(2001, 5, 1), locale="en", rating=8), Read(read_on=dt.date(2003, 5, 1), locale="en")]
+        good.reads = [Read(read_on=dt.date(2001, 5, 1), language="en", rating=8), Read(read_on=dt.date(2003, 5, 1), language="en")]
         session.commit()
         assert (good.status, good.rating) == ("done", 8)
         good.reads = [*good.reads, Read(status="in_progress")]
         session.commit()
         assert (good.status, good.rating, good.finished_on) == ("in_progress", 8, None)
-        good.reads = [Read(read_on=dt.date(2001, 5, 1), locale="en", rating=8)]
+        good.reads = [Read(read_on=dt.date(2001, 5, 1), language="en", rating=8)]
         session.commit()
         assert found("book-ratings") == []
         assert checks.CHECKS["book-ratings"].run(session).checked == 4
@@ -883,7 +883,7 @@ def test_more_checks(engine: Engine) -> None:
         myself = Person(owner_id=me, first_name="Me", is_self=True)
         session.add_all([france, israel, paris, lyon, haifa, author, dana, twin, loner, myself])
         session.flush()
-        works = {title: Work(owner_id=me, kind="book", title=title, creator="x", original_locale=original) for title, original in (("Dune", "en"), ("The Joke", "cs"), ("Esau", "he"), ("Wanted", "en"))}
+        works = {title: Work(owner_id=me, kind="book", title=title, creator="x", original_language=original) for title, original in (("Dune", "en"), ("The Joke", "cs"), ("Esau", "he"), ("Wanted", "en"))}
         session.add_all(works.values())
         session.flush()
         louvre = museum(session, "Louvre", city=paris, street="Rue de Rivoli", image_id=photo.id, website="https://louvre.fr", latitude=48.86, longitude=2.34)
@@ -898,9 +898,9 @@ def test_more_checks(engine: Engine) -> None:
             Concert(owner_id=me, name="Together", people=[dana]),
             Concert(owner_id=me, name="Both", alone=True, people=[dana], review="odd"),
             Concert(owner_id=me, name="Unsaid"),
-            UserWork(owner_id=me, work_id=works["Dune"].id, owned=["en"], reads=[Read(locale="en")], authors=[dana]),
-            UserWork(owner_id=me, work_id=works["The Joke"].id, reads=[Read(locale="he")], notes="Written in Czech. was named: Zert"),
-            UserWork(owner_id=me, work_id=works["Esau"].id, reads=[Read(locale="he")], notes="was named: Eisav"),
+            UserWork(owner_id=me, work_id=works["Dune"].id, owned=["en"], reads=[Read(language="en")], authors=[dana]),
+            UserWork(owner_id=me, work_id=works["The Joke"].id, reads=[Read(language="he")], notes="Written in Czech. was named: Zert"),
+            UserWork(owner_id=me, work_id=works["Esau"].id, reads=[Read(language="he")], notes="was named: Eisav"),
             # not read yet: nothing is asked of it
             UserWork(owner_id=me, work_id=works["Wanted"].id, reads=[Read(status="wishlist")]),
         ])
@@ -1023,8 +1023,8 @@ def test_career_checks(engine: Engine) -> None:
             Job(owner_id=alice.id, title="Intern"),
             Degree(owner_id=alice.id, name="BSc", organization=school),
             Degree(owner_id=alice.id, name="BA"),
-            SpokenLanguage(owner_id=alice.id, locale="he", level="native"),
-            SpokenLanguage(owner_id=alice.id, locale="en"),
+            SpokenLanguage(owner_id=alice.id, language="he", level="native"),
+            SpokenLanguage(owner_id=alice.id, language="en"),
             Skill(owner_id=alice.id, name="Terraform", area="Cloud"),
             Skill(owner_id=alice.id, name="Kafka"),
         ])

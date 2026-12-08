@@ -23,7 +23,7 @@ from sqlalchemy import select
 from myworld import goodreads, languages, storage
 from myworld import names as naming
 from myworld.importers.core import Importer, Param, ParamError, Report, register
-from myworld.models import DEFAULT_LOCALE, Image, Person, PersonType, Read, User, UserWork, Work
+from myworld.models import DEFAULT_LANGUAGE, Image, Person, PersonType, Read, User, UserWork, Work
 from myworld.pictures import IMAGE_EXTENSIONS
 
 if TYPE_CHECKING:
@@ -119,7 +119,7 @@ def _notes(book: goodreads.Book, series: str) -> str:
 def store_wanted(session: Session, owner: User, books: list[goodreads.Book], report: Report) -> None:
     """ Add the books owner's library does not have as wanted; give the ones it has their Goodreads id and ISBN when they have none. """
     library, authors = _Library(session, owner), _Authors(session, owner)
-    locales = languages.known(session)
+    by_code = languages.known(session)
     for book in books:
         title, series = split_series(book.title)
         work = library.find(book, title) or library.same(title, book.author, book.year)
@@ -134,7 +134,7 @@ def store_wanted(session: Session, owner: User, books: list[goodreads.Book], rep
         if work is None:
             work = Work(
                 owner_id=owner.id, kind="book", title=title[:500], creator=book.author[:500], year=book.year, isbn=book.isbn,
-                goodreads_id=book.goodreads_id, title_locale=languages.locale_of(locales, title) or DEFAULT_LOCALE,
+                goodreads_id=book.goodreads_id, title_language=languages.language_of(by_code, title) or DEFAULT_LANGUAGE,
             )
             session.add(work)
             library.works.append(work)

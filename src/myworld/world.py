@@ -36,7 +36,7 @@ from myworld.logos import SVG_TYPE
 from myworld.models import (
     AUDIO_BOOK_KINDS,
     CERTIFICATION_KINDS,
-    DEFAULT_LOCALE,
+    DEFAULT_LANGUAGE,
     FILM_KINDS,
     FILM_WATCH_STATUSES,
     JOB_KINDS,
@@ -134,7 +134,7 @@ def date_json(row: Any) -> dict[str, Any]:
 
 def shown_name(person: Person) -> str:
     """ What a person is called to the signed-in account: their name in the language it prefers (Settings) when they have one in it, else their English name. """
-    return person.name_in(flask.g.user.locale)
+    return person.name_in(flask.g.user.language)
 
 
 def _name(row: Any) -> str:
@@ -209,7 +209,7 @@ def country_json(country: Country) -> dict[str, Any]:
         "code3": country.code3,
         "currencies": [currency_ref(currency) for currency in country.currencies],
         # its official languages, by name (the Languages page's rows are by their place in the list)
-        "languages": [{"id": locale.position, "name": locale.name} for locale in country.languages],
+        "languages": [{"id": language.position, "name": language.name} for language in country.languages],
         **picture_json(country),
         "latitude": country.latitude,
         "longitude": country.longitude,
@@ -752,7 +752,7 @@ def person_json(person: Person) -> dict[str, Any]:
         "surname": person.surname,
         # their name in other languages ("he": "חיים שפירא"), each in its parts; the English one is the name parts above
         "names": [
-            {"locale": n.locale, "name": n.name, "honorific": n.honorific, "first_name": n.first_name, "middle_name": n.middle_name, "surname": n.surname}
+            {"language": n.language, "name": n.name, "honorific": n.honorific, "first_name": n.first_name, "middle_name": n.middle_name, "surname": n.surname}
             for n in person.names
         ],
         # their photos, each with its credit: the first is the default, the one their card shows
@@ -885,7 +885,7 @@ def spoken_language_json(spoken: SpokenLanguage) -> dict[str, Any]:
     return {
         "id": spoken.id,
         "name": spoken.name,
-        "locale": spoken.locale,
+        "language": spoken.language,
         "level": spoken.level,
         # the least spoken first
         "level_sort": LANGUAGE_LEVELS.index(spoken.level) if spoken.level in LANGUAGE_LEVELS else -1,
@@ -1355,7 +1355,7 @@ def api_degrees() -> flask.Response:
 @bp.route("/api/spoken-languages", methods=["GET"])
 @auth.login_required
 def api_spoken_languages() -> flask.Response:
-    query = select(SpokenLanguage).where(SpokenLanguage.owner_id == flask.g.user.id).options(selectinload(SpokenLanguage.language))
+    query = select(SpokenLanguage).where(SpokenLanguage.owner_id == flask.g.user.id).options(selectinload(SpokenLanguage.language_row))
     # the best spoken first, then by name
     return flask.jsonify(sorted((spoken_language_json(s) for s in flask.g.db.scalars(query)), key=lambda s: (-s["level_sort"], s["name"])))
 
@@ -1793,18 +1793,18 @@ def _apply_degree(degree: Degree, body: dict[str, Any]) -> None:
 
 
 def _apply_spoken_language(spoken: SpokenLanguage, body: dict[str, Any]) -> None:
-    code = text(body, "locale", required=True)
+    code = text(body, "language", required=True)
     if code not in languages.known(flask.g.db):
-        raise ApiError(400, f"locale: no language {code!r} (the Languages page lists them)")
+        raise ApiError(400, f"language: no language {code!r} (the Languages page lists them)")
     clash = flask.g.db.execute(select(SpokenLanguage.id).where(
-        SpokenLanguage.owner_id == flask.g.user.id, SpokenLanguage.locale == code, SpokenLanguage.id != spoken.id,
+        SpokenLanguage.owner_id == flask.g.user.id, SpokenLanguage.language == code, SpokenLanguage.id != spoken.id,
     )).first()
     if clash is not None:
         raise ApiError(409, f"{languages.known(flask.g.db)[code].name} is already in Spoken languages")
     level = text(body, "level")
     if level and level not in LANGUAGE_LEVELS:
         raise ApiError(400, f"level: one of {', '.join(LANGUAGE_LEVELS)}, or empty")
-    spoken.locale = code
+    spoken.language = code
     spoken.level = level
     spoken.remark = text(body, "remark")
 
@@ -2282,27 +2282,27 @@ def _apply_person(person: Person, body: dict[str, Any]) -> None:
         person.relations = _person_relations(person, body["relations"])
 
 
-def localized(key: str, value: Any, field: str, *, one_per_locale: bool) -> list[tuple[str, str]]:
+def localized(key: str, value: Any, field: str, *, one_per_language: bool) -> list[tuple[str, str]]:
     """
-    [{"locale", field}, ...] as (locale, text) pairs, each once: a language
-    of the locales table and a text not empty, written in that language's
-    script; one_per_locale refuses two in one language.
+    [{"language", field}, ...] as (language, text) pairs, each once: a language
+    of the languages table and a text not empty, written in that language's
+    script; one_per_language refuses two in one language.
     """
-    locales = languages.known(flask.g.db)
+    by_code = languages.known(flask.g.db)
     if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
-        raise ApiError(400, f"{key}: expected a list of {{locale, {field}}}")
+        raise ApiError(400, f"{key}: expected a list of {{language, {field}}}")
     out: dict[tuple[str, str], None] = {}
     for item in value:
-        locale, words = item.get("locale"), item.get(field)
-        if locale not in locales:
-            raise ApiError(400, f"{key}: unknown language {locale!r}")
+        language, words = item.get("language"), item.get(field)
+        if language not in by_code:
+            raise ApiError(400, f"{key}: unknown language {language!r}")
         if not isinstance(words, str) or not words.strip():
-            raise ApiError(400, f"{key}: a {field} is needed in {locales[locale].name}")
-        if not languages.fits(locales[locale], words):
-            raise ApiError(400, f"{key}: {words.strip()!r} is not written in {locales[locale].name}: choose the language it is in")
-        out[locale, " ".join(words.split())] = None
+            raise ApiError(400, f"{key}: a {field} is needed in {by_code[language].name}")
+        if not languages.fits(by_code[language], words):
+            raise ApiError(400, f"{key}: {words.strip()!r} is not written in {by_code[language].name}: choose the language it is in")
+        out[language, " ".join(words.split())] = None
     pairs = list(out)
-    if one_per_locale and len({locale for locale, _ in pairs}) != len(pairs):
+    if one_per_language and len({language for language, _ in pairs}) != len(pairs):
         raise ApiError(400, f"{key}: one {field} per language")
     return pairs
 
@@ -2313,25 +2313,25 @@ NAME_PARTS = ("honorific", "first_name", "middle_name", "surname")
 def _apply_person_names(person: Person, value: Any) -> None:
     """
     A person's names in other languages than English, replacing those they
-    had (a row kept per language, renamed in place): [{locale, honorific,
+    had (a row kept per language, renamed in place): [{language, honorific,
     first_name, middle_name, surname}, ...], one per language, each part
-    written in that language; or {locale, name}, the whole name, which is
+    written in that language; or {language, name}, the whole name, which is
     split into its parts.
     """
-    locales = languages.known(flask.g.db)
+    by_code = languages.known(flask.g.db)
     if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
-        raise ApiError(400, "names: expected a list of {locale, honorific, first_name, middle_name, surname}")
-    kept = {n.locale: n for n in person.names}
+        raise ApiError(400, "names: expected a list of {language, honorific, first_name, middle_name, surname}")
+    kept = {n.language: n for n in person.names}
     rows: dict[str, PersonName] = {}
     for item in value:
-        locale = item.get("locale")
-        if locale not in locales:
-            raise ApiError(400, f"names: unknown language {locale!r}")
-        if locale == DEFAULT_LOCALE:
+        language = item.get("language")
+        if language not in by_code:
+            raise ApiError(400, f"names: unknown language {language!r}")
+        if language == DEFAULT_LANGUAGE:
             raise ApiError(400, "names: the English name is the person's own name parts")
-        if locale in rows:
+        if language in rows:
             raise ApiError(400, "names: one name per language")
-        row = kept.get(locale) or PersonName(locale=locale, name="")
+        row = kept.get(language) or PersonName(language=language, name="")
         if any(part in item for part in NAME_PARTS):
             honorific, first, middle, surname = (" ".join(text(item, part).split()) for part in NAME_PARTS)
             for key, part in (("honorific", honorific), ("first_name", first), ("surname", surname)):
@@ -2341,12 +2341,12 @@ def _apply_person_names(person: Person, value: Any) -> None:
         else:
             row.set_whole(text(item, "name"))
         if not row.name:
-            raise ApiError(400, f"names: a name is needed in {locales[locale].name}")
+            raise ApiError(400, f"names: a name is needed in {by_code[language].name}")
         # each part by itself: a surname in other letters does not hide behind the rest
-        strange = next((part for part in (row.honorific, row.first_name, row.middle_name, row.surname) if not languages.fits(locales[locale], part)), None)
+        strange = next((part for part in (row.honorific, row.first_name, row.middle_name, row.surname) if not languages.fits(by_code[language], part)), None)
         if strange is not None:
-            raise ApiError(400, f"names: {strange!r} is not written in {locales[locale].name}: choose the language it is in")
-        rows[locale] = row
+            raise ApiError(400, f"names: {strange!r} is not written in {by_code[language].name}: choose the language it is in")
+        rows[language] = row
     person.names = list(rows.values())
 
 

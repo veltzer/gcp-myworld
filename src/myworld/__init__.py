@@ -26,8 +26,8 @@ from myworld import (
     enumerations,
     gcalendar,
     imports,
-    locales,
     pictures,
+    shared_languages,
     sharing,
     stats,
     verification,
@@ -211,7 +211,7 @@ def create_app(engine: Engine | None = None, mail: verification.Mailer | None = 
     app.register_blueprint(views.bp)
     app.register_blueprint(world.bp)
     app.register_blueprint(enumerations.bp)
-    app.register_blueprint(locales.bp)
+    app.register_blueprint(shared_languages.bp)
     app.register_blueprint(pictures.bp)
     app.register_blueprint(stats.bp)
     app.register_blueprint(imports.bp)

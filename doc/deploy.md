@@ -292,7 +292,7 @@ opens it for editing, with a Delete that asks twice. A library entry's
 title, creator and year belong to its work row: the dialog rewords
 the titles and puts the year released right (`year` sent changes it, unless
 another work of the same title and creator already has that year: 409; a
-year is never emptied). A book's `original_locale` is the language it was
+year is never emptied). A book's `original_language` is the language it was
 first written in (Dune: English, whatever it was read in), on the
 work too: sent, it is set (an unknown language: 400); empty or not sent,
 it stays.
@@ -695,7 +695,7 @@ first `companies` tables to `organizations`, then making
   latest begun first, each with `name` ("BSc"), `field`, `organization`
   (the school), `started`, `ended` and `remark`.
   `GET /api/spoken-languages`: the languages the user speaks, the best
-  spoken first, each with `name`, `locale` (one of the shared languages,
+  spoken first, each with `name`, `language` (one of the shared languages,
   once in an account: 409), `level` (`beginner`, `intermediate`,
   `proficient` or `native`) and `remark`. `GET /api/skills`: what the user
   knows how to do, by area, each with `name` (once in an account, 409),
@@ -943,7 +943,7 @@ The Imports page and its API are in `imports.md`.
   the user's people, sets the authors; left out, they stay as they are.
 - `PUT /api/library-entries/<work_id>`: update the per-user fields, the
   covers and (when sent) the authors. With `title` sent (and
-  `title_locale`, `titles`) these are all the titles of the work: one not
+  `title_language`, `titles`) these are all the titles of the work: one not
   sent is taken away.
 - In the dialogs a list (titles, reads, names, relations, covers, photos,
   the chips of a picker) shows what there is, each with a red − that takes
@@ -952,30 +952,30 @@ The Imports page and its API are in `imports.md`.
   `image_remove: true` takes it away. A city may have several photos:
   `photos`, a list of `{image_id, image_source, image_license,
   image_author}`, is all of them, the first being the one its card shows.
-- Names in languages. The languages are the rows of the `locales` table
+- Names in languages. The languages are the rows of the `languages` table
   (`code`, `name`, the `script` it is written in, and its `position` in the
-  forms), the same for every account; `/api/config` sends them as `locales`
-  (code to name) and `locale_scripts` (code to script). Every locale column
-  is a foreign key to `locales.code`, and a text is only kept with a
+  forms), the same for every account; `/api/config` sends them as `languages`
+  (code to name) and `language_scripts` (code to script). Every language column
+  is a foreign key to `languages.code`, and a text is only kept with a
   language of its own script. An entry's
   `title` is the title it is shown by, the one in the language the account
-  prefers (`users.locale`, English to begin with, chosen in Settings: `PUT
-  /api/account/locale` with `locale`) when the work has a title in it, else
+  prefers (`users.language`, English to begin with, chosen in Settings: `PUT
+  /api/account/language` with `language`) when the work has a title in it, else
   its main title, and each author's `name` is theirs in that same language.
-  The dialog lists every title alike; the first is the main one. `main_title` and `title_locale`
-  are the main title and its language (`title_locale` is sent when the book
-  is added), `titles` its titles in other languages, `{locale, title}`: a
+  The dialog lists every title alike; the first is the main one. `main_title` and `title_language`
+  are the main title and its language (`title_language` is sent when the book
+  is added), `titles` its titles in other languages, `{language, title}`: a
   work has one title per language, the main title's included. `titles` sent
   are added to the work's in the languages it has none in, never taken away
   or changed; a different title in a language it has one in is refused.
 - Readings: an entry's `reads` are the times the user read it or means
-  to, each `{date, locale, status, rating, review, started_on}`: the day
+  to, each `{date, language, status, rating, review, started_on}`: the day
   it was finished, the language it was read in, where the user is with it
   (no status is Done), their rating and review then and the day it was
   started, each empty when not known (rows of `library_reads`). A book
   read twice has two, each with its own. `reads` sent replace them all.
   The entry's `status`, `rating`, `review`, `started_on`, `finished_on`
-  and `locale` are read from its readings: those of the reading it goes
+  and `language` are read from its readings: those of the reading it goes
   by (the last one still open, wanted or in progress with no day; else
   the latest that has a day; else the last one added), its rating and
   review being those of the latest reading that has one when that one has
@@ -984,7 +984,7 @@ The Imports page and its API are in `imports.md`.
   entry has none; a new entry always has one. In the dialog the Readings
   box lists them, each with a red pencil that brings it into the row to
   edit, a red − and one red + to add another. An entry's `owned`
-  is the list of languages (locale codes) the user owns it in (rows of
+  is the list of languages (their codes) the user owns it in (rows of
   `library_ownings`); an entry with none is a book they own no copy of: sent, it is all of them; not sent, they stay.
   `scripts/owned_from_notes.py` moves what the notes of imported books
   say of it ("Owned in Hebrew") into the list. The book dialog goes
@@ -992,8 +992,8 @@ The Imports page and its API are in `imports.md`.
   every row that adds something ends with a red × that puts it away
   again, nothing added. A person's `names` are their names in other languages
   than English, one per language, replaced when sent: each
-  `{locale, honorific, first_name, middle_name, surname}`, the parts the
-  English name has (`name` is them together; sent as `{locale, name}`, a
+  `{language, honorific, first_name, middle_name, surname}`, the parts the
+  English name has (`name` is them together; sent as `{language, name}`, a
   whole name is split into them), every part written in that language.
   The person's own `honorific`, `first_name`, `middle_name` and `surname`
   are the English one. The person dialog lists them all alike in its Names
@@ -1004,14 +1004,14 @@ The Imports page and its API are in `imports.md`.
   default, the one their card shows (`image`); in a dialog a red star on
   another photo (or cover) makes it the first.
 - `DELETE /api/library-entries/<work_id>`: remove from the library.
-- `GET /api/locales`: the languages (the locales table, the sidebar's
+- `GET /api/languages`: the languages (the sidebar's
   Languages page), the same for every account, each with its `code`,
   `name`, `script`, `native` (what it is called in itself, in its own
   script) and how much is said in it (`count`). Its picture (`image`,
-  `/api/locales/<id>/picture.svg`) is drawn: that name written out, on
+  `/api/languages/<id>/picture.svg`) is drawn: that name written out, on
   the one background every language has. An admin adds one
   (`POST`, with a `code` of two or three letters), renames it or changes
-  its script (`PUT /api/locales/<id>`; the code stays, as everything said
+  its script (`PUT /api/languages/<id>`; the code stays, as everything said
   in the language points at it) and deletes one nothing is said in
   (`DELETE`; never English).
 - `scripts/tidy_book_notes.py` takes out of the notes of imported books
@@ -1046,7 +1046,7 @@ The Imports page and its API are in `imports.md`.
   entry's `owner_id` and `work_id`, and `person_id`).
 - The shared tables have no `owner_id`: the same rows for every account,
   changed by admins only (`is_shared` in `models.py`):
-    - `locales`, the list of languages.
+    - `languages`, the list of languages.
     - `countries`, `regions`, `cities` (places and organizations point to
   the one they are in) and `places` (a museum, a hall, a club: a concert's
   `place_id` points to one, and a visit's), with their kinds in
@@ -1134,7 +1134,8 @@ the order is:
   none, the deploy brought the code that writes to the bucket, and 0043
   copied what the old code had added meanwhile and dropped the bytes
   from the table;
-- a rename (0005: `user_id` became `owner_id`) serves neither the old code
+- a rename (0005: `user_id` became `owner_id`; 0047: the `locales` table
+  became `languages`, and every `locale` column `language`) serves neither the old code
   nor the new in both orders: deploy, then `scripts/migrate.sh` at once.
   The site fails in between, so it is best split into an add and a drop
   where that moment matters.

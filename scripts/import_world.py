@@ -98,7 +98,7 @@ What a CV says comes from four files: data/yaml/jobs.yaml (the title, the
 organization, the kind: employment or community, started and ended, each
 YYYY, YYYY-MM or YYYY-MM-DD, the location, the description, a remark),
 data/yaml/degrees.yaml (the name, the field, the organization, started and
-ended, a remark), data/yaml/spoken_languages.yaml (the locale, one of the
+ended, a remark), data/yaml/spoken_languages.yaml (the language, one of the
 shared languages, by its code; the level: beginner, intermediate, proficient
 or native; a remark) and data/yaml/skills.yaml (the name, the area, a
 remark). An organization is the account's of that name; one it does not have
@@ -179,7 +179,7 @@ from myworld.cities import city_key, country_name, parse_location
 from myworld.models import (
     CERTIFICATION_KINDS,
     CONCERT_VENUE_KIND,
-    DEFAULT_LOCALE,
+    DEFAULT_LANGUAGE,
     JOB_KINDS,
     LANGUAGE_LEVELS,
     MUSEUM_KIND,
@@ -203,9 +203,9 @@ from myworld.models import (
     Group,
     Image,
     Job,
+    Language,
     Lecture,
     Loan,
-    Locale,
     Organization,
     OrganizationType,
     Owning,
@@ -398,7 +398,7 @@ COURSE_FIELDS = DATE_FIELDS | {"name", "provider", "school", "lecturers", "remar
 # what a CV says: jobs.yaml, degrees.yaml, spoken_languages.yaml and skills.yaml
 JOB_FIELDS = {"title", "organization", "kind", "started", "ended", "location", "description", "remark"}
 DEGREE_FIELDS = {"name", "field", "organization", "started", "ended", "remark"}
-SPOKEN_LANGUAGE_FIELDS = {"locale", "level", "remark"}
+SPOKEN_LANGUAGE_FIELDS = {"language", "level", "remark"}
 SKILL_FIELDS = {"name", "area", "remark"}
 # how an organization a CV row adds is related to the user: the relation type's name and description
 WORKED_THERE = ("Worked there", "I worked there")
@@ -1152,18 +1152,18 @@ def _language(code: str) -> str:
     return code.capitalize()
 
 
-# books_read.yaml's languages as the app's (LOCALES); "unknown" is none
-YAML_LOCALES = {
+# books_read.yaml's languages as the app's (LANGUAGES); "unknown" is none
+YAML_LANGUAGES = {
     "english": "en", "hebrew": "he", "arabic": "ar", "yiddish": "yi", "french": "fr", "german": "de", "spanish": "es",
     "italian": "it", "portuguese": "pt", "russian": "ru", "czech": "cs", "greek": "el", "unknown": "",
 }
 
 
-def _locale(language: str) -> str:
+def _language_code(language: str) -> str:
     """ The app's language code for a language of books_read.yaml ("hebrew" is "he"). """
-    if language not in YAML_LOCALES:
+    if language not in YAML_LANGUAGES:
         raise WorldImportError(f"books_read.yaml: unknown language {language!r}")
-    return YAML_LOCALES[language]
+    return YAML_LANGUAGES[language]
 
 
 def _named_parts(item: dict[str, Any], title: str) -> list[str]:
@@ -1315,24 +1315,24 @@ def import_books(session: Session, owner: User, source: Path) -> dict[str, int]:
         for alternatives, person in zip(item["authors"], authors, strict=True):
             shown = _english_first(alternatives)
             for other in alternatives:
-                locale = _locale(other["language"])
-                if other is shown or not locale or locale == DEFAULT_LOCALE or any(n.locale == locale for n in person.names):
+                language = _language_code(other["language"])
+                if other is shown or not language or language == DEFAULT_LANGUAGE or any(n.language == language for n in person.names):
                     continue
-                in_locale = PersonName(locale=locale, name="")
-                in_locale.set_whole(other["name"])
-                person.names.append(in_locale)
+                in_language = PersonName(language=language, name="")
+                in_language.set_whole(other["name"])
+                person.names.append(in_language)
                 named += 1
 
     def other_titles(item: dict[str, Any], work: Work, main: dict[str, Any]) -> None:
         """ The book's titles in other languages than its main one, added to its work in the languages it has none in (one title per language). """
         nonlocal titled
-        have = {work.title_locale, *(t.locale for t in work.titles)}
+        have = {work.title_language, *(t.language for t in work.titles)}
         for name in item["names"]:
-            locale = _locale(name["language"])
-            if name is main or not locale or locale in have:
+            language = _language_code(name["language"])
+            if name is main or not language or language in have:
                 continue
-            work.titles.append(WorkTitle(locale=locale, title=name["name"]))
-            have.add(locale)
+            work.titles.append(WorkTitle(language=language, title=name["name"]))
+            have.add(language)
             titled += 1
 
     def read_in(item: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
@@ -1340,7 +1340,7 @@ def import_books(session: Session, owner: User, source: Path) -> dict[str, int]:
         readings = item["readings"]
         dated = sorted((r for r in readings if not r.get("undated")), key=lambda r: str(r["date"]))
         main = dated[-1] if dated else readings[-1] if readings else None
-        return main, _locale(main["language"]) if main else ""
+        return main, _language_code(main["language"]) if main else ""
 
     def reads_of(item: dict[str, Any]) -> list[Read]:
         """
@@ -1357,10 +1357,10 @@ def import_books(session: Session, owner: User, source: Path) -> dict[str, int]:
             if reading is main and rating is None and item.get("text_rating") is not None:
                 rating = item["text_rating"]
                 review = ". ".join(part for part in (item.get("text_review", ""), review) if part)
-            reads.append(Read(read_on=_reading_day(reading), locale=_locale(reading["language"]) or None, status="done", rating=rating, review=review))
+            reads.append(Read(read_on=_reading_day(reading), language=_language_code(reading["language"]) or None, status="done", rating=rating, review=review))
         return reads or [Read(status="wishlist", review="")]
 
-    locales = languages.known(session)
+    by_code = languages.known(session)
     for item in items:
         main_name = _english_first(item["names"])
         title = main_name["name"]
@@ -1380,7 +1380,7 @@ def import_books(session: Session, owner: User, source: Path) -> dict[str, int]:
                 Work.owner_id == owner.id, Work.kind == "book", Work.title == title, Work.creator == creator, Work.year.is_(None),
             )).one_or_none()
         if work is None:
-            work = Work(owner_id=owner.id, kind="book", title=title, creator=creator, year=None, title_locale=_locale(main_name["language"]) or languages.locale_of(locales, title) or DEFAULT_LOCALE)
+            work = Work(owner_id=owner.id, kind="book", title=title, creator=creator, year=None, title_language=_language_code(main_name["language"]) or languages.language_of(by_code, title) or DEFAULT_LANGUAGE)
             session.add(work)
         # the author and the catalog ids are only filled in, never overwritten
         work.creator = work.creator or creator
@@ -1395,7 +1395,7 @@ def import_books(session: Session, owner: User, source: Path) -> dict[str, int]:
             # its reads, for an entry imported before there were any
             if not entry.reads and item["readings"]:
                 entry.reads = reads_of(item)
-                localized += bool(entry.locale)
+                localized += bool(entry.language)
             # what notes said of the other titles and names, now fields of their own
             stripped = _strip_parts(entry.notes, _named_parts(item, title))
             if stripped != entry.notes:
@@ -1423,7 +1423,7 @@ def import_books(session: Session, owner: User, source: Path) -> dict[str, int]:
             notes=_book_notes(item),
             image_id=cover.id if cover else None,
             reads=reads_of(item),
-            owned=[locale for locale in dict.fromkeys(_locale(o["language"]) for o in item.get("ownings", [])) if locale],
+            owned=[language for language in dict.fromkeys(_language_code(o["language"]) for o in item.get("ownings", [])) if language],
             authors=(authors := [author(name) for name in names]),
         ))
         other_names(item, authors)
@@ -1759,18 +1759,18 @@ def import_spoken_languages(session: Session, owner: User, source: Path) -> dict
     not among them stops the import. Safe to run again. Does not commit.
     """
     items = _items(source, "spoken_languages", SPOKEN_LANGUAGE_FIELDS)
-    known = set(session.scalars(select(Locale.code)))
-    have = set(session.scalars(select(SpokenLanguage.locale).where(SpokenLanguage.owner_id == owner.id)))
+    known = set(session.scalars(select(Language.code)))
+    have = set(session.scalars(select(SpokenLanguage.language).where(SpokenLanguage.owner_id == owner.id)))
     added = 0
     for item in items:
-        code, level = item["locale"], item.get("level", "")
+        code, level = item["language"], item.get("level", "")
         if code not in known:
             raise WorldImportError(f"spoken_languages.yaml: no language {code!r} (the Languages page lists them)")
         if level and level not in LANGUAGE_LEVELS:
             raise WorldImportError(f"spoken language {code!r}: level {level!r} is not one of {LANGUAGE_LEVELS}")
         if code in have:
             continue
-        session.add(SpokenLanguage(owner_id=owner.id, locale=code, level=level, remark=item.get("remark", "")))
+        session.add(SpokenLanguage(owner_id=owner.id, language=code, level=level, remark=item.get("remark", "")))
         have.add(code)
         added += 1
     session.flush()

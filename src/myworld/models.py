@@ -14,7 +14,7 @@ row belongs to one user (owner_id) and is never shared.
 Some data is shared instead: the same rows for every account, which
 everyone sees and only admins change, with nothing personal on them (no
 remark, no rating). A shared table has no owner_id (is_shared): the
-languages (locales), currencies, countries, regions, cities, places and
+languages, currencies, countries, regions, cities, places and
 their kinds (place_kinds), and the types of visit (visit_types). An admin
 changes them by hand only with Edit shared data turned on (may_edit_shared),
 and the Locale importer brings the countries, currencies, languages and
@@ -79,13 +79,13 @@ STATUSES: dict[str, str] = {
     "abandoned": "Abandoned",
 }
 
-# the languages a name, a title or a reading can be in, as the locales table
+# the languages a name, a title or a reading can be in, as the languages table
 # starts out (code, name, the script it is written in, named as Unicode names
 # its letters: "HEBREW LETTER ALEF"), in the order the forms offer them. The
 # table is what counts: make_engine adds the ones missing from it. A person's
 # own name parts are their English name ("en"); a book is shown in the
 # language it was read in, with its authors' names in it
-SEED_LOCALES: list[tuple[str, str, str]] = [
+SEED_LANGUAGES: list[tuple[str, str, str]] = [
     ("en", "English", "Latin"),
     ("he", "Hebrew", "Hebrew"),
     ("ar", "Arabic", "Arabic"),
@@ -99,9 +99,9 @@ SEED_LOCALES: list[tuple[str, str, str]] = [
     ("cs", "Czech", "Latin"),
     ("el", "Greek", "Greek"),
 ]
-DEFAULT_LOCALE = "en"
+DEFAULT_LANGUAGE = "en"
 # what each of them is called in itself, written in its own script: what its picture shows
-LOCALE_NATIVE: dict[str, str] = {
+LANGUAGE_NATIVE: dict[str, str] = {
     "en": "English", "he": "עברית", "ar": "العربية", "yi": "ייִדיש", "fr": "Français", "de": "Deutsch",
     "es": "Español", "it": "Italiano", "pt": "Português", "ru": "Русский", "cs": "Čeština", "el": "Ελληνικά",
 }
@@ -162,7 +162,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(20), nullable=False, default=ROLE_USER, server_default=ROLE_USER)
     # the language they prefer (Settings): a book with titles in several languages is
     # shown by its title in this one, and its authors by their names in it
-    locale: Mapped[str] = mapped_column(ForeignKey("locales.code"), nullable=False, default=DEFAULT_LOCALE, server_default=DEFAULT_LOCALE)
+    language: Mapped[str] = mapped_column(ForeignKey("languages.code"), nullable=False, default=DEFAULT_LANGUAGE, server_default=DEFAULT_LANGUAGE)
     # light, dark, or the device's (THEMES)
     theme: Mapped[str] = mapped_column(String(10), nullable=False, default=DEFAULT_THEME, server_default=DEFAULT_THEME)
     # an admin's own lock on the shared data (may_edit_shared): off, even an admin cannot change it by
@@ -237,14 +237,14 @@ class EmailVerification(Base):
     sent_at: Mapped[dt.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
 
 
-class Locale(Base):
+class Language(Base):
     """
-    A language a title, a name or a reading can be in: every locale column
-    points here (library_works.title_locale, library_work_titles.locale,
-    library_entries.locale, person_names.locale). The same for every
+    A language a title, a name or a reading can be in: every language column
+    points here (library_works.title_language, library_work_titles.language,
+    library_entries.language, person_names.language). The same for every
     account, as the works are.
     """
-    __tablename__ = "locales"
+    __tablename__ = "languages"
 
     code: Mapped[str] = mapped_column(String(10), primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
@@ -256,12 +256,12 @@ class Locale(Base):
     native: Mapped[str] = mapped_column(String(100), nullable=False, default="", server_default="")
 
 
-@event.listens_for(Locale.__table__, "after_create")
-def _fill_locales(target: Table, connection: Connection, **_: Any) -> None:
-    """ A locales table just made starts with the languages of SEED_LOCALES. """
+@event.listens_for(Language.__table__, "after_create")
+def _fill_languages(target: Table, connection: Connection, **_: Any) -> None:
+    """ A languages table just made starts with the languages of SEED_LANGUAGES. """
     connection.execute(insert(target), [
-        {"code": code, "name": name, "script": script, "position": position, "native": LOCALE_NATIVE.get(code, "")}
-        for position, (code, name, script) in enumerate(SEED_LOCALES)
+        {"code": code, "name": name, "script": script, "position": position, "native": LANGUAGE_NATIVE.get(code, "")}
+        for position, (code, name, script) in enumerate(SEED_LANGUAGES)
     ])
 
 
@@ -300,26 +300,26 @@ class Work(Base):
     goodreads_id: Mapped[str] = mapped_column(String(20), nullable=False, default="")
     simania_id: Mapped[str] = mapped_column(String(20), nullable=False, default="")
     # the language the title is in; the work's titles in other languages are in titles
-    title_locale: Mapped[str] = mapped_column(ForeignKey("locales.code"), nullable=False, default=DEFAULT_LOCALE, server_default=DEFAULT_LOCALE)
+    title_language: Mapped[str] = mapped_column(ForeignKey("languages.code"), nullable=False, default=DEFAULT_LANGUAGE, server_default=DEFAULT_LANGUAGE)
     # the language it was first written in (Dune: English, whatever it was read in); empty while not known
-    original_locale: Mapped[str | None] = mapped_column(ForeignKey("locales.code"), nullable=True)
+    original_language: Mapped[str | None] = mapped_column(ForeignKey("languages.code"), nullable=True)
 
     users: Mapped[list[UserWork]] = relationship(back_populates="work")
     titles: Mapped[list[WorkTitle]] = relationship(
         back_populates="work", cascade="all, delete-orphan", order_by=lambda: WorkTitle.id,
     )
 
-    def locale_for(self, preferred: str) -> str:
+    def language_for(self, preferred: str) -> str:
         """ The language the work is shown in to someone who prefers one: that one when it has a title in it, else its main title's. """
-        if preferred == self.title_locale or any(other.locale == preferred for other in self.titles):
+        if preferred == self.title_language or any(other.language == preferred for other in self.titles):
             return preferred
-        return self.title_locale
+        return self.title_language
 
-    def title_in(self, locale: str | None) -> str:
-        """ The title in locale: the main one when it is in it, else the other title in it, else the main one. """
-        if locale and locale != self.title_locale:
+    def title_in(self, language: str | None) -> str:
+        """ The title in language: the main one when it is in it, else the other title in it, else the main one. """
+        if language and language != self.title_language:
             for other in self.titles:
-                if other.locale == locale:
+                if other.language == language:
                     return other.title
         return self.title
 
@@ -331,11 +331,11 @@ class WorkTitle(Base):
     language: a work's titles are told apart by their language.
     """
     __tablename__ = "library_work_titles"
-    __table_args__ = (UniqueConstraint("work_id", "locale", name="uq_work_title_locale"),)
+    __table_args__ = (UniqueConstraint("work_id", "language", name="uq_work_title_language"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     work_id: Mapped[int] = mapped_column(ForeignKey("library_works.id", ondelete="CASCADE"), nullable=False, index=True)
-    locale: Mapped[str] = mapped_column(ForeignKey("locales.code"), nullable=False)
+    language: Mapped[str] = mapped_column(ForeignKey("languages.code"), nullable=False)
     title: Mapped[str] = mapped_column(String(500), nullable=False)
 
     work: Mapped[Work] = relationship(back_populates="titles")
@@ -387,14 +387,14 @@ class UserWork(Base):
 
     @property
     def owned(self) -> list[str]:
-        """ The languages the user owns it in (locale codes). """
-        return [owning.locale for owning in self.ownings]
+        """ The languages the user owns it in (their codes). """
+        return [owning.language for owning in self.ownings]
 
     @owned.setter
-    def owned(self, locales: list[str]) -> None:
+    def owned(self, codes: list[str]) -> None:
         """ The user owns it in these languages, each once, in this order: rows of languages kept are kept. """
-        kept = {owning.locale: owning for owning in self.ownings}
-        self.ownings = [kept.get(locale) or Owning(locale=locale) for locale in dict.fromkeys(locales)]
+        kept = {owning.language: owning for owning in self.ownings}
+        self.ownings = [kept.get(language) or Owning(language=language) for language in dict.fromkeys(codes)]
 
     @property
     def cover_ids(self) -> list[int]:
@@ -424,10 +424,10 @@ class UserWork(Base):
         return self.reads[-1] if self.reads else None
 
     @property
-    def locale(self) -> str | None:
+    def language(self) -> str | None:
         """ The language the user read it in, last (none when not known). """
         read = self.last_read
-        return read.locale if read else None
+        return read.language if read else None
 
     @property
     def finished_on(self) -> dt.date | None:
@@ -490,7 +490,7 @@ class Read(Base):
     owner_id: Mapped[int] = mapped_column(Integer, nullable=False)
     work_id: Mapped[int] = mapped_column(Integer, nullable=False)
     read_on: Mapped[dt.date | None] = mapped_column(nullable=True)
-    locale: Mapped[str | None] = mapped_column(ForeignKey("locales.code"), nullable=True)
+    language: Mapped[str | None] = mapped_column(ForeignKey("languages.code"), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="done", server_default="done")
     rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     started_on: Mapped[dt.date | None] = mapped_column(nullable=True)
@@ -530,13 +530,13 @@ class Owning(Base):
             ["owner_id", "work_id"], ["library_entries.owner_id", "library_entries.work_id"],
             ondelete="CASCADE", name="fk_library_ownings_entry",
         ),
-        UniqueConstraint("owner_id", "work_id", "locale", name="uq_library_owning_locale"),
+        UniqueConstraint("owner_id", "work_id", "language", name="uq_library_owning_language"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     owner_id: Mapped[int] = mapped_column(Integer, nullable=False)
     work_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    locale: Mapped[str] = mapped_column(ForeignKey("locales.code"), nullable=False)
+    language: Mapped[str] = mapped_column(ForeignKey("languages.code"), nullable=False)
 
 
 # ─── concerts, museums, people ───────────────────────────────────────────────
@@ -578,12 +578,12 @@ country_currencies = Table(
     Column("currency_id", ForeignKey("currencies.id", ondelete="CASCADE"), primary_key=True),
 )
 
-# the official languages of a country (locales, by code)
+# the official languages of a country (languages, by code)
 country_languages = Table(
     "country_languages",
     Base.metadata,
     Column("country_id", ForeignKey("countries.id", ondelete="CASCADE"), primary_key=True),
-    Column("locale_code", ForeignKey("locales.code", ondelete="CASCADE"), primary_key=True),
+    Column("language_code", ForeignKey("languages.code", ondelete="CASCADE"), primary_key=True),
 )
 
 place_kind_links = Table(
@@ -778,7 +778,7 @@ class Person(Base):
     )
     # their name in other languages than English, one per language
     names: Mapped[list[PersonName]] = relationship(
-        back_populates="person", cascade="all, delete-orphan", order_by=lambda: PersonName.locale,
+        back_populates="person", cascade="all, delete-orphan", order_by=lambda: PersonName.language,
     )
     # their photos, in order: the first is the default, the one their card shows
     photos: Mapped[list[PersonPhoto]] = relationship(
@@ -790,10 +790,10 @@ class Person(Base):
         """ The whole name, as shown (the English one); the description for someone with no name. """
         return " ".join(part for part in (self.honorific, self.first_name, self.middle_name, self.surname) if part) or self.description
 
-    def name_in(self, locale: str | None) -> str:
-        """ The whole name in locale, when they have one in it; else their English name. """
+    def name_in(self, language: str | None) -> str:
+        """ The whole name in language, when they have one in it; else their English name. """
         for other in self.names:
-            if other.locale == locale:
+            if other.language == language:
                 return other.name
         return self.name
     visits: Mapped[list[Visit]] = relationship(
@@ -830,11 +830,11 @@ class PersonName(Base):
     person's own name parts are their English name.
     """
     __tablename__ = "person_names"
-    __table_args__ = (UniqueConstraint("person_id", "locale", name="uq_person_name_locale"),)
+    __table_args__ = (UniqueConstraint("person_id", "language", name="uq_person_name_language"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), nullable=False, index=True)
-    locale: Mapped[str] = mapped_column(ForeignKey("locales.code"), nullable=False)
+    language: Mapped[str] = mapped_column(ForeignKey("languages.code"), nullable=False)
     name: Mapped[str] = mapped_column(String(500), nullable=False)
     honorific: Mapped[str] = mapped_column(String(50), nullable=False, default="", server_default="")
     first_name: Mapped[str] = mapped_column(String(200), nullable=False, default="", server_default="")
@@ -1031,7 +1031,7 @@ class Currency(Base):
 class Country(_Pictured, _Located, Base):
     """
     A country; cities point to the one they are in. A name is a country
-    once, and so is a code: its ISO 3166 code ("IL"), by which the Locale
+    once, and so is a code: its ISO 3166 code ("IL"), by which the Language
     importer knows it again whatever it is called here. Shared: the same
     for every account, kept by admins (SHARED).
     """
@@ -1046,7 +1046,7 @@ class Country(_Pictured, _Located, Base):
 
     cities: Mapped[list[City]] = relationship(back_populates="country")
     currencies: Mapped[list[Currency]] = relationship(secondary=country_currencies, back_populates="countries", order_by=lambda: Currency.code)
-    languages: Mapped[list[Locale]] = relationship(secondary=country_languages, order_by=lambda: Locale.position)
+    languages: Mapped[list[Language]] = relationship(secondary=country_languages, order_by=lambda: Language.position)
 
 
 class Region(Base):
@@ -1431,23 +1431,23 @@ class Degree(_Period, Base):
 class SpokenLanguage(Base):
     """
     A language the user speaks: which (one of the shared languages, the
-    locales table), how well (LANGUAGE_LEVELS) and a remark. A language is
+    languages table), how well (LANGUAGE_LEVELS) and a remark. A language is
     in an account once. Imported from a CV
     (scripts/import_world.py --spoken-languages).
     """
     __tablename__ = "spoken_languages"
-    __table_args__ = (UniqueConstraint("owner_id", "locale", name="uq_spoken_language_locale"),)
+    __table_args__ = (UniqueConstraint("owner_id", "language", name="uq_spoken_language_language"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    locale: Mapped[str] = mapped_column(ForeignKey("locales.code", name="fk_spoken_languages_locale"), nullable=False)
-    language: Mapped[Locale] = relationship()
+    language: Mapped[str] = mapped_column(ForeignKey("languages.code", name="fk_spoken_languages_language"), nullable=False)
+    language_row: Mapped[Language] = relationship()
     level: Mapped[str] = mapped_column(String(20), nullable=False, default="")
     remark: Mapped[str] = mapped_column(Text, nullable=False, default="")
 
     @property
     def name(self) -> str:
-        return self.language.name
+        return self.language_row.name
 
 
 class Skill(Base):
@@ -2312,14 +2312,14 @@ def make_engine(url: str | None = None) -> Engine:
         os.makedirs(os.path.dirname(url.removeprefix("sqlite:///")) or ".", exist_ok=True)
     engine = create_engine(url, pool_pre_ping=True)
     prepare_schema(engine)
-    seed_locales(engine)
+    seed_languages(engine)
     return engine
 
 
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0046"
+SCHEMA_REVISION = "0047"
 
 
 def prepare_schema(engine: Engine) -> None:
@@ -2339,13 +2339,13 @@ def prepare_schema(engine: Engine) -> None:
             connection.execute(text("INSERT INTO alembic_version (version_num) VALUES (:revision)"), {"revision": SCHEMA_REVISION})
 
 
-def seed_locales(engine: Engine) -> None:
-    """ A locales table that was there already gets the languages of SEED_LOCALES it lacks; the others are left as they are. """
+def seed_languages(engine: Engine) -> None:
+    """ A languages table that was there already gets the languages of SEED_LANGUAGES it lacks; the others are left as they are. """
     with Session(engine) as session:
-        have = set(session.scalars(select(Locale.code)))
+        have = set(session.scalars(select(Language.code)))
         session.add_all(
-            Locale(code=code, name=name, script=script, position=position, native=LOCALE_NATIVE.get(code, ""))
-            for position, (code, name, script) in enumerate(SEED_LOCALES)
+            Language(code=code, name=name, script=script, position=position, native=LANGUAGE_NATIVE.get(code, ""))
+            for position, (code, name, script) in enumerate(SEED_LANGUAGES)
             if code not in have
         )
         session.commit()

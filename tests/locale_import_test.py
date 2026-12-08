@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from myworld.importers import core, jobs
 from myworld.importers import locale as locale_importer
-from myworld.models import City, Country, Currency, Locale, Region
+from myworld.models import City, Country, Currency, Language, Region
 from tests.conftest import sign_in, sign_in_admin
 
 if TYPE_CHECKING:
@@ -75,7 +75,7 @@ def _snapshot(engine: Engine) -> dict[str, Any]:
         return {
             "countries": sorted((c.id, c.name, c.code, c.code3, c.latitude, c.longitude, tuple(x.code for x in c.currencies), tuple(x.code for x in c.languages)) for c in session.scalars(select(Country))),
             "currencies": sorted((c.id, c.code, c.name, c.symbol, c.digits) for c in session.scalars(select(Currency))),
-            "locales": sorted((x.code, x.name, x.script, x.position, x.native) for x in session.scalars(select(Locale))),
+            "languages": sorted((x.code, x.name, x.script, x.position, x.native) for x in session.scalars(select(Language))),
             "regions": sorted((r.id, r.name, r.code, r.country_id) for r in session.scalars(select(Region))),
             "cities": sorted((c.id, c.name, c.region_id, c.country_id, c.geonames_id, c.population, c.latitude, c.longitude) for c in session.scalars(select(City))),
         }
@@ -146,7 +146,7 @@ def test_it_brings_the_world_and_keeps_the_ids_and_names_there_were(app: webtest
         assert session.scalars(select(City).where(City.geonames_id == 281184)).one().region == ""
         assert session.scalars(select(City).where(City.geonames_id == 9999999)).first() is None
         assert session.scalars(select(Currency).where(Currency.code == "ILS")).one().symbol == "₪"
-        assert session.get(Locale, "ja") is not None
+        assert session.get(Language, "ja") is not None
 
 
 def test_a_second_run_adds_nothing_and_changes_nothing(app: webtest.TestApp, engine: Engine) -> None:

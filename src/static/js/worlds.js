@@ -69,13 +69,13 @@ export const WORLDS = {
 	"person-relation-types": ["Person relation types", "/api/person-relation-types", "person relation type", "Person relations"],
 	"person-organization-types": ["Person-org relation types", "/api/person-organization-types", "person-org relation type", "Person-org relations"],
 	devices: ["Devices", "/api/devices", "device", "Devices"],
-	// the locales table: the languages a title, a name, a reading or a copy owned can be in
-	locales: ["Languages", "/api/locales", "language", "Languages"],
+	// the languages table: the languages a title, a name, a reading or a copy owned can be in
+	languages: ["Languages", "/api/languages", "language", "Languages"],
 };
 
 // The pages whose rows are shared by everyone: the same for every account, with nothing personal
 // on them, changed by admins only (the server refuses anyone else). The sidebar lists them apart.
-export const SHARED_VIEWS = new Set(["places", "podcasts", "podcast-episodes", "audio-books", "audio-book-versions", "films", "series", "cities", "countries", "currencies", "place-kinds", "visit-types", "locales"]);
+export const SHARED_VIEWS = new Set(["places", "podcasts", "podcast-episodes", "audio-books", "audio-book-versions", "films", "series", "cities", "countries", "currencies", "place-kinds", "visit-types", "languages"]);
 
 // The pages that are shared data filtered for the user, not rows of their own: view -> what they are.
 // The sidebar marks them with a filter; their rows come by what the user does elsewhere, so + stays, disabled.

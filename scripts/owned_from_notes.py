@@ -6,7 +6,7 @@ The import once wrote what it knew of ownership into a book's notes, as a
 sentence of its own: "Owned in Hebrew", "Owned in English and Hebrew". A
 book now has the languages it is owned in as a list (library_ownings), so
 that sentence is taken out of the notes and its languages are added to the
-list. Only a sentence that is exactly that, naming languages of the locales
+list. Only a sentence that is exactly that, naming languages of the languages
 table, is touched; the rest of the notes stay as they are. It can run again:
 a book whose notes no longer say it is left alone.
 
@@ -37,8 +37,8 @@ OWNED = re.compile(r"Owned in (.+)", re.IGNORECASE)
 
 def split_notes(notes: str, codes: dict[str, str]) -> tuple[list[str], str]:
     """
-    The languages (locale codes) the notes say the book is owned in, and the
-    notes without the sentences that said so. codes is locale name
+    The languages (their codes) the notes say the book is owned in, and the
+    notes without the sentences that said so. codes is language name
     (lowercase) -> code; a sentence naming anything else stays.
     """
     owned: list[str] = []
@@ -55,7 +55,7 @@ def split_notes(notes: str, codes: dict[str, str]) -> tuple[list[str], str]:
 
 def derive(session: Session) -> int:
     """ Move what the notes of every book say of ownership into its list; the number of books changed. """
-    codes = {locale.name.lower(): code for code, locale in languages.known(session).items()}
+    codes = {language.name.lower(): code for code, language in languages.known(session).items()}
     moved = 0
     for entry in session.scalars(select(UserWork)).all():
         owned, notes = split_notes(entry.notes, codes)

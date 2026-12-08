@@ -231,14 +231,14 @@ def test_users_are_isolated(app: webtest.TestApp) -> None:
     entry = app.post_json("/api/library-entries", {"kind": "book", "title": "Alien", "creator": "Alan Dean Foster", "year": 1979, "rating": 7}).json
     assert entry["work_id"] != work_id
     assert entry["rating"] == 7
-    entry = app.put_json(f"/api/library-entries/{entry['work_id']}", {"title": "Aliens", "year": 1986, "titles": [{"locale": "he", "title": "הנוסע השמיני"}]}).json
+    entry = app.put_json(f"/api/library-entries/{entry['work_id']}", {"title": "Aliens", "year": 1986, "titles": [{"language": "he", "title": "הנוסע השמיני"}]}).json
     assert (entry["title"], entry["year"]) == ("Aliens", 1986)
     app.post("/auth/logout")
     sign_in(app, sub="alice")
     [entry] = app.get("/api/library-entries").json
     assert (entry["work_id"], entry["title"], entry["year"], entry["titles"], entry["rating"]) == (work_id, "Alien", 1979, [], None)
     # and the languages count what alice says in them, not what bob does
-    assert next(row for row in app.get("/api/locales").json if row["code"] == "he")["count"] == 0
+    assert next(row for row in app.get("/api/languages").json if row["code"] == "he")["count"] == 0
     # an entry deleted takes its work with it: added again, it is a new one
     app.delete(f"/api/library-entries/{work_id}", status=204)
     again = app.post_json("/api/library-entries", {"kind": "book", "title": "Alien", "creator": "Alan Dean Foster", "year": 1979}).json

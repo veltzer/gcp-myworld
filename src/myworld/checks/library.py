@@ -16,7 +16,7 @@ from myworld.checks.core import (
     twice,
 )
 from myworld.models import (
-    DEFAULT_LOCALE,
+    DEFAULT_LANGUAGE,
     KINDS,
     Read,
     UserWork,
@@ -93,7 +93,7 @@ def check_book_years(session: Session) -> Result:
 def check_book_original_languages(session: Session) -> Result:
     """ Every book in a library, of every account, says the language it was first written in. """
     books = entries_of(session, "book")
-    return Result(checked=len(books), problems=[problem(b, "has no original language") for b in books if not b.work.original_locale])
+    return Result(checked=len(books), problems=[problem(b, "has no original language") for b in books if not b.work.original_language])
 
 
 @check("book-original-titles", "Every book has a title in the language it was written in", "books with an original language", "book")
@@ -103,12 +103,12 @@ def check_book_original_titles(session: Session) -> Result:
     first written in has a title in that language: the title it was given by
     its author, whatever language it was read in.
     """
-    books = [(b, b.work.original_locale) for b in entries_of(session, "book") if b.work.original_locale]
+    books = [(b, b.work.original_language) for b in entries_of(session, "book") if b.work.original_language]
     known = languages.known(session)
     problems = [
         problem(b, f"was written in {known[original].name} but has no title in it")
         for b, original in books
-        if original not in {b.work.title_locale, *(title.locale for title in b.work.titles)}
+        if original not in {b.work.title_language, *(title.language for title in b.work.titles)}
     ]
     return Result(checked=len(books), problems=problems)
 
@@ -129,7 +129,7 @@ def _readings_finished(session: Session) -> list[tuple[UserWork, Read]]:
 def check_book_languages(session: Session) -> Result:
     """ Every finished (Done) reading of a book, of every account, says the language it was read in. """
     reads = _readings_finished(session)
-    return Result(checked=len(reads), problems=[problem(b, "has a reading that does not say the language it was read in") for b, read in reads if not read.locale])
+    return Result(checked=len(reads), problems=[problem(b, "has a reading that does not say the language it was read in") for b, read in reads if not read.language])
 
 
 @check("book-read-dates", "Every finished reading of a book has its date", "readings", "book")
@@ -156,9 +156,9 @@ def check_book_english_titles(session: Session) -> Result:
     """
     hebrew = []
     for book in entries_of(session, "book"):
-        locales = {book.work.title_locale, *(t.locale for t in book.work.titles)}
-        if "he" in locales:
-            hebrew.append((book, DEFAULT_LOCALE in locales))
+        codes = {book.work.title_language, *(t.language for t in book.work.titles)}
+        if "he" in codes:
+            hebrew.append((book, DEFAULT_LANGUAGE in codes))
     return Result(checked=len(hebrew), problems=[problem(b, "has a Hebrew title but no English one") for b, english in hebrew if not english])
 
 
@@ -170,15 +170,15 @@ def check_book_title_languages(session: Session) -> Result:
     says: a title in Hebrew letters is not English. scripts/fix_languages.py
     sets the language its letters say.
     """
-    locales = languages.known(session)
+    by_code = languages.known(session)
     problems: list[Problem] = []
     checked = 0
     for book in entries_of(session, "book"):
         work = book.work
-        for locale, title in [(work.title_locale, work.title), *((t.locale, t.title) for t in work.titles)]:
+        for language, title in [(work.title_language, work.title), *((t.language, t.title) for t in work.titles)]:
             checked += 1
-            if not languages.fits(locales[locale], title):
-                problems.append(problem(book, f"the title {title!r} says {locales[locale].name} but is written in {languages.script_of(title)} letters"))
+            if not languages.fits(by_code[language], title):
+                problems.append(problem(book, f"the title {title!r} says {by_code[language].name} but is written in {languages.script_of(title)} letters"))
     return Result(checked=checked, problems=problems)
 
 
@@ -190,7 +190,7 @@ def check_book_notes(session: Session) -> Result:
     told a little differently (scripts/tidy_book_notes.py takes these out).
     """
     books = entries_of(session, "book")
-    codes = {locale.name.lower(): code for code, locale in languages.known(session).items()}
+    codes = {language.name.lower(): code for code, language in languages.known(session).items()}
     problems = [problem(entry, "has a note that repeats what the book says elsewhere") for entry in books if notes.without_said_twice(entry, codes) != entry.notes.strip()]
     return Result(checked=len(books), problems=problems)
 
@@ -203,12 +203,12 @@ def check_book_translations(session: Session) -> Result:
     in. A book read only in translation is no mistake: this lists them, and
     is turned off by whoever does not want the list.
     """
-    names_of = {code: locale.name for code, locale in languages.known(session).items()}
+    names_of = {code: language.name for code, language in languages.known(session).items()}
     books = []
     problems = []
     for entry in entries_of(session, "book"):
-        read_in = list(dict.fromkeys(read.locale for read in entry.reads if read.status == "done" and read.locale))
-        original = entry.work.original_locale
+        read_in = list(dict.fromkeys(read.language for read in entry.reads if read.status == "done" and read.language))
+        original = entry.work.original_language
         if not read_in or not original:
             continue
         books.append(entry)

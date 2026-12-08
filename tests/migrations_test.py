@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, inspect, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from myworld import admin
@@ -305,12 +306,12 @@ def test_a_work_is_its_accounts_own(url: str) -> None:
         # the second account's Dune is a row of its own (5), as the first's is, and the work nobody had is the oldest account's
         works = connection.execute(text("SELECT id, owner_id, title, isbn FROM library_works ORDER BY id")).all()
         assert works == [(1, 1, "Dune", "9780441013593"), (2, 1, "Emma", ""), (3, 2, "Solaris", ""), (4, 1, "Ubik", ""), (5, 2, "Dune", "9780441013593")]
-        assert connection.execute(text("SELECT work_id, locale, title FROM library_work_titles ORDER BY work_id")).all() == [(1, "he", "חולית"), (5, "he", "חולית")]
+        assert connection.execute(text("SELECT work_id, language, title FROM library_work_titles ORDER BY work_id")).all() == [(1, "he", "חולית"), (5, "he", "חולית")]
         # each entry, and all that hangs on it, is at its own account's work
         assert connection.execute(text("SELECT owner_id, work_id, notes, image_id FROM library_entries ORDER BY owner_id, work_id")).all() == [(1, 1, "mine", 1), (1, 2, "", 1), (2, 3, "", 2), (2, 5, "theirs", 2)]
         assert connection.execute(text("SELECT owner_id, work_id, rating FROM library_reads ORDER BY owner_id")).all() == [(1, 1, 9), (2, 5, 4)]
         assert connection.execute(text("SELECT owner_id, work_id, image_id FROM library_covers ORDER BY owner_id")).all() == [(1, 1, 1), (2, 5, 2)]
-        assert connection.execute(text("SELECT owner_id, work_id, locale FROM library_ownings ORDER BY owner_id")).all() == [(1, 1, "he"), (2, 5, "he")]
+        assert connection.execute(text("SELECT owner_id, work_id, language FROM library_ownings ORDER BY owner_id")).all() == [(1, 1, "he"), (2, 5, "he")]
         assert connection.execute(text("SELECT owner_id, work_id, person_id FROM library_entry_authors ORDER BY owner_id")).all() == [(1, 1, 1), (2, 5, 2)]
     # as the models read it
     with Session(engine) as session:
@@ -595,3 +596,46 @@ def test_the_bytes_stay_in_the_table_while_the_store_lacks_an_image(url: str) ->
     assert failed.returncode != 0
     assert "1 images have no bytes in the store, the first of them image 7" in failed.stderr
     assert run(url, "state").stdout.strip() == "0042"
+
+
+def test_locales_become_languages(url: str) -> None:
+    """ 0047: the table and every column that points at it are renamed, and their rows are as they were. """
+    alembic(url, "upgrade", "0046")
+    engine = create_engine(url)
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO locales (code, name, script, position, native) VALUES ('en', 'English', 'Latin', 0, 'English'), ('he', 'Hebrew', 'Hebrew', 1, 'עברית')"))
+        connection.execute(text("INSERT INTO users (id, email, name, picture, created_at, role, locale) VALUES (1, 'a@example.com', '', '', '2026-01-01', 'admin', 'he')"))
+        connection.execute(text("INSERT INTO library_works (id, owner_id, kind, title, creator, imdb_id, rotten_tomatoes_id, goodreads_id, simania_id, title_locale, original_locale) VALUES (1, 1, 'book', 'Dune', 'Frank Herbert', '', '', '', '', 'en', 'en')"))
+        connection.execute(text("INSERT INTO library_work_titles (work_id, locale, title) VALUES (1, 'he', 'חולית')"))
+        connection.execute(text("INSERT INTO library_entries (owner_id, work_id, notes, updated_at) VALUES (1, 1, '', '2026-01-01')"))
+        connection.execute(text("INSERT INTO library_reads (owner_id, work_id, locale) VALUES (1, 1, 'he')"))
+        connection.execute(text("INSERT INTO library_ownings (owner_id, work_id, locale) VALUES (1, 1, 'he')"))
+        connection.execute(text("INSERT INTO spoken_languages (owner_id, locale, level, remark) VALUES (1, 'he', 'native', '')"))
+        connection.execute(text("INSERT INTO disabled_checks (owner_id, check_name) VALUES (1, 'locale-scripts'), (1, 'book-ratings')"))
+    engine.dispose()
+    assert run(url, "upgrade").stdout.strip() == f"migrated from 0046 to {SCHEMA_REVISION}"
+    assert "locales" not in tables(url)
+    engine = create_engine(url)
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT code, name, native FROM languages ORDER BY position")).all() == [("en", "English", "English"), ("he", "Hebrew", "עברית")]
+        assert connection.execute(text("SELECT language FROM users")).scalar_one() == "he"
+        assert connection.execute(text("SELECT title_language, original_language FROM library_works")).one() == ("en", "en")
+        assert connection.execute(text("SELECT language, title FROM library_work_titles")).one() == ("he", "חולית")
+        assert connection.execute(text("SELECT language FROM library_reads")).scalar_one() == "he"
+        assert connection.execute(text("SELECT language FROM library_ownings")).scalar_one() == "he"
+        assert connection.execute(text("SELECT language, level FROM spoken_languages")).one() == ("he", "native")
+        assert connection.execute(text("SELECT check_name FROM disabled_checks ORDER BY check_name")).scalars().all() == ["book-ratings", "language-scripts"]
+        # what a language may be said once in is still said once
+        with pytest.raises(IntegrityError):
+            connection.execute(text("INSERT INTO spoken_languages (owner_id, language, level, remark) VALUES (1, 'he', 'native', '')"))
+    engine.dispose()
+    drift = run(url, "drift")
+    assert drift.stdout.strip() == "0 differences between the database and the models", drift.stdout
+    # and back
+    alembic(url, "downgrade", "0046")
+    engine = create_engine(url)
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT locale FROM users")).scalar_one() == "he"
+        assert connection.execute(text("SELECT locale, title FROM library_work_titles")).one() == ("he", "חולית")
+        assert connection.execute(text("SELECT check_name FROM disabled_checks ORDER BY check_name")).scalars().all() == ["book-ratings", "locale-scripts"]
+    engine.dispose()

@@ -134,7 +134,7 @@ export function setupSettings(user) {
 	const name = $("settings-name");
 	const error = $("settings-error");
 	name.maxLength = state.config.name_max_length;
-	const locale = $("settings-locale");
+	const language = $("settings-language");
 	const theme = $("settings-theme");
 	const username = $("settings-username");
 	// an admin's lock on the shared data; one who is no admin sees it, disabled
@@ -143,13 +143,13 @@ export function setupSettings(user) {
 	editShared.title = user.role === "admin" ? "" : "Only an admin may change the shared data";
 	let savedEditShared = user.edit_shared === true;
 	let saved = user.name;
-	let savedLocale = user.locale;
+	let savedLanguage = user.language;
 	let savedTheme = user.theme;
 	setupLocks(dialog);
 	$("settings-button").onclick = () => {
 		name.value = saved;
 		username.value = user.username || "";
-		locale.value = savedLocale;
+		language.value = savedLanguage;
 		theme.value = savedTheme;
 		editShared.checked = savedEditShared;
 		error.hidden = true;
@@ -179,12 +179,12 @@ export function setupSettings(user) {
 				savedTheme = (await api("/api/account/theme", { method: "PUT", body: { theme: theme.value } })).theme;
 				applyTheme(savedTheme);
 			}
-			const reload = locale.value !== savedLocale || editShared.checked !== savedEditShared;
+			const reload = language.value !== savedLanguage || editShared.checked !== savedEditShared;
 			if (editShared.checked !== savedEditShared) {
 				savedEditShared = (await api("/api/account/edit-shared", { method: "PUT", body: { edit_shared: editShared.checked } })).edit_shared;
 			}
-			if (locale.value !== savedLocale) {
-				savedLocale = (await api("/api/account/locale", { method: "PUT", body: { locale: locale.value } })).locale;
+			if (language.value !== savedLanguage) {
+				savedLanguage = (await api("/api/account/language", { method: "PUT", body: { language: language.value } })).language;
 			}
 			if (reload) {
 				// every book may be shown by another title, every shared page be changed or not: load the page again

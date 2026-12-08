@@ -20,7 +20,7 @@ import owned_from_notes
 import tidy_book_notes
 from myworld import addresses, checks, cities, languages, movies, names, notes, storage
 from myworld.models import (
-    SEED_LOCALES,
+    SEED_LANGUAGES,
     AudioBook,
     AudioBookListen,
     AudioBookVersion,
@@ -28,7 +28,7 @@ from myworld.models import (
     Concert,
     Cover,
     Image,
-    Locale,
+    Language,
     Organization,
     OrganizationType,
     Person,
@@ -148,9 +148,9 @@ items:
 
 SPOKEN_LANGUAGES = """
 items:
-  - locale: "he"
+  - language: "he"
     level: native
-  - locale: "en"
+  - language: "en"
     level: proficient
     remark: "read more than spoken"
 """
@@ -1339,12 +1339,12 @@ def test_jobs_and_degrees(imported: webtest.TestApp, engine: Engine, tmp_path: P
 def test_spoken_languages_and_skills(imported: webtest.TestApp, engine: Engine, tmp_path: Path) -> None:
     spoken = imported.get("/api/spoken-languages").json
     # the best spoken first
-    assert [(s["name"], s["locale"], s["level"], s["remark"]) for s in spoken] == [("Hebrew", "he", "native", ""), ("English", "en", "proficient", "read more than spoken")]
+    assert [(s["name"], s["language"], s["level"], s["remark"]) for s in spoken] == [("Hebrew", "he", "native", ""), ("English", "en", "proficient", "read more than spoken")]
     # a language is in an account once, is one of the shared languages, and its level one there is
-    imported.post_json("/api/spoken-languages", {"locale": "he"}, status=409)
-    imported.post_json("/api/spoken-languages", {"locale": "tlh"}, status=400)
-    imported.post_json("/api/spoken-languages", {"locale": "ru", "level": "fluent"}, status=400)
-    russian = imported.post_json("/api/spoken-languages", {"locale": "ru", "level": "beginner"}).json
+    imported.post_json("/api/spoken-languages", {"language": "he"}, status=409)
+    imported.post_json("/api/spoken-languages", {"language": "tlh"}, status=400)
+    imported.post_json("/api/spoken-languages", {"language": "ru", "level": "fluent"}, status=400)
+    russian = imported.post_json("/api/spoken-languages", {"language": "ru", "level": "beginner"}).json
     assert (russian["name"], russian["level_sort"]) == ("Russian", 0)
     skills = imported.get("/api/skills").json
     # by area, then by name
@@ -1358,7 +1358,7 @@ def test_spoken_languages_and_skills(imported: webtest.TestApp, engine: Engine, 
     with Session(engine) as session:
         assert import_world.import_spoken_languages(session, owner(session), source) == {"spoken languages added": 0}
         assert import_world.import_skills(session, owner(session), source) == {"skills added": 1}
-        (source / "data" / "yaml" / "spoken_languages.yaml").write_text('items:\n  - locale: "tlh"\n', encoding="UTF8")
+        (source / "data" / "yaml" / "spoken_languages.yaml").write_text('items:\n  - language: "tlh"\n', encoding="UTF8")
         with pytest.raises(import_world.WorldImportError, match="no language 'tlh'"):
             import_world.import_spoken_languages(session, owner(session), source)
 
@@ -1664,12 +1664,12 @@ def test_books(imported: webtest.TestApp) -> None:
     assert (may["rating"], may["finished_on"], may["simania_id"]) == (8, None, "7005")
     assert (may["review"], may["notes"]) == ("nice", "Read in Hebrew (date unknown). Written in German. was named: 35 May")
     # read in Hebrew, but shown in the language the account prefers, English to begin with: its English title, its author's English name
-    assert (may["locale"], may["title"], may["main_title"], may["title_locale"]) == ("he", "Thirty Fifth in May", "Thirty Fifth in May", "en")
-    assert may["titles"] == [{"locale": "he", "title": "שלושים וחמישה במאי"}]
+    assert (may["language"], may["title"], may["main_title"], may["title_language"]) == ("he", "Thirty Fifth in May", "Thirty Fifth in May", "en")
+    assert may["titles"] == [{"language": "he", "title": "שלושים וחמישה במאי"}]
     assert [a["name"] for a in may["authors"]] == ["Erich Kestner"]
     # preferring Hebrew (Settings): a book with a Hebrew title is shown by it, its author by his Hebrew name; one without is as it was
-    assert imported.get("/api/config").json["user"]["locale"] == "en"
-    assert imported.put_json("/api/account/locale", {"locale": "he"}).json["locale"] == "he"
+    assert imported.get("/api/config").json["user"]["language"] == "en"
+    assert imported.put_json("/api/account/language", {"language": "he"}).json["language"] == "he"
     in_hebrew = {b["main_title"]: b for b in imported.get("/api/library-entries?kind=book").json}
     assert (in_hebrew["Thirty Fifth in May"]["title"], [a["name"] for a in in_hebrew["Thirty Fifth in May"]["authors"]]) == ("שלושים וחמישה במאי", ["אריך קסטנר"])
     assert in_hebrew["The Hobbit"]["title"] == "The Hobbit"
@@ -1677,14 +1677,14 @@ def test_books(imported: webtest.TestApp) -> None:
     people = {p["english_name"]: p for p in imported.get("/api/people").json}
     assert (people["Erich Kestner"]["name"], people["Erich Kestner"]["names"]) == ("אריך קסטנר", [named("he", "אריך", "קסטנר")])
     assert all(p["name"] == p["english_name"] for p in people.values() if not p["names"])
-    imported.put_json("/api/account/locale", {"locale": "xx"}, status=400)
-    imported.put_json("/api/account/locale", {"locale": "en"})
-    assert (hobbit["locale"], hobbit["title"], hobbit["titles"]) == ("en", "The Hobbit", [])
+    imported.put_json("/api/account/language", {"language": "xx"}, status=400)
+    imported.put_json("/api/account/language", {"language": "en"})
+    assert (hobbit["language"], hobbit["title"], hobbit["titles"]) == ("en", "The Hobbit", [])
     # every other view names the author in English, with the other names alongside
     [kestner] = [p for p in imported.get("/api/people").json if p["name"] == "Erich Kestner"]
     assert kestner["names"] == [named("he", "אריך", "קסטנר")]
     # owned but not read, with no cover
-    assert (chess["status"], chess["creator"], chess["image"], chess["locale"]) == ("wishlist", "", None, "")
+    assert (chess["status"], chess["creator"], chess["image"], chess["language"]) == ("wishlist", "", None, "")
     assert (chess["notes"], chess["owned"]) == ("Written in Hebrew", ["he"])
 
 
@@ -1803,10 +1803,10 @@ def test_books_import_fills_languages(imported: webtest.TestApp, engine: Engine,
     }
     books = {b["main_title"]: b for b in imported.get("/api/library-entries?kind=book").json}
     may = books["Thirty Fifth in May"]
-    assert (may["locale"], may["titles"]) == ("he", [{"locale": "he", "title": "שלושים וחמישה במאי"}])
+    assert (may["language"], may["titles"]) == ("he", [{"language": "he", "title": "שלושים וחמישה במאי"}])
     # only what the import once wrote goes: the user's own words stay
     assert may["notes"] == "Read in Hebrew (date unknown). Written in German. was named: 35 May. and an edit of mine"
-    assert books["The Hobbit"]["locale"] == "en"
+    assert books["The Hobbit"]["language"] == "en"
     # and again: nothing more to do
     with Session(engine) as session:
         again = import_world.import_books(session, owner(session), source)
@@ -1815,29 +1815,29 @@ def test_books_import_fills_languages(imported: webtest.TestApp, engine: Engine,
 
 def test_names_in_languages(imported: webtest.TestApp) -> None:
     # a person's names in other languages, one per language, replaced when sent
-    bob = imported.post_json("/api/people", {"first_name": "Haim", "surname": "Shapira", "names": [{"locale": "he", "name": " חיים  שפירא "}]}, status=201).json
+    bob = imported.post_json("/api/people", {"first_name": "Haim", "surname": "Shapira", "names": [{"language": "he", "name": " חיים  שפירא "}]}, status=201).json
     assert (bob["name"], bob["names"]) == ("Haim Shapira", [named("he", "חיים", "שפירא")])
     body = {"first_name": "Haim", "surname": "Shapira"}
-    renamed = imported.put_json(f"/api/people/{bob['id']}", dict(body, names=[{"locale": "he", "name": "חיים שפירה"}, {"locale": "ru", "name": "Хаим Шапира"}])).json
+    renamed = imported.put_json(f"/api/people/{bob['id']}", dict(body, names=[{"language": "he", "name": "חיים שפירה"}, {"language": "ru", "name": "Хаим Шапира"}])).json
     assert renamed["names"] == [named("he", "חיים", "שפירה"), named("ru", "Хаим", "Шапира")]
     # a name in its parts, as the English one is: the honorific, the first name, the middle name, the surname
-    parts = {"locale": "he", "honorific": 'ד"ר', "first_name": "חיים", "middle_name": " בן  דוד ", "surname": "שפירא"}
+    parts = {"language": "he", "honorific": 'ד"ר', "first_name": "חיים", "middle_name": " בן  דוד ", "surname": "שפירא"}
     in_parts = imported.put_json(f"/api/people/{bob['id']}", dict(body, names=[parts])).json["names"]
     assert in_parts == [named("he", "חיים", "שפירא", middle="בן דוד", honorific='ד"ר')]
-    for wrong in ({**parts, "first_name": "חיים דוד"}, {**parts, "surname": "Shapira"}, {"locale": "he", "first_name": "", "surname": ""}):
+    for wrong in ({**parts, "first_name": "חיים דוד"}, {**parts, "surname": "Shapira"}, {"language": "he", "first_name": "", "surname": ""}):
         imported.put_json(f"/api/people/{bob['id']}", dict(body, names=[wrong]), status=400)
     imported.put_json(f"/api/people/{bob['id']}", dict(body, names=renamed["names"]))
     assert imported.put_json(f"/api/people/{bob['id']}", body).json["names"] == renamed["names"]
-    for wrong in ([{"locale": "he", "name": "א"}, {"locale": "he", "name": "ב"}], [{"locale": "xx", "name": "x"}], [{"locale": "en", "name": "x"}], [{"locale": "he", "name": " "}], "he"):
+    for wrong in ([{"language": "he", "name": "א"}, {"language": "he", "name": "ב"}], [{"language": "xx", "name": "x"}], [{"language": "en", "name": "x"}], [{"language": "he", "name": " "}], "he"):
         imported.put_json(f"/api/people/{bob['id']}", dict(body, names=wrong), status=400)
     # a book in a language: its title and its authors' names in it
-    book = imported.post_json("/api/library-entries", {"kind": "book", "title": "Thinking About Thinking", "title_locale": "en", "locale": "he",
-                                                       "titles": [{"locale": "he", "title": "לחשוב על חשיבה"}],
+    book = imported.post_json("/api/library-entries", {"kind": "book", "title": "Thinking About Thinking", "title_language": "en", "language": "he",
+                                                       "titles": [{"language": "he", "title": "לחשוב על חשיבה"}],
                                                        "authors": [bob["id"]]}).json
     assert (book["title"], book["main_title"], [a["name"] for a in book["authors"]]) == ("Thinking About Thinking", "Thinking About Thinking", ["Haim Shapira"])
     assert [t["title"] for t in book["titles"]] == ["לחשוב על חשיבה"]
     # one title per language: two in one are refused, sent together or one after the other, and so is one in the main title's
-    for titles in ([{"locale": "fr", "title": "Penser"}, {"locale": "fr", "title": "Pensées"}], [{"locale": "he", "title": "חשיבה"}], [{"locale": "en", "title": "Thinking"}]):
+    for titles in ([{"language": "fr", "title": "Penser"}, {"language": "fr", "title": "Pensées"}], [{"language": "he", "title": "חשיבה"}], [{"language": "en", "title": "Thinking"}]):
         response = imported.put_json(f"/api/library-entries/{book['work_id']}", {"titles": titles}, status=400)
         assert "per language" in response.json["error"]
     # with no author text sent, the book's is its authors' English names
@@ -1847,15 +1847,15 @@ def test_names_in_languages(imported: webtest.TestApp) -> None:
     filled = imported.put_json(f"/api/library-entries/{plain['work_id']}", {"authors": [bob["id"]]}).json
     assert filled["creator"] == "Haim Shapira"
     # titles are only added, never twice: the ones it has may be sent again
-    sent = [{"locale": "en", "title": "Thinking About Thinking"}, {"locale": "he", "title": "לחשוב על חשיבה"}, {"locale": "fr", "title": "Penser"}]
-    again = imported.put_json(f"/api/library-entries/{book['work_id']}", {"locale": "en", "titles": sent}).json
+    sent = [{"language": "en", "title": "Thinking About Thinking"}, {"language": "he", "title": "לחשוב על חשיבה"}, {"language": "fr", "title": "Penser"}]
+    again = imported.put_json(f"/api/library-entries/{book['work_id']}", {"language": "en", "titles": sent}).json
     assert (again["title"], [a["name"] for a in again["authors"]]) == ("Thinking About Thinking", ["Haim Shapira"])
-    assert [(t["locale"], t["title"]) for t in again["titles"]] == [("he", "לחשוב על חשיבה"), ("fr", "Penser")]
+    assert [(t["language"], t["title"]) for t in again["titles"]] == [("he", "לחשוב על חשיבה"), ("fr", "Penser")]
     # read in no language said: none kept
-    assert imported.put_json(f"/api/library-entries/{book['work_id']}", {"locale": ""}).json["locale"] == ""
-    imported.put_json(f"/api/library-entries/{book['work_id']}", {"locale": "xx"}, status=400)
-    imported.post_json("/api/library-entries", {"kind": "book", "title": "X", "title_locale": "xx"}, status=400)
-    assert imported.get("/api/config").json["locales"]["he"] == "Hebrew"
+    assert imported.put_json(f"/api/library-entries/{book['work_id']}", {"language": ""}).json["language"] == ""
+    imported.put_json(f"/api/library-entries/{book['work_id']}", {"language": "xx"}, status=400)
+    imported.post_json("/api/library-entries", {"kind": "book", "title": "X", "title_language": "xx"}, status=400)
+    assert imported.get("/api/config").json["languages"]["he"] == "Hebrew"
 
 
 def test_book_year_and_ids(imported: webtest.TestApp) -> None:
@@ -1879,14 +1879,14 @@ def test_book_year_and_ids(imported: webtest.TestApp) -> None:
 def test_book_original_language(imported: webtest.TestApp) -> None:
     # the language a book was first written in is on the work: not known at first, set when sent, never emptied
     book = imported.post_json("/api/library-entries", {"kind": "book", "title": "The Joke"}).json
-    assert book["original_locale"] == ""
+    assert book["original_language"] == ""
     url = f"/api/library-entries/{book['work_id']}"
-    assert imported.put_json(url, {"original_locale": "cs"}).json["original_locale"] == "cs"
-    assert imported.put_json(url, {"original_locale": ""}).json["original_locale"] == "cs"
-    assert imported.put_json(url, {"notes": "x"}).json["original_locale"] == "cs"
-    imported.put_json(url, {"original_locale": "xx"}, status=400)
+    assert imported.put_json(url, {"original_language": "cs"}).json["original_language"] == "cs"
+    assert imported.put_json(url, {"original_language": ""}).json["original_language"] == "cs"
+    assert imported.put_json(url, {"notes": "x"}).json["original_language"] == "cs"
+    imported.put_json(url, {"original_language": "xx"}, status=400)
     # a new book may say it at once, and the language counts what is said in it
-    assert imported.post_json("/api/library-entries", {"kind": "book", "title": "Dune 2", "original_locale": "en"}).json["original_locale"] == "en"
+    assert imported.post_json("/api/library-entries", {"kind": "book", "title": "Dune 2", "original_language": "en"}).json["original_language"] == "en"
 
 
 def test_fetch_book_details_pages(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -2569,26 +2569,26 @@ def test_a_title_is_in_the_language_of_its_letters(imported: webtest.TestApp, en
     assert languages.script_of("C++ בעברית למתחילים") == "Hebrew"
     assert languages.script_of("1984") == ""
     with Session(engine) as session:
-        locales = languages.known(session)
+        by_code = languages.known(session)
     # the table starts with the languages of the code, in their order
-    assert [(code, locale.name, locale.script) for code, locale in locales.items()] == SEED_LOCALES
-    assert [languages.locale_of(locales, text) for text in ("בעלת הארמון", "Война и мир", "Emma", "源氏物語")] == ["he", "ru", "en", ""]
-    assert languages.fits(locales["yi"], "בעלת הארמון")
-    assert languages.fits(locales["fr"], "Émile")
-    assert languages.fits(locales["he"], "1984")
-    assert not languages.fits(locales["en"], "בעלת הארמון")
-    assert not languages.fits(locales["he"], "Emma")
+    assert [(code, language.name, language.script) for code, language in by_code.items()] == SEED_LANGUAGES
+    assert [languages.language_of(by_code, text) for text in ("בעלת הארמון", "Война и мир", "Emma", "源氏物語")] == ["he", "ru", "en", ""]
+    assert languages.fits(by_code["yi"], "בעלת הארמון")
+    assert languages.fits(by_code["fr"], "Émile")
+    assert languages.fits(by_code["he"], "1984")
+    assert not languages.fits(by_code["en"], "בעלת הארמון")
+    assert not languages.fits(by_code["he"], "Emma")
     config = imported.get("/api/config").json
-    assert list(config["locales"].items())[:2] == [("en", "English"), ("he", "Hebrew")]
-    assert imported.get("/api/config").json["locale_scripts"]["he"] == "Hebrew"
+    assert list(config["languages"].items())[:2] == [("en", "English"), ("he", "Hebrew")]
+    assert imported.get("/api/config").json["language_scripts"]["he"] == "Hebrew"
     # a Hebrew title that says English is refused, and with no language said it is Hebrew
-    response = imported.post_json("/api/library-entries", {"kind": "book", "title": "בעלת הארמון", "title_locale": "en"}, status=400)
+    response = imported.post_json("/api/library-entries", {"kind": "book", "title": "בעלת הארמון", "title_language": "en"}, status=400)
     assert "not written in English" in response.json["error"]
     book = imported.post_json("/api/library-entries", {"kind": "book", "title": "בעלת הארמון"}).json
-    assert book["title_locale"] == "he"
-    assert imported.post_json("/api/library-entries", {"kind": "book", "title": "Emma"}).json["title_locale"] == "en"
+    assert book["title_language"] == "he"
+    assert imported.post_json("/api/library-entries", {"kind": "book", "title": "Emma"}).json["title_language"] == "en"
     # its other titles are held to the same
-    response = imported.post_json("/api/library-entries", {"kind": "book", "title": "Persuasion", "titles": [{"locale": "en", "title": "הטיה"}]}, status=400)
+    response = imported.post_json("/api/library-entries", {"kind": "book", "title": "Persuasion", "titles": [{"language": "en", "title": "הטיה"}]}, status=400)
     assert "not written in English" in response.json["error"]
 
 
@@ -2599,14 +2599,14 @@ def test_fix_languages(imported: webtest.TestApp, engine: Engine) -> None:
             return [p.message for p in checks.CHECKS[name].run(session).problems]
 
     book = imported.post_json("/api/library-entries", {"kind": "book", "title": "Games"}).json
-    other = imported.post_json("/api/library-entries", {"kind": "book", "title": "Decisions", "titles": [{"locale": "he", "title": "משחקים"}]}).json
+    other = imported.post_json("/api/library-entries", {"kind": "book", "title": "Decisions", "titles": [{"language": "he", "title": "משחקים"}]}).json
     person = imported.get("/api/people").json[0]
     with Session(engine) as session:
         work, second = session.get(Work, book["work_id"]), session.get(Work, other["work_id"])
         assert work is not None
         assert second is not None
-        work.title, second.titles[0].locale = "שיחות על תורת המשחקים", "fr"
-        session.add(PersonName(person_id=person["id"], locale="ru", name="חיים שפירא"))
+        work.title, second.titles[0].language = "שיחות על תורת המשחקים", "fr"
+        session.add(PersonName(person_id=person["id"], language="ru", name="חיים שפירא"))
         session.commit()
     assert sorted(problems("book-title-languages")) == [
         "the title 'משחקים' says French but is written in Hebrew letters",
@@ -2619,7 +2619,7 @@ def test_fix_languages(imported: webtest.TestApp, engine: Engine) -> None:
         assert fix_languages.fix(session) == (0, 0)
     assert problems("book-title-languages") == problems("people-name-languages") == []
     fixed = {e["work_id"]: e for e in imported.get("/api/library-entries?kind=book").json}
-    assert (fixed[book["work_id"]]["title_locale"], fixed[other["work_id"]]["titles"]) == ("he", [{"locale": "he", "title": "משחקים"}])
+    assert (fixed[book["work_id"]]["title_language"], fixed[other["work_id"]]["titles"]) == ("he", [{"language": "he", "title": "משחקים"}])
 
 
 def test_book_title_checks(imported: webtest.TestApp, engine: Engine) -> None:
@@ -2631,12 +2631,12 @@ def test_book_title_checks(imported: webtest.TestApp, engine: Engine) -> None:
 
     before = len(problems("book-english-titles"))
     imported.post_json("/api/library-entries", {"kind": "book", "title": "Emma"})
-    imported.post_json("/api/library-entries", {"kind": "book", "title": "Games", "titles": [{"locale": "he", "title": "משחקים"}]})
+    imported.post_json("/api/library-entries", {"kind": "book", "title": "Games", "titles": [{"language": "he", "title": "משחקים"}]})
     hebrew = imported.post_json("/api/library-entries", {"kind": "book", "title": "בעלת הארמון"}).json
     assert problems("book-titles") == []
     # a Hebrew title alone is listed, whether or not it is the main one; a book with no Hebrew title is not looked at
     assert problems("book-english-titles")[before:] == [("בעלת הארמון", "has a Hebrew title but no English one")]
-    imported.put_json(f"/api/library-entries/{hebrew['work_id']}", {"titles": [{"locale": "en", "title": "Lady of the Castle"}]})
+    imported.put_json(f"/api/library-entries/{hebrew['work_id']}", {"titles": [{"language": "en", "title": "Lady of the Castle"}]})
     assert len(problems("book-english-titles")) == before
     with Session(engine) as session:
         work = session.get(Work, hebrew["work_id"])
@@ -2646,40 +2646,40 @@ def test_book_title_checks(imported: webtest.TestApp, engine: Engine) -> None:
     assert problems("book-titles") == [(" ", "has no title")]
 
 
-def named(locale: str, first: str, surname: str, middle: str = "", honorific: str = "") -> dict[str, str]:
+def named(language: str, first: str, surname: str, middle: str = "", honorific: str = "") -> dict[str, str]:
     """ A person's name in a language as the API gives it: the parts, and the whole. """
     name = " ".join(part for part in (honorific, first, middle, surname) if part)
-    return {"locale": locale, "name": name, "honorific": honorific, "first_name": first, "middle_name": middle, "surname": surname}
+    return {"language": language, "name": name, "honorific": honorific, "first_name": first, "middle_name": middle, "surname": surname}
 
 
 def reading(**said: object) -> dict[str, object]:
     """ A reading as the API gives it: what is said, and the rest as it is when not. """
-    return {"date": None, "locale": "", "status": "done", "rating": None, "review": "", "started_on": None, **said}
+    return {"date": None, "language": "", "status": "done", "rating": None, "review": "", "started_on": None, **said}
 
 
 def test_reads(imported: webtest.TestApp) -> None:
     """ A book has a list of readings, each with its day and its language. """
     book = imported.post_json("/api/library-entries", {"kind": "book", "title": "Read Twice", "reads": [
-        {"date": "2001-05-01", "locale": "he"}, {"date": "", "locale": "en"}, {"date": "1999-01-01", "locale": ""},
+        {"date": "2001-05-01", "language": "he"}, {"date": "", "language": "en"}, {"date": "1999-01-01", "language": ""},
     ]}).json
-    assert book["reads"] == [reading(date="2001-05-01", locale="he"), reading(locale="en"), reading(date="1999-01-01")]
+    assert book["reads"] == [reading(date="2001-05-01", language="he"), reading(language="en"), reading(date="1999-01-01")]
     # the entry goes by its latest dated reading
-    assert (book["locale"], book["finished_on"]) == ("he", "2001-05-01")
+    assert (book["language"], book["finished_on"]) == ("he", "2001-05-01")
     url = f"/api/library-entries/{book['work_id']}"
-    # readings not sent stay; finished_on and locale alone change the reading it goes by
+    # readings not sent stay; finished_on and language alone change the reading it goes by
     kept = imported.put_json(url, {"notes": "kept"}).json
     assert kept["reads"] == book["reads"]
-    changed = imported.put_json(url, {"locale": "en", "finished_on": "2002-02-02"}).json
-    assert changed["reads"][0] == reading(date="2002-02-02", locale="en")
+    changed = imported.put_json(url, {"language": "en", "finished_on": "2002-02-02"}).json
+    assert changed["reads"][0] == reading(date="2002-02-02", language="en")
     assert len(changed["reads"]) == 3
     # readings sent replace them all, and none is a book with no reading: wanted
-    assert imported.put_json(url, {"reads": [{"locale": "he"}]}).json["reads"] == [reading(locale="he")]
+    assert imported.put_json(url, {"reads": [{"language": "he"}]}).json["reads"] == [reading(language="he")]
     none = imported.put_json(url, {"reads": []}).json
-    assert (none["reads"], none["locale"], none["finished_on"], none["status"], none["rating"], none["review"]) == ([], "", None, "wishlist", None, "")
+    assert (none["reads"], none["language"], none["finished_on"], none["status"], none["rating"], none["review"]) == ([], "", None, "wishlist", None, "")
     # a reading of the old fields is made when there is none
     assert imported.put_json(url, {"notes": "still none"}).json["reads"] == []
-    assert imported.put_json(url, {"locale": "he"}).json["reads"] == [reading(locale="he")]
-    for wrong in ({"reads": "he"}, {"reads": [{"locale": "xx"}]}, {"reads": [{"date": "yesterday"}]}, {"locale": "xx"}):
+    assert imported.put_json(url, {"language": "he"}).json["reads"] == [reading(language="he")]
+    for wrong in ({"reads": "he"}, {"reads": [{"language": "xx"}]}, {"reads": [{"date": "yesterday"}]}, {"language": "xx"}):
         imported.put_json(url, wrong, status=400)
     # the readings go with the entry
     imported.delete(url)
@@ -2757,18 +2757,18 @@ def test_a_picture_can_be_taken_away(imported: webtest.TestApp) -> None:
 
 def test_titles_of_a_book_are_edited(imported: webtest.TestApp) -> None:
     """ The dialog sends all the titles of a book: one not sent is taken away, one sent replaces the one in its language. """
-    book = imported.post_json("/api/library-entries", {"kind": "book", "title": "Thinking", "titles": [{"locale": "he", "title": "חשיבה"}, {"locale": "fr", "title": "Penser"}]}).json
+    book = imported.post_json("/api/library-entries", {"kind": "book", "title": "Thinking", "titles": [{"language": "he", "title": "חשיבה"}, {"language": "fr", "title": "Penser"}]}).json
     url = f"/api/library-entries/{book['work_id']}"
     # the French one taken away, the Hebrew one reworded
-    edited = imported.put_json(url, {"title": "Thinking", "title_locale": "en", "titles": [{"locale": "he", "title": "לחשוב"}]}).json
-    assert (edited["main_title"], edited["titles"]) == ("Thinking", [{"locale": "he", "title": "לחשוב"}])
+    edited = imported.put_json(url, {"title": "Thinking", "title_language": "en", "titles": [{"language": "he", "title": "לחשוב"}]}).json
+    assert (edited["main_title"], edited["titles"]) == ("Thinking", [{"language": "he", "title": "לחשוב"}])
     # the English one taken away: the Hebrew one is what the work is known by
-    hebrew = imported.put_json(url, {"title": "לחשוב", "title_locale": "he", "titles": []}).json
-    assert (hebrew["main_title"], hebrew["title_locale"], hebrew["titles"]) == ("לחשוב", "he", [])
+    hebrew = imported.put_json(url, {"title": "לחשוב", "title_language": "he", "titles": []}).json
+    assert (hebrew["main_title"], hebrew["title_language"], hebrew["titles"]) == ("לחשוב", "he", [])
     # a book keeps a title, in the language of its letters, one per language, and is not another book
     imported.post_json("/api/library-entries", {"kind": "book", "title": "Other"})
-    for wrong, status in (({"title": ""}, 400), ({"title": "לחשוב", "title_locale": "en"}, 400), ({"title": "Other", "title_locale": "en"}, 409),
-                          ({"title": "Thinking", "title_locale": "en", "titles": [{"locale": "en", "title": "Thought"}]}, 400)):
+    for wrong, status in (({"title": ""}, 400), ({"title": "לחשוב", "title_language": "en"}, 400), ({"title": "Other", "title_language": "en"}, 409),
+                          ({"title": "Thinking", "title_language": "en", "titles": [{"language": "en", "title": "Thought"}]}, 400)):
         imported.put_json(url, wrong, status=status)
 
 
@@ -2776,18 +2776,18 @@ def test_each_reading_has_its_own_status_rating_and_review(imported: webtest.Tes
     """ Where the user is with a book, their rating and their review belong to each reading of it. """
     # a new book has a reading, as that is where its status is
     book = imported.post_json("/api/library-entries", {"kind": "book", "title": "Read Twice", "status": "wishlist"}).json
-    assert book["reads"] == [{"date": None, "locale": "", "status": "wishlist", "rating": None, "review": "", "started_on": None}]
+    assert book["reads"] == [{"date": None, "language": "", "status": "wishlist", "rating": None, "review": "", "started_on": None}]
     assert (book["status"], book["rating"], book["review"]) == ("wishlist", None, "")
     url = f"/api/library-entries/{book['work_id']}"
     # two readings, each with what was thought then
-    first = {"date": "2001-05-01", "locale": "he", "status": "done", "rating": 6, "review": "slow", "started_on": "2001-04-01"}
-    second = {"date": "2020-02-02", "locale": "en", "status": "done", "rating": 9, "review": "better the second time", "started_on": None}
+    first = {"date": "2001-05-01", "language": "he", "status": "done", "rating": 6, "review": "slow", "started_on": "2001-04-01"}
+    second = {"date": "2020-02-02", "language": "en", "status": "done", "rating": 9, "review": "better the second time", "started_on": None}
     book = imported.put_json(url, {"reads": [first, second]}).json
     assert book["reads"] == [first, second]
     # the book goes by its latest reading
     assert (book["status"], book["rating"], book["review"], book["finished_on"]) == ("done", 9, "better the second time", "2020-02-02")
     # one being read now is the one it goes by; its rating is still that of the latest reading rated
-    again = {"date": None, "locale": "en", "status": "in_progress", "rating": None, "review": "", "started_on": "2026-01-01"}
+    again = {"date": None, "language": "en", "status": "in_progress", "rating": None, "review": "", "started_on": "2026-01-01"}
     book = imported.put_json(url, {"reads": [first, second, again]}).json
     assert (book["status"], book["rating"], book["review"], book["started_on"]) == ("in_progress", 9, "better the second time", "2026-01-01")
     # sent without the readings, they are those of the reading it goes by, each only when sent
@@ -2797,7 +2797,7 @@ def test_each_reading_has_its_own_status_rating_and_review(imported: webtest.Tes
     # a status not known, a rating out of range
     imported.put_json(url, {"reads": [{"status": "lost"}]}, status=400)
     imported.put_json(url, {"reads": [{"rating": 11}]}, status=400)
-    assert imported.put_json(url, {"reads": [{}]}).json["reads"] == [{"date": None, "locale": "", "status": "done", "rating": None, "review": "", "started_on": None}]
+    assert imported.put_json(url, {"reads": [{}]}).json["reads"] == [{"date": None, "language": "", "status": "done", "rating": None, "review": "", "started_on": None}]
 
 
 def test_a_book_is_owned_in_languages(imported: webtest.TestApp, engine: Engine) -> None:
@@ -2831,11 +2831,11 @@ def test_a_book_is_owned_in_languages(imported: webtest.TestApp, engine: Engine)
 def test_notes_lose_what_the_book_says_elsewhere(imported: webtest.TestApp, engine: Engine) -> None:
     """ The readings the notes list become readings, a name that is a title goes, and the rest of the notes stay. """
     book = imported.post_json("/api/library-entries", {
-        "kind": "book", "title": "Said Twice", "reads": [{"date": "2021-04-23", "locale": "en", "rating": 9, "review": "great"}],
+        "kind": "book", "title": "Said Twice", "reads": [{"date": "2021-04-23", "language": "en", "rating": 9, "review": "great"}],
         "notes": "Read in English (2021-04-23); Hebrew (2006-08-19, rated 8, very good). Written in French. was named: said twice. Publisher: x",
     }).json
     other = imported.post_json("/api/library-entries", {
-        "kind": "book", "title": "Kept", "locale": "he", "notes": "Read in Hebrew (date unknown). was named: Kept Once. on the top shelf",
+        "kind": "book", "title": "Kept", "language": "he", "notes": "Read in Hebrew (date unknown). was named: Kept Once. on the top shelf",
     }).json
     with Session(engine) as session:
         changed, gained, left = tidy_book_notes.tidy(session)
@@ -2846,10 +2846,10 @@ def test_notes_lose_what_the_book_says_elsewhere(imported: webtest.TestApp, engi
     books = {b["work_id"]: b for b in imported.get("/api/library-entries?kind=book").json}
     after = books[book["work_id"]]
     assert after["notes"] == "Written in French. Publisher: x"
-    assert after["reads"] == [reading(date="2021-04-23", locale="en", rating=9, review="great"), reading(date="2006-08-19", locale="he", rating=8, review="very good")]
+    assert after["reads"] == [reading(date="2021-04-23", language="en", rating=9, review="great"), reading(date="2006-08-19", language="he", rating=8, review="very good")]
     # it still goes by the reading it went by
-    assert (after["rating"], after["review"], after["locale"]) == (9, "great", "en")
-    assert (books[other["work_id"]]["notes"], books[other["work_id"]]["reads"]) == ("was named: Kept Once. on the top shelf", [reading(locale="he")])
+    assert (after["rating"], after["review"], after["language"]) == (9, "great", "en")
+    assert (books[other["work_id"]]["notes"], books[other["work_id"]]["reads"]) == ("was named: Kept Once. on the top shelf", [reading(language="he")])
 
 
 def test_alone_and_owned_in_none(imported: webtest.TestApp) -> None:
@@ -2883,16 +2883,16 @@ def test_a_name_that_is_the_title() -> None:
 
 
 def test_languages_are_a_page(imported: webtest.TestApp, engine: Engine) -> None:
-    """ The locales table is listed, and kept by an admin: a language is added, renamed, and deleted only when nothing is said in it. """
-    listed = imported.get("/api/locales").json
+    """ The languages table is listed, and kept by an admin: a language is added, renamed, and deleted only when nothing is said in it. """
+    listed = imported.get("/api/languages").json
     assert [(row["code"], row["name"], row["script"]) for row in listed][:2] == [("en", "English", "Latin"), ("he", "Hebrew", "Hebrew")]
     assert all(row["count"] >= 0 for row in listed)
     assert len({row["id"] for row in listed}) == len(listed)
-    assert imported.get("/api/stats").json["locales"] == len(listed)
+    assert imported.get("/api/stats").json["languages"] == len(listed)
     # each has a picture: what it is called in itself, in its own script, drawn
     hebrew = listed[1]
     assert hebrew["native"] == "עברית"
-    assert hebrew["image"].startswith(f"/api/locales/{hebrew['id']}/picture.svg?v=")
+    assert hebrew["image"].startswith(f"/api/languages/{hebrew['id']}/picture.svg?v=")
     picture = imported.get(hebrew["image"])
     assert picture.content_type == "image/svg+xml"
     assert "עברית" in picture.text
@@ -2906,20 +2906,20 @@ def test_languages_are_a_page(imported: webtest.TestApp, engine: Engine) -> None
         role, me.role = me.role, "user"
         session.commit()
     # everyone sees them, only an admin changes them
-    imported.post_json("/api/locales", {"code": "nl", "name": "Dutch", "script": "Latin"}, status=403)
+    imported.post_json("/api/languages", {"code": "nl", "name": "Dutch", "script": "Latin"}, status=403)
     with Session(engine) as session:
         owner(session).role = "admin"
         session.commit()
-    dutch = imported.post_json("/api/locales", {"code": "NL", "name": "Dutch", "script": "latin"}, status=201).json
+    dutch = imported.post_json("/api/languages", {"code": "NL", "name": "Dutch", "script": "latin"}, status=201).json
     assert (dutch["code"], dutch["name"], dutch["script"], dutch["count"]) == ("nl", "Dutch", "Latin", 0)
-    assert imported.get("/api/config").json["locales"]["nl"] == "Dutch"
-    url = f"/api/locales/{dutch['id']}"
+    assert imported.get("/api/config").json["languages"]["nl"] == "Dutch"
+    url = f"/api/languages/{dutch['id']}"
     for wrong, status in (
         ({"code": "nl", "name": "Other", "script": "Latin"}, 409), ({"code": "x", "name": "X", "script": "Latin"}, 400),
         ({"code": "xx", "name": "English", "script": "Latin"}, 409), ({"code": "xx", "name": "X", "script": "Runes of Mine"}, 400),
         ({"code": "xx", "name": "", "script": "Latin"}, 400),
     ):
-        imported.post_json("/api/locales", wrong, status=status)
+        imported.post_json("/api/languages", wrong, status=status)
     # its own name is in its own script, and its picture shows it (escaped), at a new address
     imported.put_json(url, {"code": "nl", "name": "Dutch", "script": "Latin", "native": "עברית"}, status=400)
     named = imported.put_json(url, {"code": "nl", "name": "Dutch", "script": "Latin", "native": "Neder<lands"}).json
@@ -2927,25 +2927,25 @@ def test_languages_are_a_page(imported: webtest.TestApp, engine: Engine) -> None
     assert named["image"] != dutch["image"]
     assert "Neder&lt;lands" in imported.get(named["image"]).text
     with Session(engine) as session:
-        assert checks.CHECKS["locale-native-names"].run(session).problems == []
-        session.scalars(select(Locale).where(Locale.code == "nl")).one().native = ""
+        assert checks.CHECKS["language-native-names"].run(session).problems == []
+        session.scalars(select(Language).where(Language.code == "nl")).one().native = ""
         session.commit()
-        assert [p.message for p in checks.CHECKS["locale-native-names"].run(session).problems] == ["does not say what it is called in itself"]
+        assert [p.message for p in checks.CHECKS["language-native-names"].run(session).problems] == ["does not say what it is called in itself"]
     # renamed; its code stays
     assert imported.put_json(url, {"code": "nl", "name": "Nederlands", "script": "Latin"}).json["name"] == "Nederlands"
     imported.put_json(url, {"code": "du", "name": "Dutch", "script": "Latin"}, status=400)
     # used, it stays; unused, it goes; English always stays
     book = imported.post_json("/api/library-entries", {"kind": "book", "title": "Kept", "owned": ["nl"]}).json
-    assert next(row for row in imported.get("/api/locales").json if row["code"] == "nl")["count"] == 1
+    assert next(row for row in imported.get("/api/languages").json if row["code"] == "nl")["count"] == 1
     imported.delete(url, status=409)
     imported.put_json(f"/api/library-entries/{book['work_id']}", {"owned": []})
     imported.delete(url, status=204)
-    imported.delete(f"/api/locales/{listed[0]['id']}", status=409)
-    imported.delete("/api/locales/999", status=404)
+    imported.delete(f"/api/languages/{listed[0]['id']}", status=409)
+    imported.delete("/api/languages/999", status=404)
     with Session(engine) as session:
         owner(session).role = role
         session.commit()
-        assert checks.CHECKS["locale-scripts"].run(session).problems == []
+        assert checks.CHECKS["language-scripts"].run(session).problems == []
 
 
 def test_a_person_has_photos(imported: webtest.TestApp, engine: Engine) -> None:
@@ -2982,10 +2982,10 @@ def test_authors_of_hebrew_books_have_hebrew_names(imported: webtest.TestApp, en
     amos = imported.post_json("/api/people", {"first_name": "Amos", "surname": "Oz"}, status=201).json
     ann = imported.post_json("/api/people", {"first_name": "Ann", "surname": "Lee"}, status=201).json
     # a book with a Hebrew title, and one without: only the first asks its author for a Hebrew name
-    imported.post_json("/api/library-entries", {"kind": "book", "title": "My Michael", "titles": [{"locale": "he", "title": "מיכאל שלי"}], "authors": [amos["id"]]})
+    imported.post_json("/api/library-entries", {"kind": "book", "title": "My Michael", "titles": [{"language": "he", "title": "מיכאל שלי"}], "authors": [amos["id"]]})
     imported.post_json("/api/library-entries", {"kind": "book", "title": "Plain", "authors": [ann["id"]]})
     assert problems() == [*before, ("Amos Oz", "wrote My Michael, which has a Hebrew title, but has no Hebrew name")]
-    imported.put_json(f"/api/people/{amos['id']}", {"first_name": "Amos", "surname": "Oz", "names": [{"locale": "he", "name": "עמוס עוז"}]})
+    imported.put_json(f"/api/people/{amos['id']}", {"first_name": "Amos", "surname": "Oz", "names": [{"language": "he", "name": "עמוס עוז"}]})
     assert problems() == before
 
 

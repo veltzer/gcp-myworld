@@ -5,13 +5,13 @@ import { $, api } from "./core.js";
 import { PHOTO_MAX_BYTES, adderButton, dialogError, dialogLink, pictureBody, pictures, removeButton, setPickerRows, setPickerValue, syncAlone, worldList } from "./dialog.js";
 import { movieIdsReset } from "./films.js";
 import { state } from "./library.js";
-import { LOCALIZED, addLocalized, addName, editingName, fillLocales, localeName, namesOrStop, pickLocale, prepareLocalized } from "./names.js";
+import { LOCALIZED, addLocalized, addName, editingName, fillLanguages, languageName, namesOrStop, pickLanguage, prepareLocalized } from "./names.js";
 import { addRead, prepareReads } from "./readings.js";
 import { refreshWorld } from "./views.js";
 import { addVisit, visitsValues } from "./visits.js";
 import { WORLDS, el, slug } from "./worlds.js";
 
-// the languages (locale codes) the book in the dialog is owned in
+// the languages (their codes) the book in the dialog is owned in
 let editingOwned = [];
 
 function renderOwned() {
@@ -21,8 +21,8 @@ function renderOwned() {
 		box.appendChild(el("span", "empty", "None yet"));
 	}
 	editingOwned.forEach((code, index) => {
-		const chip = el("span", "chip", localeName(code));
-		chip.appendChild(removeButton(`No longer owned in ${localeName(code)}`, () => {
+		const chip = el("span", "chip", languageName(code));
+		chip.appendChild(removeButton(`No longer owned in ${languageName(code)}`, () => {
 			editingOwned.splice(index, 1);
 			renderOwned();
 		}));
@@ -33,7 +33,7 @@ function renderOwned() {
 
 // the language chosen in the row joins the list (once), and the row goes
 function addOwned() {
-	const code = $("book-owned-locale").value;
+	const code = $("book-owned-language").value;
 	if (code && !editingOwned.includes(code)) {
 		editingOwned.push(code);
 	}
@@ -73,7 +73,7 @@ function setupAdderClose() {
 
 // Add, and Enter in the box, add what is typed; Enter never saves the form
 export function setupLocalized() {
-	fillLocales();
+	fillLanguages();
 	$("book-read-add").onclick = () => addRead();
 	$("book-owned-add").onclick = () => addOwned();
 	$("museum-visit-add").onclick = () => addVisit();
@@ -82,12 +82,12 @@ export function setupLocalized() {
 	// the language of a name being added follows its letters as they are typed
 	$("person-name-first").addEventListener("input", () => {
 		if (editingName === null) {
-			pickLocale($("person-name-locale"), $("person-name-first").value);
+			pickLanguage($("person-name-language"), $("person-name-first").value);
 		}
 	});
-	for (const [key, { add, text, locale }] of Object.entries(LOCALIZED)) {
+	for (const [key, { add, text, language }] of Object.entries(LOCALIZED)) {
 		$(add).onclick = () => addLocalized(key);
-		$(text).addEventListener("input", () => pickLocale($(locale), $(text).value));
+		$(text).addEventListener("input", () => pickLanguage($(language), $(text).value));
 		$(text).addEventListener("keydown", (event) => {
 			if (event.key === "Enter") {
 				event.preventDefault();
@@ -341,7 +341,7 @@ const WORLD_BODIES = {
 	},
 	jobs: async (form) => Object.fromEntries(["title", "organization_id", "kind", "started", "ended", "location", "description", "remark"].map((name) => [name, form.elements[name].value])),
 	degrees: async (form) => Object.fromEntries(["name", "field", "organization_id", "started", "ended", "remark"].map((name) => [name, form.elements[name].value])),
-	"spoken-languages": async (form) => Object.fromEntries(["locale", "level", "remark"].map((name) => [name, form.elements[name].value])),
+	"spoken-languages": async (form) => Object.fromEntries(["language", "level", "remark"].map((name) => [name, form.elements[name].value])),
 	skills: async (form) => Object.fromEntries(["name", "area", "remark"].map((name) => [name, form.elements[name].value])),
 	loans: async (form) => {
 		const value = (name) => form.elements[name].value;
@@ -535,7 +535,7 @@ const WORLD_BODIES = {
 		description: form.elements.description.value,
 		...(await pictureFields(form)),
 	}),
-	locales: async (form) => ({
+	languages: async (form) => ({
 		code: form.elements.code.value,
 		name: form.elements.name.value,
 		script: form.elements.script.value,
@@ -632,8 +632,8 @@ export async function prepareWorkForm(form, entry) {
 	prepareReads(entry?.reads || [], !entry);
 	prepareOwned(entry?.owned || []);
 	// the language it was first written in; it and the year released are locked like every box (lockFields)
-	$("book-original").value = entry?.original_locale || "";
-	prepareLocalized("titles", entry ? [{ locale: entry.title_locale, title: entry.main_title }, ...entry.titles] : [], false);
+	$("book-original").value = entry?.original_language || "";
+	prepareLocalized("titles", entry ? [{ language: entry.title_language, title: entry.main_title }, ...entry.titles] : [], false);
 	$("book-title-row").hidden = Boolean(entry);
 	// a book's authors are the user's people, any number of them; the picker
 	// stays in its place for the other kinds, disabled

@@ -146,7 +146,7 @@ DATASETS: dict[str, str] = {
     "person-relation-types": "Person relation types",
     "person-organization-types": "Person-org relation types",
     "devices": "Devices",
-    "locales": "Languages",
+    "languages": "Languages",
 }
 
 CHECKS: dict[str, Check] = {}

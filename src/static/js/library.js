@@ -5,7 +5,7 @@ import { $, VISIT, api, showError } from "./core.js";
 import { fillTypeFilter, pickedTypes, typeMatches } from "./filters.js";
 import { navigate } from "./history.js";
 import { openDialog } from "./locks.js";
-import { localeName } from "./names.js";
+import { languageName } from "./names.js";
 import { pageOf, showSection } from "./paging.js";
 import { readText } from "./readings.js";
 import { rankBySearch, searchMatches } from "./search.js";
@@ -110,19 +110,19 @@ function libraryCard(entry) {
 	}
 	// a year before the common era is negative: -375 is 375 BCE
 	detail(list, "Year", entry.year === null ? "" : entry.year < 0 ? `${-entry.year} BCE` : String(entry.year));
-	detail(list, "Original language", entry.original_locale ? localeName(entry.original_locale) : "");
+	detail(list, "Original language", entry.original_language ? languageName(entry.original_language) : "");
 	detail(list, "ISBN", entry.isbn);
 	// every time it was read: the day and the language, as far as they are known
 	detail(list, entry.reads.length > 1 ? "Readings" : "Reading", entry.reads.map(readText).join("; "));
 	// its titles but the one shown, each with its language
-	const others = [{ locale: entry.title_locale, title: entry.main_title }, ...entry.titles].filter((t) => t.title !== entry.title);
-	detail(list, "Other titles", others.map((t) => `${t.title} (${localeName(t.locale)})`).join("; "));
+	const others = [{ language: entry.title_language, title: entry.main_title }, ...entry.titles].filter((t) => t.title !== entry.title);
+	detail(list, "Other titles", others.map((t) => `${t.title} (${languageName(t.language)})`).join("; "));
 	detail(list, "Status", state.config.statuses[entry.status] || entry.status);
 	if (entry.rating !== null) {
 		detail(list, "Rating", `${entry.rating}/${state.config.rating_max}`);
 	}
 	detail(list, "Started", entry.started_on ?? "");
-	detail(list, "Owned in", (entry.owned || []).map(localeName).join(", "));
+	detail(list, "Owned in", (entry.owned || []).map(languageName).join(", "));
 	detail(list, "Review", entry.review);
 	detail(list, "Notes", entry.notes);
 	return card;

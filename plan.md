@@ -104,7 +104,7 @@ migration, run before its deploy (`doc/deploy.md`).
 | `taught_courses` | the 156 courses taught, by category |
 | `graphs`, `graph_points` | the one graph and its 1,223 samples |
 | `colors` | the 753 named colours |
-| `iso_languages` | the 486 ISO 639-2 languages (most have no two-letter code, so they cannot be `locales`) |
+| `iso_languages` | the 486 ISO 639-2 languages (most have no two-letter code, so they cannot be `languages`) |
 | columns on `films` | length |
 | columns on `film_watches` | the language it was watched in, a remark, when the review was written, how many tickets |
 | columns on `devices` | slug and the four flags (video, audio, text, browser) |
@@ -241,9 +241,9 @@ landed rows into rows of real tables.
 ### Stage 3: reference lists
 
 - **Languages** (`TbLanguage`, 486): into the new shared `iso_languages`
-  (the three codes and the name), each linked to its `locales` row when it
+  (the three codes and the name), each linked to its `languages` row when it
   has a two-letter code. The three languages the old data uses (English,
-  Hebrew, Russian) are already locales.
+  Hebrew, Russian) are already languages.
 - **Site kinds** (`TbExternalType`, 94): into the shared `external_kinds`
   (name, label, URL template, remark). All 94 are in use.
 - **Roles** (`TbWkWorkContribType`, 16): into the shared `credit_roles`.
@@ -489,7 +489,7 @@ Where every table goes. "Landed" means the row stays readable in
 | `TbExternalType` | `external_kinds` | 3 |
 | `TbRating` | the rating integer | 3 |
 | `TbGenre`, `TbMedia` | landed | 3 |
-| `TbLanguage` | `iso_languages`, linked to `locales` | 3 |
+| `TbLanguage` | `iso_languages`, linked to `languages` | 3 |
 | `TbOrganization` | `organizations` | 4 |
 | `TbImage` | `images` and the bucket | 2, 4 |
 | `TbIdPerson` | `people` | 5 |

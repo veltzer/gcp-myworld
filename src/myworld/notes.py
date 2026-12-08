@@ -53,7 +53,7 @@ def without_said_twice(entry: UserWork, codes: dict[str, str]) -> str:
     work = entry.work
     written = WRITTEN.match(notes)
     if written:
-        known = {work.original_locale, work.title_locale, *(t.locale for t in work.titles), *(read.locale for read in entry.reads), *entry.owned}
+        known = {work.original_language, work.title_language, *(t.language for t in work.titles), *(read.language for read in entry.reads), *entry.owned}
         if codes.get(written.group(1).lower()) in known - {None}:
             notes = notes[written.end():]
     named = NAMED.search(notes)

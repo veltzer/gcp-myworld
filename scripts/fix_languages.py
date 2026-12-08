@@ -30,7 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from myworld import languages
-from myworld.models import DEFAULT_LOCALE, PersonName, Work, WorkTitle, make_engine
+from myworld.models import DEFAULT_LANGUAGE, PersonName, Work, WorkTitle, make_engine
 
 ROOT = Path(__file__).resolve().parent.parent
 os.chdir(ROOT)
@@ -39,40 +39,40 @@ os.chdir(ROOT)
 def fix(session: Session) -> tuple[int, int]:
     """ Set the languages in the session (not committed), printing each; how many changed and how many were left. """
     changed = left = 0
-    locales = languages.known(session)
+    by_code = languages.known(session)
     for work in session.scalars(select(Work).order_by(Work.id)):
-        if not languages.fits(locales[work.title_locale], work.title):
-            locale = languages.locale_of(locales, work.title)
-            if locale and all(t.locale != locale for t in work.titles):
+        if not languages.fits(by_code[work.title_language], work.title):
+            language = languages.language_of(by_code, work.title)
+            if language and all(t.language != language for t in work.titles):
                 changed += 1
-                print(f"{work.kind} {work.id}: {work.title!r}: {work.title_locale} -> {locale}")
-                work.title_locale = locale
+                print(f"{work.kind} {work.id}: {work.title!r}: {work.title_language} -> {language}")
+                work.title_language = language
             else:
                 left += 1
-                print(f"{work.kind} {work.id}: {work.title!r} is not {work.title_locale}: left (the work has another title in {locale or 'no language known here'})")
+                print(f"{work.kind} {work.id}: {work.title!r} is not {work.title_language}: left (the work has another title in {language or 'no language known here'})")
     for title in session.scalars(select(WorkTitle).order_by(WorkTitle.id)):
-        if not languages.fits(locales[title.locale], title.title):
-            locale = languages.locale_of(locales, title.title)
+        if not languages.fits(by_code[title.language], title.title):
+            language = languages.language_of(by_code, title.title)
             work = title.work
-            have = {work.title_locale, *(t.locale for t in work.titles)}
-            if locale and locale not in have:
+            have = {work.title_language, *(t.language for t in work.titles)}
+            if language and language not in have:
                 changed += 1
-                print(f"{work.kind} {work.id}, other title {title.title!r}: {title.locale} -> {locale}")
-                title.locale = locale
+                print(f"{work.kind} {work.id}, other title {title.title!r}: {title.language} -> {language}")
+                title.language = language
             else:
                 left += 1
-                print(f"{work.kind} {work.id}, other title {title.title!r} is not {title.locale}: left (the work has a title in {locale or 'no language known here'})")
+                print(f"{work.kind} {work.id}, other title {title.title!r} is not {title.language}: left (the work has a title in {language or 'no language known here'})")
     for name in session.scalars(select(PersonName).order_by(PersonName.id)):
-        if not languages.fits(locales[name.locale], name.name):
-            locale = languages.locale_of(locales, name.name)
-            taken = {n.locale for n in name.person.names}
-            if locale and locale != DEFAULT_LOCALE and locale not in taken:
+        if not languages.fits(by_code[name.language], name.name):
+            language = languages.language_of(by_code, name.name)
+            taken = {n.language for n in name.person.names}
+            if language and language != DEFAULT_LANGUAGE and language not in taken:
                 changed += 1
-                print(f"person {name.person_id}, name {name.name!r}: {name.locale} -> {locale}")
-                name.locale = locale
+                print(f"person {name.person_id}, name {name.name!r}: {name.language} -> {language}")
+                name.language = language
             else:
                 left += 1
-                print(f"person {name.person_id}, name {name.name!r} is not {name.locale}: left")
+                print(f"person {name.person_id}, name {name.name!r} is not {name.language}: left")
     return changed, left
 
 

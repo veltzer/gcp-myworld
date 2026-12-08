@@ -65,7 +65,7 @@ MINIMAL: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
     "courses": ({"name": "Jazz"}, {"name": "Jazz Improvisation", "date": "2013", "remark": "via Coursera"}),
     "jobs": ({"title": "CTO"}, {"title": "CTO", "kind": "employment", "started": "2005", "ended": "2016-08", "location": "Raanana, Israel"}),
     "degrees": ({"name": "BSc"}, {"name": "BSc", "field": "Mathematics", "started": "1990", "ended": "1993"}),
-    "spoken-languages": ({"locale": "he"}, {"locale": "he", "level": "native"}),
+    "spoken-languages": ({"language": "he"}, {"language": "he", "level": "native"}),
     "skills": ({"name": "Terraform"}, {"name": "Terraform", "area": "Cloud architecture"}),
     "loans": ({"name": "The Hobbit"}, {"name": "The Hobbit", "returned": True, "date": "2010"}),
     "websites": ({"name": "TED", "url": "http://www.ted.com"}, {"name": "TED Talks", "url": "https://www.ted.com", "topic": "Free study"}),

@@ -14,13 +14,13 @@ import { el } from "./worlds.js";
 // person's names in other languages than English, and a book's titles.
 export const LOCALIZED = {
 	// a book has one title per language
-	titles: { box: "book-titles", row: "book-title-row", locale: "book-title-locale", text: "book-title-text", add: "book-title-add", field: "title" },
+	titles: { box: "book-titles", row: "book-title-row", language: "book-title-language", text: "book-title-text", add: "book-title-add", field: "title" },
 };
 
 export const editingLocalized = { titles: [] };
 
-export function localeName(code) {
-	return state.config.locales[code] || code;
+export function languageName(code) {
+	return state.config.languages[code] || code;
 }
 
 function optionOf(value, text) {
@@ -30,10 +30,10 @@ function optionOf(value, text) {
 	return option;
 }
 
-// every select marked data-locales: the languages, but data-skip's, after data-blank's empty choice
-export function fillLocales() {
-	for (const select of document.querySelectorAll("select[data-locales]")) {
-		const options = Object.entries(state.config.locales).filter(([code]) => code !== select.dataset.skip).map(([code, name]) => optionOf(code, name));
+// every select marked data-languages: the languages, but data-skip's, after data-blank's empty choice
+export function fillLanguages() {
+	for (const select of document.querySelectorAll("select[data-languages]")) {
+		const options = Object.entries(state.config.languages).filter(([code]) => code !== select.dataset.skip).map(([code, name]) => optionOf(code, name));
 		if (select.dataset.blank) {
 			options.unshift(optionOf("", select.dataset.blank));
 		}
@@ -57,7 +57,7 @@ function scriptPattern(script) {
 function scriptOf(text) {
 	let best = "";
 	let most = 0;
-	for (const script of new Set(Object.values(state.config.locale_scripts))) {
+	for (const script of new Set(Object.values(state.config.language_scripts))) {
 		const pattern = scriptPattern(script);
 		const count = pattern ? (text.match(pattern) || []).length : 0;
 		if (count > most) {
@@ -70,8 +70,8 @@ function scriptOf(text) {
 
 // what is typed is in the language it says: when its letters are not that language's
 // (a Hebrew title, "English" chosen), choose the first language of its letters the select offers
-export function pickLocale(select, text) {
-	const scripts = state.config.locale_scripts;
+export function pickLanguage(select, text) {
+	const scripts = state.config.language_scripts;
 	const script = scriptOf(text);
 	if (select.disabled || !script || scripts[select.value] === script) {
 		return;
@@ -85,7 +85,7 @@ export function pickLocale(select, text) {
 // the boxes of the row a name is typed in, by the part each holds
 const NAME_BOXES = { honorific: "person-name-honorific", first_name: "person-name-first", middle_name: "person-name-middle", surname: "person-name-surname" };
 
-// the names in the dialog: {locale, honorific, first_name, middle_name, surname}; the
+// the names in the dialog: {language, honorific, first_name, middle_name, surname}; the
 // English one is the person's own name parts, the others their names in other languages
 let editingNames = [];
 
@@ -98,8 +98,8 @@ function wholeName(name) {
 
 // the row's boxes show this name; a new one is in the first language the person has no name in
 function fillNameRow(name) {
-	const taken = new Set(editingNames.map((other) => other.locale));
-	$("person-name-locale").value = name ? name.locale : Object.keys(state.config.locales).find((code) => !taken.has(code)) || "en";
+	const taken = new Set(editingNames.map((other) => other.language));
+	$("person-name-language").value = name ? name.language : Object.keys(state.config.languages).find((code) => !taken.has(code)) || "en";
 	for (const [part, box] of Object.entries(NAME_BOXES)) {
 		$(box).value = name?.[part] || "";
 	}
@@ -128,7 +128,7 @@ function renderNames() {
 		const chip = el("span", "chip");
 		const words = el("span", null, wholeName(name));
 		words.dir = "auto";
-		chip.append(`${localeName(name.locale)}: `, words);
+		chip.append(`${languageName(name.language)}: `, words);
 		const edit = el("button", "modify chip-remove", "\u270e");
 		edit.type = "button";
 		edit.title = `Edit the name ${wholeName(name)}`;
@@ -155,7 +155,7 @@ function renderNames() {
 // left empty adds nothing. False when it cannot be (a part of two words, a second name in a
 // language), and the dialog says why.
 export function addName() {
-	const name = { locale: $("person-name-locale").value };
+	const name = { language: $("person-name-language").value };
 	for (const [part, box] of Object.entries(NAME_BOXES)) {
 		name[part] = $(box).value.trim().split(/\s+/).join(" ");
 	}
@@ -166,8 +166,8 @@ export function addName() {
 				return false;
 			}
 		}
-		if (editingNames.some((other, index) => other.locale === name.locale && index !== editingName)) {
-			dialogError(`There is already a name in ${localeName(name.locale)}: one per language (its pencil edits it)`);
+		if (editingNames.some((other, index) => other.language === name.language && index !== editingName)) {
+			dialogError(`There is already a name in ${languageName(name.language)}: one per language (its pencil edits it)`);
 			return false;
 		}
 		if (editingName === null) {
@@ -184,9 +184,9 @@ export function addName() {
 
 // someone new starts with the row in, to say their English name; someone edited with their names listed
 export function prepareNames(person) {
-	const english = { locale: "en", honorific: person?.honorific || "", first_name: person?.first_name || "", middle_name: person?.middle_name || "", surname: person?.surname || "" };
+	const english = { language: "en", honorific: person?.honorific || "", first_name: person?.first_name || "", middle_name: person?.middle_name || "", surname: person?.surname || "" };
 	editingNames = [...(wholeName(english) ? [english] : []), ...(person?.names || []).map((name) => ({
-		locale: name.locale, honorific: name.honorific || "", first_name: name.first_name || "", middle_name: name.middle_name || "", surname: name.surname || "",
+		language: name.language, honorific: name.honorific || "", first_name: name.first_name || "", middle_name: name.middle_name || "", surname: name.surname || "",
 	}))];
 	editingName = null;
 	fillNameRow(null);
@@ -201,9 +201,9 @@ function namesValues() {
 	if (!$("person-name-row").hidden && !addName()) {
 		return null;
 	}
-	const english = editingNames.find((name) => name.locale === "en");
+	const english = editingNames.find((name) => name.language === "en");
 	const parts = Object.fromEntries(Object.keys(NAME_BOXES).map((part) => [part, english?.[part] || ""]));
-	return { ...parts, names: editingNames.filter((name) => name.locale !== "en").map((name) => ({ ...name })) };
+	return { ...parts, names: editingNames.filter((name) => name.language !== "en").map((name) => ({ ...name })) };
 }
 
 export function renderLocalized(key) {
@@ -216,7 +216,7 @@ export function renderLocalized(key) {
 		const chip = el("span", "chip kept");
 		const words = el("span", null, fixed);
 		words.dir = "auto";
-		chip.append(`${localeName("en")}: `, words);
+		chip.append(`${languageName("en")}: `, words);
 		box.appendChild(chip);
 	}
 	if (editingLocalized[key].length === 0 && !fixed) {
@@ -226,7 +226,7 @@ export function renderLocalized(key) {
 		const chip = el("span", item.kept ? "chip kept" : "chip");
 		const words = el("span", null, item.text);
 		words.dir = "auto";
-		chip.append(`${localeName(item.locale)}: `, words);
+		chip.append(`${languageName(item.language)}: `, words);
 		if (!item.kept) {
 			chip.appendChild(removeButton(`Remove ${item.text}`, () => {
 				editingLocalized[key].splice(index, 1);
@@ -249,22 +249,22 @@ export function namesOrStop() {
 
 // what is typed in the editor's box, added to its list (a person's name in a language replacing the one they had in it)
 export function addLocalized(key) {
-	const { locale: localeId, text: textId, field } = LOCALIZED[key];
+	const { language: languageId, text: textId, field } = LOCALIZED[key];
 	const text = $(textId).value.trim().split(/\s+/).join(" ");
-	pickLocale($(localeId), text);
-	const locale = $(localeId).value;
-	if (!locale || !text) {
+	pickLanguage($(languageId), text);
+	const language = $(languageId).value;
+	if (!language || !text) {
 		return;
 	}
 	const list = editingLocalized[key];
 	// one per language: what is kept (a work's title) is not replaced
-	if (list.some((item) => item.kept && item.locale === locale)) {
-		dialogError(`There is already a ${field} in ${localeName(locale)}: one per language`);
+	if (list.some((item) => item.kept && item.language === language)) {
+		dialogError(`There is already a ${field} in ${languageName(language)}: one per language`);
 		return;
 	}
 	// what was typed for this language before is replaced
-	editingLocalized[key] = list.filter((item) => item.locale !== locale);
-	editingLocalized[key].push({ locale, text, kept: false });
+	editingLocalized[key] = list.filter((item) => item.language !== language);
+	editingLocalized[key].push({ language, text, kept: false });
 	$(textId).value = "";
 	$(LOCALIZED[key].row).hidden = true;
 	renderLocalized(key);
@@ -272,7 +272,7 @@ export function addLocalized(key) {
 
 export function prepareLocalized(key, items, kept) {
 	const { field, text } = LOCALIZED[key];
-	editingLocalized[key] = items.map((item) => ({ locale: item.locale, text: item[field], kept }));
+	editingLocalized[key] = items.map((item) => ({ language: item.language, text: item[field], kept }));
 	$(text).value = "";
 	renderLocalized(key);
 }
@@ -281,5 +281,5 @@ export function prepareLocalized(key, items, kept) {
 export function localizedValues(key) {
 	addLocalized(key);
 	const { field } = LOCALIZED[key];
-	return editingLocalized[key].map((item) => ({ locale: item.locale, [field]: item.text }));
+	return editingLocalized[key].map((item) => ({ language: item.language, [field]: item.text }));
 }

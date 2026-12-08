@@ -1,5 +1,5 @@
 """
-The languages (the locales table) and the script each is written in, and so
+The languages and the script each is written in, and so
 the languages a text can be in: "שיחות על תורת המשחקים" is not English,
 whatever the form said when it was added. A title or a name is only ever
 kept with a language of its own script; the script cannot tell English from
@@ -14,15 +14,15 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 
-from myworld.models import Locale
+from myworld.models import Language
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 
-def known(session: Session) -> dict[str, Locale]:
+def known(session: Session) -> dict[str, Language]:
     """ The languages there are, by code, in the order the forms offer them. """
-    return {locale.code: locale for locale in session.scalars(select(Locale).order_by(Locale.position, Locale.code))}
+    return {language.code: language for language in session.scalars(select(Language).order_by(Language.position, Language.code))}
 
 
 def script_of(text: str) -> str:
@@ -32,15 +32,15 @@ def script_of(text: str) -> str:
     return scripts.most_common(1)[0][0] if scripts else ""
 
 
-def fits(locale: Locale, text: str) -> bool:
+def fits(language: Language, text: str) -> bool:
     """ Whether the text can be in the language: it is in its script, or has no letters to tell by ("1984"). """
-    return script_of(text) in ("", locale.script)
+    return script_of(text) in ("", language.script)
 
 
-def locale_of(locales: dict[str, Locale], text: str) -> str:
+def language_of(by_code: dict[str, Language], text: str) -> str:
     """ The first language of the text's script: Hebrew for Hebrew letters; "" when no language here is written in it. """
     script = script_of(text)
-    return next((code for code, locale in locales.items() if locale.script == script), "")
+    return next((code for code, language in by_code.items() if language.script == script), "")
 
 
 @functools.cache

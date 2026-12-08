@@ -6,7 +6,7 @@ import { fillTypeFilter } from "./filters.js";
 import { navigate } from "./history.js";
 import { selectImports } from "./imports.js";
 import { renderEntries, selectKind, state } from "./library.js";
-import { fillLocales } from "./names.js";
+import { fillLanguages } from "./names.js";
 import { markActive, paging, renderWorld, showSection } from "./paging.js";
 import { selectSchema } from "./schema.js";
 import { closeSidebarOnPhone } from "./sidebar.js";
@@ -85,10 +85,10 @@ export async function refreshWorld() {
 	}
 	const view = state.view;
 	worldCache[view] = await fetchWorld(view);
-	if (view === "locales") {
+	if (view === "languages") {
 		// the languages the forms offer are these: a change shows in them at once
 		state.config = await api("/api/config");
-		fillLocales();
+		fillLanguages();
 	}
 	if (state.view !== view) {
 		return;

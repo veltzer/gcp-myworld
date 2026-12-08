@@ -4,7 +4,7 @@ import { boardImage } from "./board.js";
 import { $, api, pageHref, showError } from "./core.js";
 import { editable, state } from "./library.js";
 import { placeButton } from "./map.js";
-import { localeName } from "./names.js";
+import { languageName } from "./names.js";
 import { showRow } from "./views.js";
 import { visitText } from "./visits.js";
 import { JOB_KINDS, LANGUAGE_LEVELS, SIDES, cornerLinks, cornerOf, detail, el, formatDate, formatPeriod, inView, linksDetail, slug, websiteButton } from "./worlds.js";
@@ -174,7 +174,7 @@ function countryCard(item) {
 	cornerOf(card).appendChild(placeButton(item));
 	detail(list, "Code", [item.code, item.code3].filter(Boolean).join(", "));
 	linksDetail(list, "Currencies", "currencies", item.currencies);
-	linksDetail(list, "Languages", "locales", item.languages);
+	linksDetail(list, "Languages", "languages", item.languages);
 	linksDetail(list, "Cities", "cities", item.cities);
 	photoCredit(body, item, "Flag");
 	return card;
@@ -720,7 +720,7 @@ export const CARDS = {
 	"person-relation-types": typeCard,
 	"person-organization-types": typeCard,
 	devices: typeCard,
-	locales: localeCard,
+	languages: languageCard,
 };
 
 // Material "link"
@@ -782,8 +782,8 @@ function personCard(item) {
 	const { card, list } = cardShell(item, item.description);
 	cornerOf(card).appendChild(connectionsButton(item));
 	// their names but the one shown (the one in the preferred language), each with its language
-	const others = [{ locale: "en", name: item.english_name }, ...item.names].filter((n) => n.name && n.name !== item.name);
-	detail(list, "Other names", others.map((n) => `${n.name} (${localeName(n.locale)})`).join("; "));
+	const others = [{ language: "en", name: item.english_name }, ...item.names].filter((n) => n.name && n.name !== item.name);
+	detail(list, "Other names", others.map((n) => `${n.name} (${languageName(n.language)})`).join("; "));
 	linksDetail(list, "Profession", "person-types", item.types);
 	// each with how they are linked: "Worked at Schema", "Mother of Dana"
 	linksDetail(list, "Organizations", "organizations", item.organization_links.map((link) => ({ id: link.organization.id, name: link.name })));
@@ -801,8 +801,8 @@ const TYPE_COUNTS = {
 	devices: "Recordings",
 };
 
-// A language of the locales table: its code, the script it is written in, and how much is said in it
-function localeCard(item) {
+// A language of the languages table: its code, the script it is written in, and how much is said in it
+function languageCard(item) {
 	// its picture is its own name in its own script
 	const { card, list } = cardShell(item, item.native);
 	detail(list, "Code", item.code);

@@ -15,7 +15,7 @@ from sqlalchemy.orm import selectinload
 from myworld import auth, languages, movies, pictures, world
 from myworld.api import ApiError, json_body, opt_date, opt_int, owned_list, text
 from myworld.models import (
-    DEFAULT_LOCALE,
+    DEFAULT_LANGUAGE,
     KINDS,
     RATING_MAX,
     RATING_MIN,
@@ -130,22 +130,22 @@ def _entry_json(entry: UserWork) -> dict[str, Any]:
     work = entry.work
     # shown in the language the user prefers (Settings) when the work has a title in it, else in its main title's;
     # its authors, as people are everywhere, by their names in the language preferred
-    preferred = entry.user.locale
-    shown = work.locale_for(preferred)
+    preferred = entry.user.language
+    shown = work.language_for(preferred)
     return {
         "work_id": entry.work_id,
         "kind": work.kind,
         # the title it is shown by, and the language the user read it in (last, see UserWork.last_read)
         "title": work.title_in(shown),
-        "locale": entry.locale or "",
+        "language": entry.language or "",
         # the main title and its language, and the other titles, each in a language
         "main_title": work.title,
-        "title_locale": work.title_locale,
-        "titles": [{"locale": t.locale, "title": t.title} for t in work.titles],
+        "title_language": work.title_language,
+        "titles": [{"language": t.language, "title": t.title} for t in work.titles],
         "creator": entry.work.creator,
         "year": entry.work.year,
         # the language it was first written in, "" while not known
-        "original_locale": work.original_locale or "",
+        "original_language": work.original_language or "",
         "imdb_id": entry.work.imdb_id,
         "tmdb_id": entry.work.tmdb_id,
         "rotten_tomatoes_id": entry.work.rotten_tomatoes_id,
@@ -180,8 +180,8 @@ def _kind(value: str) -> str:
     return value
 
 
-def _read_locale(key: str, value: Any) -> str | None:
-    """ A language sent for a read: one of the locales table, or none when empty. """
+def _read_language(key: str, value: Any) -> str | None:
+    """ A language sent for a read: one of the languages table, or none when empty. """
     if value is None or value == "":
         return None
     if value not in languages.known(flask.g.db):
@@ -192,7 +192,7 @@ def _read_locale(key: str, value: Any) -> str | None:
 def _read_json(read: Read) -> dict[str, Any]:
     return {
         "date": read.read_on.isoformat() if read.read_on else None,
-        "locale": read.locale or "",
+        "language": read.language or "",
         "status": read.status,
         "rating": read.rating,
         "review": read.review,
@@ -208,14 +208,14 @@ def _status(body: dict[str, Any]) -> str:
 
 
 # what a reading says besides its day and its language, as an entry edited without its reads sends it
-READ_FIELDS = ("finished_on", "locale", "status", "rating", "review", "started_on")
+READ_FIELDS = ("finished_on", "language", "status", "rating", "review", "started_on")
 
 
 def _apply_reads(entry: UserWork, body: dict[str, Any], *, new: bool = False) -> None:
     """
-    The readings of the entry. `reads`, a list of {date, locale, status,
+    The readings of the entry. `reads`, a list of {date, language, status,
     rating, review, started_on} (any may be empty; no status is done),
-    replaces them all. Without it, `finished_on`, `locale`, `status`,
+    replaces them all. Without it, `finished_on`, `language`, `status`,
     `rating`, `review` and `started_on` (each only when sent) are those of the
     reading the entry goes by, which is made when the entry has none: a new
     entry always has one, as that is where its status is.
@@ -223,7 +223,7 @@ def _apply_reads(entry: UserWork, body: dict[str, Any], *, new: bool = False) ->
     if "reads" in body:
         value = body["reads"]
         if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
-            raise ApiError(400, "reads: expected a list of {date, locale, status, rating, review, started_on}")
+            raise ApiError(400, "reads: expected a list of {date, language, status, rating, review, started_on}")
         entry.reads = [_read_fields(Read(review=""), {**dict.fromkeys(READ_FIELDS), **item, "finished_on": item.get("date")}, "reads") for item in value]
         return
     if not new and not any(key in body for key in READ_FIELDS):
@@ -232,15 +232,15 @@ def _apply_reads(entry: UserWork, body: dict[str, Any], *, new: bool = False) ->
     if read is None:
         read = Read(status="done", review="")
         entry.reads.append(read)
-    _read_fields(read, body, "locale")
+    _read_fields(read, body, "language")
 
 
-def _read_fields(read: Read, body: dict[str, Any], locale_key: str) -> Read:
-    """ The fields of a reading that body has, set on it (locale_key names the language in an error). """
+def _read_fields(read: Read, body: dict[str, Any], language_key: str) -> Read:
+    """ The fields of a reading that body has, set on it (language_key names the language in an error). """
     if "finished_on" in body:
         read.read_on = opt_date(body, "finished_on")
-    if "locale" in body:
-        read.locale = _read_locale(locale_key, body["locale"])
+    if "language" in body:
+        read.language = _read_language(language_key, body["language"])
     if "status" in body:
         read.status = _status(body)
     if "rating" in body:
@@ -286,11 +286,11 @@ def _apply_work_facts(work: Work, body: dict[str, Any]) -> None:
     if year is not None and year != work.year:
         _set_year(work, year)
     # the language it was first written in
-    original = text(body, "original_locale")
+    original = text(body, "original_language")
     if original:
         if original not in languages.known(flask.g.db):
-            raise ApiError(400, f"original_locale: unknown language {original!r}")
-        work.original_locale = original
+            raise ApiError(400, f"original_language: unknown language {original!r}")
+        work.original_language = original
 
 
 def _apply_owned(entry: UserWork, body: dict[str, Any]) -> None:
@@ -298,9 +298,9 @@ def _apply_owned(entry: UserWork, body: dict[str, Any]) -> None:
     # owned, a list of languages, is every language the user owns it in; not sent, they stay
     if "owned" in body:
         owned = body["owned"]
-        if not isinstance(owned, list) or not all(isinstance(locale, str) for locale in owned):
+        if not isinstance(owned, list) or not all(isinstance(language, str) for language in owned):
             raise ApiError(400, "owned: expected a list of languages")
-        unknown = [locale for locale in owned if locale not in languages.known(flask.g.db)]
+        unknown = [language for language in owned if language not in languages.known(flask.g.db)]
         if unknown:
             raise ApiError(400, f"owned: unknown language {unknown[0]!r}")
         entry.owned = owned
@@ -340,44 +340,44 @@ def _add_titles(work: Work, value: Any) -> None:
     sends them all, does that: _set_titles): a different title in a language
     it has one in is refused.
     """
-    have = {work.title_locale: work.title, **{t.locale: t.title for t in work.titles}}
-    for locale, title in world.localized("titles", value, "title", one_per_locale=True):
-        if locale not in have:
-            work.titles.append(WorkTitle(locale=locale, title=title))
-            have[locale] = title
-        elif have[locale] != title:
-            name = languages.known(flask.g.db)[locale].name
-            raise ApiError(400, f"titles: the book already has a title in {name} ({have[locale]}): one title per language")
+    have = {work.title_language: work.title, **{t.language: t.title for t in work.titles}}
+    for language, title in world.localized("titles", value, "title", one_per_language=True):
+        if language not in have:
+            work.titles.append(WorkTitle(language=language, title=title))
+            have[language] = title
+        elif have[language] != title:
+            name = languages.known(flask.g.db)[language].name
+            raise ApiError(400, f"titles: the book already has a title in {name} ({have[language]}): one title per language")
 
 
 def _set_titles(work: Work, body: dict[str, Any]) -> None:
     """
     All the titles of a work, as the dialog sends them: title and
-    title_locale are the one it is known by, titles the others, one per
+    title_language are the one it is known by, titles the others, one per
     language. A title not sent is taken away, and one sent in a language it
     has a title in replaces it.
     """
-    locales = languages.known(flask.g.db)
+    by_code = languages.known(flask.g.db)
     title = " ".join(text(body, "title", required=True).split())
-    locale = text(body, "title_locale") or languages.locale_of(locales, title) or DEFAULT_LOCALE
-    if locale not in locales:
-        raise ApiError(400, f"title_locale: unknown language {locale!r}")
-    if not languages.fits(locales[locale], title):
-        raise ApiError(400, f"title_locale: the title is not written in {locales[locale].name}: choose the language it is in")
-    others = dict(world.localized("titles", body.get("titles", []), "title", one_per_locale=True))
-    if locale in others:
-        raise ApiError(400, f"titles: two titles in {locales[locale].name}: one title per language")
+    language = text(body, "title_language") or languages.language_of(by_code, title) or DEFAULT_LANGUAGE
+    if language not in by_code:
+        raise ApiError(400, f"title_language: unknown language {language!r}")
+    if not languages.fits(by_code[language], title):
+        raise ApiError(400, f"title_language: the title is not written in {by_code[language].name}: choose the language it is in")
+    others = dict(world.localized("titles", body.get("titles", []), "title", one_per_language=True))
+    if language in others:
+        raise ApiError(400, f"titles: two titles in {by_code[language].name}: one title per language")
     if title != work.title:
         clash = flask.g.db.execute(
             select(Work.id).where(Work.owner_id == work.owner_id, Work.kind == work.kind, Work.title == title, Work.creator == work.creator, Work.year == work.year, Work.id != work.id)
         ).first()
         if clash is not None:
             raise ApiError(409, f"{title} is already the title of another {KINDS[work.kind][0].lower()} of the same {KINDS[work.kind][2].lower()} and year")
-    work.title, work.title_locale = title, locale
-    kept = {row.locale: row for row in work.titles}
+    work.title, work.title_language = title, language
+    kept = {row.language: row for row in work.titles}
     rows = []
-    for other_locale, other in others.items():
-        row = kept.get(other_locale) or WorkTitle(locale=other_locale, title=other)
+    for other_language, other in others.items():
+        row = kept.get(other_language) or WorkTitle(language=other_language, title=other)
         row.title = other
         rows.append(row)
     work.titles = rows
@@ -429,7 +429,7 @@ def _account_json(login: Login) -> dict[str, Any]:
         "picture": user.picture,
         "role": user.role,
         # the language they prefer (Settings): what a book with several titles is shown by
-        "locale": user.locale,
+        "language": user.language,
         # how the pages look (Settings): "system", "light" or "dark"
         "theme": user.theme,
         # an admin's lock on the shared data (Settings): whether they may change it by hand now
@@ -483,16 +483,16 @@ def api_account_username() -> flask.Response:
     return flask.jsonify(_account_json(login))
 
 
-@bp.route("/api/account/locale", methods=["PUT"])
+@bp.route("/api/account/language", methods=["PUT"])
 @auth.login_required
-def api_account_locale() -> flask.Response:
+def api_account_language() -> flask.Response:
     """ The signed-in person chooses the language they prefer: a book with titles in several languages is shown by the one in it. """
-    locale = text(json_body(), "locale")
-    if locale not in languages.known(flask.g.db):
-        raise ApiError(400, f"locale: unknown language {locale!r}")
+    language = text(json_body(), "language")
+    if language not in languages.known(flask.g.db):
+        raise ApiError(400, f"language: unknown language {language!r}")
     login = auth.current_login()
     assert login is not None
-    login.user.locale = locale
+    login.user.language = language
     flask.g.db.commit()
     return flask.jsonify(_account_json(login))
 
@@ -540,7 +540,7 @@ def api_config() -> flask.Response:
 
 def vocabularies() -> dict[str, Any]:
     """ What the page needs to render anyone's data: the kinds, statuses, languages, limits (a view's page too). """
-    locales = languages.known(flask.g.db)
+    by_code = languages.known(flask.g.db)
     return {
         "google_client_id": auth.client_id(),
         "dev_login": auth.dev_login_enabled(),
@@ -550,9 +550,9 @@ def vocabularies() -> dict[str, Any]:
         "tmdb": movies.configured(),
         "kinds": {k: {"name": name, "plural": plural, "creator": creator} for k, (name, plural, creator) in KINDS.items()},
         "statuses": STATUSES,
-        # the languages (the locales table), and the script of each: the forms pick the language of what is typed by it
-        "locales": {code: locale.name for code, locale in locales.items()},
-        "locale_scripts": {code: locale.script for code, locale in locales.items()},
+        # the languages, and the script of each: the forms pick the language of what is typed by it
+        "languages": {code: language.name for code, language in by_code.items()},
+        "language_scripts": {code: language.script for code, language in by_code.items()},
         "rating_min": RATING_MIN,
         "rating_max": RATING_MAX,
         "name_max_length": NAME_MAX_LENGTH,
@@ -589,13 +589,13 @@ def api_library_add() -> tuple[flask.Response, int]:
     ).scalar_one_or_none()
     if work is None:
         # the language sent, else the one the title's letters say, else English
-        locales = languages.known(db)
-        title_locale = text(body, "title_locale") or languages.locale_of(locales, title) or DEFAULT_LOCALE
-        if title_locale not in locales:
-            raise ApiError(400, f"title_locale: unknown language {title_locale!r}")
-        if not languages.fits(locales[title_locale], title):
-            raise ApiError(400, f"title_locale: the title is not written in {locales[title_locale].name}: choose the language it is in")
-        work = Work(owner_id=flask.g.user.id, kind=kind, title=title, creator=creator, year=year, title_locale=title_locale)
+        by_code = languages.known(db)
+        title_language = text(body, "title_language") or languages.language_of(by_code, title) or DEFAULT_LANGUAGE
+        if title_language not in by_code:
+            raise ApiError(400, f"title_language: unknown language {title_language!r}")
+        if not languages.fits(by_code[title_language], title):
+            raise ApiError(400, f"title_language: the title is not written in {by_code[title_language].name}: choose the language it is in")
+        work = Work(owner_id=flask.g.user.id, kind=kind, title=title, creator=creator, year=year, title_language=title_language)
         db.add(work)
     _apply_work_ids(work, body)
     db.flush()

@@ -75,7 +75,7 @@ async function pickMovie(movie) {
 	hint.textContent = `Fetching details for ${movie.title}...`;
 	try {
 		const film = await api(`/api/movies/${movie.tmdb_id}`);
-		editingLocalized.titles = [{ locale: "en", text: film.title, kept: false }];
+		editingLocalized.titles = [{ language: "en", text: film.title, kept: false }];
 		renderLocalized("titles");
 		form.elements.creator.value = film.creator;
 		form.elements.year.value = film.year ?? "";

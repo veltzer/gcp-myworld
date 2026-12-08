@@ -41,7 +41,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from myworld import languages
 from myworld.importers.core import Importer, Param, ParamError, Report, register
-from myworld.models import City, Country, Currency, Locale, Region, User
+from myworld.models import City, Country, Currency, Language, Region, User
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -136,9 +136,9 @@ def import_currencies(session: Session, report: Report) -> None:
 
 
 def import_languages(session: Session, report: Report) -> None:
-    have = {locale.code: locale for locale in session.scalars(select(Locale))}
-    names = {key(locale.name): locale.code for locale in have.values()}
-    position = (session.scalar(select(func.max(Locale.position))) or 0) + 1
+    have = {language.code: language for language in session.scalars(select(Language))}
+    names = {key(language.name): language.code for language in have.values()}
+    position = (session.scalar(select(func.max(Language.position))) or 0) + 1
     found = []
     for code in babel.localedata.locale_identifiers():
         if "_" in code or len(code) != 2:
@@ -159,7 +159,7 @@ def import_languages(session: Session, report: Report) -> None:
             report.count("languages skipped")
             report.say(f"Language {code} ({name}): {names[key(name)]} is called so already")
             continue
-        session.add(Locale(code=code, name=name[:100], script=script, position=position, native=native[:100]))
+        session.add(Language(code=code, name=name[:100], script=script, position=position, native=native[:100]))
         names[key(name)] = code
         position += 1
         report.count("languages added")
@@ -173,7 +173,7 @@ def import_countries(session: Session, report: Report) -> dict[str, Country]:
     unknown = {key(country.name): country for country in rows if not country.code}
     taken = {key(country.name) for country in rows}
     currencies = {currency.code: currency for currency in session.scalars(select(Currency))}
-    locales = {locale.code: locale for locale in session.scalars(select(Locale))}
+    listed = {language.code: language for language in session.scalars(select(Language))}
     countries: dict[str, Country] = {}
     for iso in sorted(pycountry.countries, key=lambda c: c.alpha_2):
         code = iso.alpha_2
@@ -204,9 +204,9 @@ def import_countries(session: Session, report: Report) -> dict[str, Country]:
                 country.currencies.append(currency)
                 report.count("currencies of countries added")
         for language in babel.languages.get_official_languages(code):
-            locale = locales.get(language.partition("_")[0])
-            if locale is not None and locale not in country.languages:
-                country.languages.append(locale)
+            spoken = listed.get(language.partition("_")[0])
+            if spoken is not None and spoken not in country.languages:
+                country.languages.append(spoken)
                 report.count("languages of countries added")
         countries[code] = country
     return countries
