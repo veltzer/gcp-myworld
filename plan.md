@@ -394,6 +394,23 @@ of ours** (see *Decided*).
 - Check done: 63 + 36 rows in a state; every existing watch that had a
   location text now points at a location of the same name.
 
+**Done on 2026-12-08.**
+
+- `locations` is the account's own list, kept as devices are, with a page
+  in every layout and checks of its own. Migration 0051 made every text
+  in `listened_at` and `watched_at` a location and pointed its row at it
+  (`location_id`); 0052, after the deploy, dropped the texts. A dialog
+  picks the location from the list.
+- `scripts/import_mysql.py --locations` works from the landed rows. Of
+  the 63 old locations 3 are ours (Car, Home, and Night walk, which is
+  our Night Walks, by hand) and 60 were added, with their slug, remark
+  and whether films are watched there. Of the 36 old devices 3 are ours
+  (Device at location, Laptop, YES) and 33 were added, with their slug,
+  description and what they play.
+- Similar locations are left apart for the user to join: the old
+  "Parents home" and our "Mothers house", the old "Doron Veltzers
+  apartment" and our "Brothers house".
+
 ### Stage 7: films
 
 The largest stage: 4,722 films with 5,950 viewings.
