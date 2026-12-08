@@ -86,6 +86,7 @@ LINKED_ELSEWHERE: dict[str, str] = {
 NOT_A_LINK: dict[str, str] = {
     "person_names.person_id": "their names in other languages",
     "person_photos.person_id": "their photos",
+    "external_ids.person_id": "their ids on other sites (person_json: external_ids)",
     "person_type_links.person_id": "their professions (a profession is not a link to the user's data)",
 }
 

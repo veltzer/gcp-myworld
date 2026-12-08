@@ -23,6 +23,8 @@ source does not have, whether the table itself is recorded, and whether
 the rows here are, value for value, the rows there (a hash of each side).
 """
 
+import collections
+import datetime as dt
 import getpass
 import hashlib
 import json
@@ -35,7 +37,7 @@ import pymysql.cursors
 from pymysql.constants import FIELD_TYPE
 from sqlalchemy import insert, inspect, select
 
-from myworld import storage
+from myworld import names, storage
 from myworld.models import (
     LEGACY_IMAGE_PREFIX,
     LEGACY_IMPORTED,
@@ -49,6 +51,7 @@ from myworld.models import (
     Certification,
     CreditRole,
     EvidenceKind,
+    ExternalId,
     ExternalKind,
     Genre,
     Image,
@@ -57,6 +60,9 @@ from myworld.models import (
     LegacyTable,
     MediaKind,
     Organization,
+    Person,
+    PersonRelation,
+    PersonRelationType,
     RelationType,
     User,
     WorkKind,
@@ -683,6 +689,237 @@ def organizations(run: Run) -> dict[str, int]:
             settle(row, LEGACY_KEPT)
             counts["logos of no organization kept as landed"] = counts.get("logos of no organization kept as landed", 0) + 1
     session.flush()
+    return counts
+
+
+# ─── stage 5: people ─────────────────────────────────────────────────────────
+
+# an old person who is one of ours under another name, matched by hand: their old id -> the name ours is shown by
+PEOPLE_BY_HAND = {
+    # the same people, their middle name written otherwise
+    5: "Daniel C. Dennet",
+    48: "William W. Cook",
+    78: "Richard P. Feynman",
+    # "Orit's friend": ours is "Friend of Orit Wasserman"
+    969: "Michal",
+}
+# an old person with the name of one of ours who is someone else, so a person of their own: the film director Robert
+# Stevenson (ours is the writer Robert Louis), another Michal, and someone with no name at all
+NEW_PEOPLE_BY_HAND = frozenset({702, 955, 963})
+
+# the old group whose members are friends of the account's own person, and the relation of ours that says so
+FRIENDS_GROUP = "friends"
+FRIEND_OF = "Friend of"
+
+
+def targets(run: Run, table: str) -> dict[int, int]:
+    """What the rows of an old table became, those that became a row with an id: old id -> ours."""
+    found = run.session.execute(
+        select(LegacyRow.source_id, LegacyRow.target_id).where(
+            LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == table, LegacyRow.target_id.is_not(None)
+        )
+    )
+    return {source_id: target_id for source_id, target_id in found if target_id is not None}
+
+
+def _person_key(first: str | None, middle: str | None, surname: str | None) -> str:
+    """A name to match people by: its parts, however they are spaced, hyphenated or cased."""
+    return names.key(" ".join(part for part in (first, middle, surname) if part))
+
+
+def _match_people(run: Run, rows: list[LegacyRow]) -> dict[int, Person | None]:
+    """
+    Which of our people each old person is: old id -> ours, or None for
+    one to add. The first is the account's own person. One matched by hand
+    is who the hand says. Any other is ours only when exactly one of ours
+    has their name and no other old person does; with no one of that name
+    here they are new. Everyone else is ambiguous, and the stage stops
+    with all of them, to be settled by hand.
+    """
+    ours = list(run.session.scalars(select(Person).where(Person.owner_id == run.owner.id).order_by(Person.id)))
+    by_key: dict[str, list[Person]] = collections.defaultdict(list)
+    for person in ours:
+        by_key[_person_key(person.first_name, person.middle_name, person.surname)].append(person)
+    old_keys = collections.Counter(_person_key(row.data["firstname"], row.data["othername"], row.data["surname"]) for row in rows)
+    found: dict[int, Person | None] = {}
+    unsettled: list[str] = []
+    for row in rows:
+        old = row.data
+        key = _person_key(old["firstname"], old["othername"], old["surname"])
+        same = by_key.get(key, [])
+        if row.source_id == 1:
+            me = [person for person in ours if person.is_self]
+            if len(me) != 1:
+                raise LegacyError(
+                    "the first person of the old database is the account's own, and the account has no person of its own"
+                )
+            found[row.source_id] = me[0]
+        elif row.source_id in PEOPLE_BY_HAND:
+            named = [person for person in ours if person.name == PEOPLE_BY_HAND[row.source_id]]
+            if len(named) != 1:
+                raise LegacyError(
+                    f"TbIdPerson {row.source_id} is {PEOPLE_BY_HAND[row.source_id]} by hand, and {len(named)} people here have that name"
+                )
+            found[row.source_id] = named[0]
+        elif row.source_id in NEW_PEOPLE_BY_HAND or not same:
+            found[row.source_id] = None
+        elif len(same) == 1 and old_keys[key] == 1:
+            found[row.source_id] = same[0]
+        else:
+            unsettled.append(f"{row.source_id} ({key or old['remark']}: {len(same)} here, {old_keys[key]} there)")
+    if unsettled:
+        raise LegacyError(
+            f"TbIdPerson: settle by hand (PEOPLE_BY_HAND, NEW_PEOPLE_BY_HAND) who these are: {'; '.join(unsettled)}"
+        )
+    return found
+
+
+def _bring_people(run: Run, honorifics: dict[int, str], counts: dict[str, int]) -> None:
+    """The old people: each merged into ours, which gets only what it lacks, or added, their name in its parts as ours are."""
+    rows = waiting(run, "TbIdPerson")
+    counts.update({"people added": 0, "people already there": 0})
+    added: list[tuple[LegacyRow, Person]] = []
+    for row, ours in zip(rows, _match_people(run, rows).values(), strict=True):
+        old = row.data
+        honorific = honorifics.get(old["honorificId"], "")
+        if ours is None:
+            _, first, middle, surname = names.tidy("", old["firstname"] or "", old["othername"] or "", old["surname"] or "")
+            if not (first or middle or surname or old["remark"]):
+                raise LegacyError(f"TbIdPerson {row.source_id} has no name and no remark: a person needs one")
+            new = Person(
+                owner_id=run.owner.id,
+                honorific=honorific,
+                first_name=first,
+                middle_name=middle,
+                surname=surname,
+                description=old["remark"] or "",
+                ordinal=old["ordinal"],
+            )
+            run.session.add(new)
+            added.append((row, new))
+            counts["people added"] += 1
+            continue
+        filled = []
+        for field_name, value in (
+            ("honorific", honorific),
+            ("middle_name", old["othername"] or ""),
+            ("description", old["remark"] or ""),
+        ):
+            if value and not getattr(ours, field_name):
+                setattr(ours, field_name, value)
+                filled.append(field_name)
+        if old["ordinal"] is not None and ours.ordinal is None:
+            ours.ordinal = old["ordinal"]
+            filled.append("ordinal")
+        if filled:
+            run.notes.append(f"{ours.name}: filled {', '.join(filled)}")
+        settle(row, LEGACY_MERGED, Person.__tablename__, ours.id)
+        counts["people already there"] += 1
+    run.session.flush()
+    for row, person in added:
+        settle(row, LEGACY_IMPORTED, Person.__tablename__, person.id)
+
+
+def _bring_friends(run: Run, people: dict[int, int], counts: dict[str, int]) -> None:
+    """The one group of the old database, friends: each member is a friend of the account's own person, as our relations say it."""
+    session, owner = run.session, run.owner
+    counts.update({"friends added": 0, "friends already there": 0})
+    groups = waiting(run, "TbIdGrp")
+    members = waiting(run, "TbIdGrpPerson")
+    if not groups and not members:
+        return
+    kind = session.scalars(
+        select(PersonRelationType).where(PersonRelationType.owner_id == owner.id, PersonRelationType.name == FRIEND_OF)
+    ).first()
+    if kind is None:
+        kind = PersonRelationType(owner_id=owner.id, name=FRIEND_OF)
+        session.add(kind)
+        session.flush()
+    for row in groups:
+        if row.data["name"] != FRIENDS_GROUP:
+            raise LegacyError(
+                f"TbIdGrp {row.source_id}: {row.data['name']} is not the group of friends, and there is no home for it"
+            )
+        settle(row, LEGACY_MERGED, PersonRelationType.__tablename__, kind.id)
+    me = session.scalars(select(Person).where(Person.owner_id == owner.id, Person.is_self)).one()
+    added: list[tuple[LegacyRow, PersonRelation]] = []
+    for row in members:
+        friend = people.get(row.data["personId"])
+        if friend is None:
+            raise LegacyError(f"TbIdGrpPerson {row.source_id}: person {row.data['personId']} is no one here")
+        # the account's own person, in their own group of friends: they are who the others are friends of
+        if friend == me.id:
+            settle(row, LEGACY_MERGED, Person.__tablename__, me.id)
+            counts["friends already there"] += 1
+            continue
+        relation = session.scalars(
+            select(PersonRelation).where(
+                PersonRelation.person_id == friend, PersonRelation.relation_type_id == kind.id, PersonRelation.other_id == me.id
+            )
+        ).first()
+        if relation is not None:
+            settle(row, LEGACY_MERGED, PersonRelation.__tablename__, relation.id)
+            counts["friends already there"] += 1
+            continue
+        relation = PersonRelation(person_id=friend, relation_type_id=kind.id, other_id=me.id)
+        session.add(relation)
+        added.append((row, relation))
+        counts["friends added"] += 1
+    session.flush()
+    for row, relation in added:
+        settle(row, LEGACY_IMPORTED, PersonRelation.__tablename__, relation.id)
+
+
+def _bring_person_ids(run: Run, people: dict[int, int], counts: dict[str, int]) -> None:
+    """The ids people have on other sites: each a row of external_ids, of the kind the old one was, with when it was checked."""
+    kinds = targets(run, "TbExternalType")
+    added: list[tuple[LegacyRow, ExternalId]] = []
+    for row in waiting(run, "TbIdPersonExternal"):
+        old = row.data
+        if old["personId"] not in people or old["externalId"] not in kinds:
+            raise LegacyError(
+                f"TbIdPersonExternal {row.source_id}: its person or its kind of id is not here yet (run --reference first)"
+            )
+        external = ExternalId(
+            owner_id=run.owner.id,
+            kind_id=kinds[old["externalId"]],
+            code=old["externalCode"],
+            checked_at=dt.datetime.fromisoformat(old["checkedDate"]) if old["checkedDate"] else None,
+            person_id=people[old["personId"]],
+        )
+        run.session.add(external)
+        added.append((row, external))
+    run.session.flush()
+    for row, external in added:
+        settle(row, LEGACY_IMPORTED, ExternalId.__tablename__, external.id)
+    counts["ids on other sites added"] = len(added)
+
+
+def people(run: Run) -> dict[str, int]:
+    """
+    Stage 5 of the plan: people. Each old person is one of ours or a new
+    one (_match_people), their honorific the word the old list has for it.
+    The members of the group of friends are friends of the account's own
+    person. Their ids on other sites are rows of external_ids. The
+    honorifics themselves are merged into the column of people they are
+    written in.
+    """
+    counts: dict[str, int] = {}
+    honorifics = {
+        row.source_id: row.data["name"]
+        for row in run.session.scalars(
+            select(LegacyRow).where(LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == "TbIdHonorific")
+        )
+    }
+    _bring_people(run, honorifics, counts)
+    brought = targets(run, "TbIdPerson")
+    _bring_friends(run, brought, counts)
+    _bring_person_ids(run, brought, counts)
+    words = waiting(run, "TbIdHonorific")
+    for row in words:
+        settle(row, LEGACY_MERGED, Person.__tablename__, key=f"honorific {row.data['name']}".strip())
+    counts["honorifics merged"] = len(words)
+    run.session.flush()
     return counts
 
 

@@ -17,7 +17,7 @@ import zoneinfo
 from typing import TYPE_CHECKING, Any
 
 import flask
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from myworld import auth, connections, languages, names, pgn
@@ -64,6 +64,7 @@ from myworld.models import (
     Device,
     EpisodeHeard,
     EvidenceKind,
+    ExternalId,
     ExternalKind,
     Film,
     FilmWatch,
@@ -798,6 +799,13 @@ def person_json(person: Person) -> dict[str, Any]:
         "first_name": person.first_name,
         "middle_name": person.middle_name,
         "surname": person.surname,
+        # which of several people of the same name this one is; none for most
+        "ordinal": person.ordinal,
+        # their ids on other sites, each with the kind it is of and the page it has there
+        "external_ids": [
+            {"kind": external.kind.name, "label": external.kind.label, "code": external.code, "url": external.url}
+            for external in person.external_ids
+        ],
         # their name in other languages ("he": "חיים שפירא"), each in its parts; the English one is the name parts above
         "names": [
             {
@@ -2589,6 +2597,9 @@ def _apply_person(person: Person, body: dict[str, Any]) -> None:
     person.middle_name = " ".join(text(body, "middle_name").split())
     person.surname = text(body, "surname")
     person.description = text(body, "description")
+    # not sent (an older page), it stays
+    if "ordinal" in body:
+        person.ordinal = opt_int(body, "ordinal", 1, 99)
     # one word each; the middle name holds whatever comes between
     for key, value in (("honorific", person.honorific), ("first_name", person.first_name), ("surname", person.surname)):
         if names.has_space(value):
@@ -2939,6 +2950,11 @@ def api_world_delete(what: str, row_id: int) -> flask.Response:
         raise ApiError(409, f"{row.name} was heard (Audio book listens): it stays")
     if isinstance(row, AudioBookVersion) and row.listens:
         raise ApiError(409, f"{version_name(row)} was heard (Audio book listens): it stays")
+    # and a kind of id on other sites that ids are of (anyone's)
+    if isinstance(row, ExternalKind):
+        used = flask.g.db.scalar(select(func.count()).select_from(ExternalId).where(ExternalId.kind_id == row.id))
+        if used:
+            raise ApiError(409, f"{used} ids on other sites are of the kind {row.name}: it stays")
     # and so does a film someone watched
     if isinstance(row, Film) and row.watches:
         raise ApiError(409, f"{row.name} was watched ({'Series' if row.kind == 'series' else 'Film'} watches): it stays")

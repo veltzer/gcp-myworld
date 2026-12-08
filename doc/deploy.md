@@ -1188,3 +1188,12 @@ Proxy and point `DATABASE_URL` at it:
 cloud-sql-proxy "$(gcloud config get-value project):us-central1:myworld-db" &
 DATABASE_URL="postgresql+pg8000://myworld:<password>@127.0.0.1:5432/myworld" python src/main.py
 ```
+
+## People of the old database (migration 0050)
+
+`people.ordinal` says which of several people of one name a person is, and
+`external_ids` holds the ids a person has on other sites, each of a kind
+(`external_kinds`) with when it was checked. Both are adds: migrate, then
+deploy. `scripts/import_mysql.py --people` (stage 5 of `plan.md`) fills
+them from the rows that landed; a kind of id that ids are of cannot be
+deleted.

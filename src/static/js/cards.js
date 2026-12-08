@@ -784,13 +784,34 @@ function connectionsButton(person) {
 	return button;
 }
 
+// The sites a person's card links to: [what the link is called here, the site's mark (SITES), the kinds of id that lead there]
+const PERSON_SITES = [
+	["imdb", "imdb", ["imdb_person_id"]],
+	["wikipedia", "wikipedia", ["wikipedia_en_id", "wikipedia_he_id"]],
+	["greatcourses", "greatcourses", ["ttc_new_prof_id", "ttc_professor_id"]],
+];
+
+// 1 -> "1st", 2 -> "2nd", 11 -> "11th"
+function ordinalWord(n) {
+	const tens = n % 100;
+	const suffix = tens >= 11 && tens <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th";
+	return `${n}${suffix}`;
+}
+
 function personCard(item) {
 	const { card, list } = cardShell(item, item.description);
 	cornerOf(card).appendChild(connectionsButton(item));
+	// their pages on the sites most people here have one on, always in the same place
+	const pages = Object.fromEntries(PERSON_SITES.map(([key, , kinds]) => [key, item.external_ids.find((external) => kinds.includes(external.kind) && external.url)?.url]));
+	cornerLinks(card, pages, PERSON_SITES.map(([key, site]) => [key, site, (url) => url]));
 	// their names but the one shown (the one in the preferred language), each with its language
 	const others = [{ language: "en", name: item.english_name }, ...item.names].filter((n) => n.name && n.name !== item.name);
 	detail(list, "Other names", others.map((n) => `${n.name} (${languageName(n.language)})`).join("; "));
+	// which of several people of the same name
+	detail(list, "Which", item.ordinal ? `The ${ordinalWord(item.ordinal)} of that name` : "");
 	linksDetail(list, "Profession", "person-types", item.types);
+	// how many ids they have on other sites, beyond those in the corner
+	detail(list, "On other sites", item.external_ids.length ? `${item.external_ids.length} ${item.external_ids.length === 1 ? "id" : "ids"}` : "");
 	// each with how they are linked: "Worked at Schema", "Mother of Dana"
 	linksDetail(list, "Organizations", "organizations", item.organization_links.map((link) => ({ id: link.organization.id, name: link.name })));
 	linksDetail(list, "Relations", "people", [...item.relations, ...item.related].map((r) => ({ id: r.person.id, name: r.name })));

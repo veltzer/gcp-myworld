@@ -2599,6 +2599,8 @@ def test_people(imported: webtest.TestApp) -> None:
         "english_name",
         "image",
         "photos",
+        "ordinal",
+        "external_ids",
     }
 
 

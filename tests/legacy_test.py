@@ -25,6 +25,7 @@ from myworld.models import (
     Certification,
     CreditRole,
     EvidenceKind,
+    ExternalId,
     ExternalKind,
     Genre,
     Image,
@@ -33,6 +34,9 @@ from myworld.models import (
     LegacyTable,
     MediaKind,
     Organization,
+    Person,
+    PersonRelation,
+    PersonRelationType,
     RelationType,
     User,
     WorkKind,
@@ -462,7 +466,7 @@ def test_a_run_with_no_stage_reads_both_and_changes_nothing(
     assert count(engine) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[0] == f"a fake MySQL into sqlite://, for {EMAIL} (account {owner_id})"
-    assert out[1] == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations"
+    assert out[1] == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people"
     assert out[2] == "4 tables, 6 rows: 0 landed, 0 imported, 0 merged, 0 kept, 6 not here yet"
 
 
@@ -1115,3 +1119,208 @@ def test_a_dry_run_of_the_organizations_says_what_it_would_fill_and_fills_nothin
     with Session(engine) as session:
         assert session.get_one(Organization, firms["ACME "]).website == ""
     assert {state for state, *_ in became(engine, "TbOrganization").values()} == {LEGACY_LANDED}
+
+
+# ─── stage 5: people ─────────────────────────────────────────────────────────
+
+PEOPLE = [stage for stage in import_mysql.STAGES if stage.flag == "people"]
+
+
+def old_person(source_id: int, first: str | None, surname: str | None, **more: Any) -> dict[str, Any]:
+    """A row of TbIdPerson: a first name and a surname, and nothing else unless said."""
+    return {
+        "id": source_id,
+        "honorificId": None,
+        "firstname": first,
+        "surname": surname,
+        "othername": None,
+        "ordinal": None,
+        "remark": None,
+        **more,
+    }
+
+
+# old people: the account's own, one who is here, one who is new with a surname of two words, two of one name, and friends
+FOLK: dict[str, list[dict[str, Any]]] = {
+    "TbIdHonorific": [
+        {"id": 1, "name": "", "description": "no honorific"},
+        {"id": 3, "name": "Prof.", "description": "Professor"},
+    ],
+    "TbExternalType": [
+        {
+            "id": 7,
+            "name": "imdb_person_id",
+            "remark": None,
+            "idname": "imdb person id",
+            "template": "http://www.imdb.com/name/nm$external_id/",
+        },
+        {"id": 9, "name": "blog_url", "remark": None, "idname": "blog url", "template": "$external_id"},
+    ],
+    "TbIdPerson": [
+        old_person(1, "Dana", "Levi", remark="thats me!"),
+        old_person(2, "Terry", "Gilliam", honorificId=3, ordinal=1, remark="Python"),
+        old_person(3, "Brian", "De Palma", honorificId=1),
+        old_person(14, "George", "Miller", ordinal=1),
+        old_person(15, "George", "Miller", ordinal=2),
+        old_person(16, None, None, remark="the guide at the Louvre"),
+    ],
+    "TbIdGrp": [{"id": 1, "name": "friends"}],
+    "TbIdGrpPerson": [
+        {"id": 1, "personId": 2, "groupId": 1},
+        {"id": 2, "personId": 3, "groupId": 1},
+        {"id": 3, "personId": 1, "groupId": 1},
+    ],
+    "TbIdPersonExternal": [
+        {"id": 1, "externalCode": "0000416", "externalId": 7, "personId": 2, "checkedDate": "2014-10-15 02:48:52"},
+        {"id": 2, "externalCode": "http://dana.example", "externalId": 9, "personId": 1, "checkedDate": None},
+    ],
+}
+
+
+def run_people(engine: Engine, *, dry_run: bool = False) -> int:
+    return import_mysql.import_mysql(engine, FakeSource(FOLK), EMAIL, PEOPLE, dry_run=dry_run)
+
+
+@pytest.fixture(name="folk")
+def fixture_folk(engine: Engine, admin_id: int) -> dict[str, int]:
+    """The old people landed with the reference lists brought, and ours: the account's own person and Terry Gilliam. Their ids."""
+    assert import_mysql.import_mysql(engine, FakeSource(FOLK), EMAIL, [*LAND, *REFERENCE], dry_run=False) == 0
+    with Session(engine) as session:
+        me = Person(owner_id=admin_id, first_name="Dana", surname="Levi", is_self=True)
+        terry = Person(owner_id=admin_id, first_name="Terry", surname="Gilliam", description="a director")
+        session.add_all([me, terry])
+        session.commit()
+        return {"me": me.id, "terry": terry.id}
+
+
+def test_an_old_person_is_one_of_ours_or_a_new_one(
+    engine: Engine, folk: dict[str, int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_people(engine) == 0
+    what = became(engine, "TbIdPerson")
+    assert what[1] == (LEGACY_MERGED, "people", folk["me"], "")
+    assert what[2] == (LEGACY_MERGED, "people", folk["terry"], "")
+    assert {state for state, *_ in [what[n] for n in (3, 14, 15, 16)]} == {LEGACY_IMPORTED}
+    with Session(engine) as session:
+        # ours keeps what it says and gets what it lacks
+        terry = session.get_one(Person, folk["terry"])
+        assert (terry.honorific, terry.ordinal, terry.description) == ("Prof.", 1, "a director")
+        me = session.get_one(Person, folk["me"])
+        assert (me.is_self, me.description) == (True, "thats me!")
+        # a new one has their name in its parts as ours are: a surname of two words hyphenated
+        brian = session.get_one(Person, what[3][2])
+        assert (brian.honorific, brian.first_name, brian.middle_name, brian.surname) == ("", "Brian", "", "De-Palma")
+        # two of one name stay two, each told by which it is
+        millers = [session.get_one(Person, what[n][2]) for n in (14, 15)]
+        assert [(miller.name, miller.ordinal) for miller in millers] == [("George Miller", 1), ("George Miller", 2)]
+        # one with no name goes by what is said of them
+        guide = session.get_one(Person, what[16][2])
+        assert (guide.first_name, guide.name) == ("", "the guide at the Louvre")
+        assert session.scalar(select(func.count()).select_from(Person)) == 6
+    out = capsys.readouterr().out
+    assert (
+        "4 people added, 2 people already there, 2 friends added, 1 friends already there, 2 ids on other sites added, 2 honorifics merged"
+        in out
+    )
+    assert "    Prof. Terry Gilliam: filled honorific, ordinal" in out
+    assert became(engine, "TbIdHonorific") == {
+        1: (LEGACY_MERGED, "people", None, "honorific"),
+        3: (LEGACY_MERGED, "people", None, "honorific Prof."),
+    }
+
+
+def test_the_members_of_the_group_of_friends_are_friends_of_the_account(engine: Engine, folk: dict[str, int]) -> None:
+    with Session(engine) as session:
+        kind = PersonRelationType(owner_id=session.get_one(Person, folk["me"]).owner_id, name="Friend of")
+        session.add(kind)
+        session.flush()
+        # Terry is a friend already
+        there = PersonRelation(person_id=folk["terry"], relation_type_id=kind.id, other_id=folk["me"])
+        session.add(there)
+        session.commit()
+        kind_id, there_id = kind.id, there.id
+    assert run_people(engine) == 0
+    assert became(engine, "TbIdGrp") == {1: (LEGACY_MERGED, "person_relation_types", kind_id, "")}
+    what = became(engine, "TbIdGrpPerson")
+    assert what[1] == (LEGACY_MERGED, "person_relations", there_id, "")
+    assert what[2][:2] == (LEGACY_IMPORTED, "person_relations")
+    # the account's own person is in the group too: they are who the others are friends of
+    assert what[3] == (LEGACY_MERGED, "people", folk["me"], "")
+    with Session(engine) as session:
+        brian = session.get_one(Person, became(engine, "TbIdPerson")[3][2])
+        assert [(relation.relation_type.name, relation.other_id) for relation in brian.relations] == [("Friend of", folk["me"])]
+        assert session.scalar(select(func.count()).select_from(PersonRelation)) == 2
+
+
+def test_the_ids_on_other_sites_are_of_their_person_and_their_kind(engine: Engine, folk: dict[str, int]) -> None:
+    assert run_people(engine) == 0
+    with Session(engine) as session:
+        [imdb] = session.get_one(Person, folk["terry"]).external_ids
+        assert (imdb.kind.name, imdb.code, imdb.url, str(imdb.checked_at)) == (
+            "imdb_person_id",
+            "0000416",
+            "http://www.imdb.com/name/nm0000416/",
+            "2014-10-15 02:48:52",
+        )
+        [blog] = session.get_one(Person, folk["me"]).external_ids
+        assert (blog.url, blog.checked_at, blog.owner_id) == ("http://dana.example", None, imdb.owner_id)
+        assert became(engine, "TbIdPersonExternal") == {
+            1: (LEGACY_IMPORTED, "external_ids", imdb.id, ""),
+            2: (LEGACY_IMPORTED, "external_ids", blog.id, ""),
+        }
+
+
+@pytest.mark.usefixtures("folk")
+def test_the_people_again_change_nothing(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run_people(engine) == 0
+    tables = ("TbIdPerson", "TbIdGrp", "TbIdGrpPerson", "TbIdPersonExternal", "TbIdHonorific")
+    first = {table: became(engine, table) for table in tables}
+    capsys.readouterr()
+    assert run_people(engine) == 0
+    assert {table: became(engine, table) for table in tables} == first
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Person)) == 6
+        assert session.scalar(select(func.count()).select_from(ExternalId)) == 2
+        assert session.scalar(select(func.count()).select_from(PersonRelation)) == 2
+    assert (
+        "0 people added, 0 people already there, 0 friends added, 0 friends already there, 0 ids on other sites added"
+        in capsys.readouterr().out
+    )
+
+
+def test_a_name_two_people_here_have_stops_the_stage(
+    engine: Engine, folk: dict[str, int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with Session(engine) as session:
+        owner = session.get_one(Person, folk["me"]).owner_id
+        session.add(Person(owner_id=owner, first_name="Terry", surname="Gilliam", description="another"))
+        # and a name one here has and two there have
+        session.add(Person(owner_id=owner, first_name="George", surname="Miller"))
+        session.commit()
+    assert run_people(engine) == 1
+    err = capsys.readouterr().err
+    assert "settle by hand" in err
+    assert "2 (terry gilliam: 2 here, 1 there); 14 (george miller: 1 here, 2 there); 15 (george miller: 1 here, 2 there)" in err
+    assert {state for state, *_ in became(engine, "TbIdPerson").values()} == {LEGACY_LANDED}
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Person)) == 4
+
+
+def test_a_dry_run_of_the_people_adds_no_one(engine: Engine, folk: dict[str, int]) -> None:
+    assert run_people(engine, dry_run=True) == 0
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Person)) == 2
+        assert session.get_one(Person, folk["terry"]).honorific == ""
+        assert session.scalar(select(func.count()).select_from(ExternalId)) == 0
+
+
+def test_a_person_says_their_ids_on_other_sites_and_which_of_a_name_they_are(app: webtest.TestApp) -> None:
+    sign_in(app)
+    added = app.post_json("/api/people", {"first_name": "George", "surname": "Miller", "ordinal": 2}).json
+    assert (added["ordinal"], added["external_ids"]) == (2, [])
+    # not sent, it stays; sent empty, it goes
+    assert app.put_json(f"/api/people/{added['id']}", {"first_name": "George", "surname": "Miller"}).json["ordinal"] == 2
+    assert (
+        app.put_json(f"/api/people/{added['id']}", {"first_name": "George", "surname": "Miller", "ordinal": ""}).json["ordinal"]
+        is None
+    )

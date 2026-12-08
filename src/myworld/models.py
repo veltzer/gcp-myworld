@@ -809,6 +809,8 @@ class Person(Base):
     middle_name: Mapped[str] = mapped_column(String(200), nullable=False, default="", server_default="")
     surname: Mapped[str] = mapped_column(String(200), nullable=False, default="", server_default="")
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # which of several people of the same name this one is (1, 2: "George Miller, the 2nd"); usually none
+    ordinal: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # family, co-worker, ...: any number of the user's own person types
     types: Mapped[list[PersonType]] = relationship(secondary=person_type_links, back_populates="people")
 
@@ -848,6 +850,12 @@ class Person(Base):
         back_populates="person",
         cascade="all, delete-orphan",
         order_by=lambda: PersonName.language,
+    )
+    # their ids on other sites (IMDb, Wikipedia, ...), each of a kind
+    external_ids: Mapped[list[ExternalId]] = relationship(
+        back_populates="person",
+        cascade="all, delete-orphan",
+        order_by=lambda: (ExternalId.kind_id, ExternalId.id),
     )
     # their photos, in order: the first is the default, the one their card shows
     photos: Mapped[list[PersonPhoto]] = relationship(
@@ -2459,6 +2467,37 @@ class ExternalKind(Base):
     remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
 
 
+class ExternalId(Base):
+    """
+    An id something of the user's has on another site: a person's IMDb id,
+    their Wikipedia page. kind says which site and how the id reads there
+    (external_kinds), code is the id itself, and checked_at when it was
+    last seen to lead to the right page (not known for most). It is of one
+    row of the user's: a person (person_id); the later stages of plan.md
+    add the works. Brought from the old MySQL database (plan.md, stage 5).
+    """
+
+    __tablename__ = "external_ids"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind_id: Mapped[int] = mapped_column(ForeignKey("external_kinds.id", ondelete="RESTRICT"), nullable=False, index=True)
+    kind: Mapped[ExternalKind] = relationship()
+    code: Mapped[str] = mapped_column(String(300), nullable=False)
+    checked_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), nullable=True, index=True)
+    person: Mapped[Person | None] = relationship(back_populates="external_ids")
+
+    @property
+    def url(self) -> str:
+        """The page the id has on its site: the kind's address, with the id where it goes; "" for a kind with no address."""
+        return self.kind.template.replace(EXTERNAL_ID_PLACE, self.code) if self.kind.template else ""
+
+
+# where the id goes in the address of a kind of id on another site (external_kinds.template)
+EXTERNAL_ID_PLACE = "$external_id"
+
+
 class CreditRole(Base):
     """
     What someone did in a work: "Movie Director", "Narrator", "Publisher".
@@ -2641,7 +2680,7 @@ def make_engine(url: str | None = None) -> Engine:
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0049"
+SCHEMA_REVISION = "0050"
 
 
 def prepare_schema(engine: Engine) -> None:

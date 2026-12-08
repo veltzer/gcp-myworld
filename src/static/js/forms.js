@@ -497,6 +497,7 @@ const WORLD_BODIES = {
 		relations: editingLinks.relations.map((r) => ({ type_id: r.type_id, person_id: r.person.id })),
 		organization_links: editingLinks.organization_links.map((l) => ({ type_id: l.type_id, organization_id: l.organization.id })),
 		description: form.elements.description.value,
+		ordinal: form.elements.ordinal.value,
 	}),
 	organizations: async (form) => {
 		const value = (name) => form.elements[name].value;
