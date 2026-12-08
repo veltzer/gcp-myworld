@@ -2,10 +2,11 @@
 
 A plan for bringing everything in the old local MySQL database `myworld`
 (MySQL 8.4, 47 tables, last written in May 2019) into My World, in stages,
-without losing any of it. Stages 0 to 10 are done: every row of the old
+without losing any of it. Stages 0 to 11 are done: every row of the old
 database is in My World, as it was, and the reference lists,
-organizations, people, locations, films, YouTube clips, audio courses and
-audio books are merged into tables of their own. Stage 11 is next.
+organizations, people, locations, films, YouTube clips, audio courses,
+audio books, books and articles are merged into tables of their own.
+Stage 12 is next.
 
 ## What "nothing lost" means
 
@@ -600,6 +601,31 @@ The largest stage: 4,722 films with 5,950 viewings.
   `external_ids`.
 - Check done: the books and articles, and every alias, external id,
   credit, mark, viewing, viewer and review of theirs, in a state.
+
+**Done on 2026-12-08.**
+
+- `scripts/import_mysql.py --library`, run in the ops job (migration 0056
+  first).
+- Articles are a kind of the library of their own: an Articles page, in
+  every layout, with its checks (`article-links`, `article-ratings`,
+  `article-duplicates`).
+- One book was in the library (The Cathedral and the Bazaar, here with its
+  subtitle; a title is matched with and without its subtitle); 24 works
+  were added (14 books, 10 articles). The dry run named the closest title
+  here of each new one, and none is the same work.
+- A new work's title is in the language its letters are; the old work's
+  language is its original language, and the viewing's the language of
+  the reading (Thinking Strategically: English, read in Hebrew).
+- 22 authors into the entries' authors (21 added), each a Book Author.
+- 15 ids merged into the work: ISBNs into `isbn`, an article's address
+  into the new `library_works.url`, a Simania page into `simania_id`; 21
+  others (Amazon, Wikipedia, pages) into `external_ids.library_work_id`.
+- 25 readings, each done on its day, in its language, with where and on
+  what it was read (the new `library_reads.location_id`, `device_id`);
+  the book dialog edits them. 25 reviews as the rating and review of the
+  reading; the review's date is the viewing's in every one, so it says
+  nothing the reading's day does not.
+- A second run changes nothing.
 
 ### Stage 12: the activity log
 
