@@ -6,6 +6,7 @@ where the book has none of them yet (nothing it has is ever replaced).
 
   scripts/fetch_book_details.py            fill them in
   scripts/fetch_book_details.py --dry-run  only print what it would take
+  scripts/fetch_book_details.py --ids-only the ISBN and the Open Library work, no year
 
 The year is the one Goodreads says the book was first published in (its page
 of the edition the book points to), else Open Library's first publication,
@@ -151,10 +152,15 @@ def openlibrary(work: Work, isbn: str) -> dict[str, Any] | None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1] if __doc__ else None)
     parser.add_argument("--dry-run", action="store_true", help="only print what it would take")
+    parser.add_argument(
+        "--ids-only",
+        action="store_true",
+        help="fill the ISBN and the Open Library work, not the year (Open Library's first year is often an edition's)",
+    )
     args = parser.parse_args()
     engine = make_engine()
     print(engine.url.render_as_string(hide_password=True))
-    counts = {"years": 0, "isbns": 0, "open library works": 0, "books with no year found": 0}
+    counts = {"years": 0, "isbns": 0, "open library works": 0, "books left with no year": 0}
     with Session(engine) as session:
         works = session.scalars(
             select(Work)
@@ -180,12 +186,12 @@ def main() -> int:
                 else ""
             )
             took = []
-            if work.year is None and year is not None:
+            if work.year is None and year is not None and not args.ids_only:
                 work.year = year
                 counts["years"] += 1
                 took.append(f"year {year} ({source})")
             elif work.year is None:
-                counts["books with no year found"] += 1
+                counts["books left with no year"] += 1
             if not work.isbn and isbn:
                 work.isbn = isbn
                 counts["isbns"] += 1
