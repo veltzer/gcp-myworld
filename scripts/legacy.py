@@ -48,7 +48,8 @@ SOCKET = "/var/run/mysqld/mysqld.sock"
 DATABASE = "myworld"
 # every table of the old database has one: its primary key, an integer
 ID = "id"
-# rows sent to the database at a time
+# rows sent to the database at a time, as one statement of many rows: a row a statement is a trip to
+# the database each, hours of them from here to the site's (a statement holds 65,535 values at most, a row is 6)
 BATCH = 500
 # how the bytes of an image begin, by its type: the types the store keeps that the old database has
 MAGIC = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "image/png"), (b"GIF87a", "image/gif"), (b"GIF89a", "image/gif"))
@@ -257,10 +258,10 @@ def land(run: Run) -> dict[str, int]:
             counts["images kept"] += keep_images(run, table, row, named)
             batch.append({"owner_id": owner.id, "source_table": table, "source_id": source_id, "data": landed_data(table, row), "state": LEGACY_LANDED, "target_table": ""})
             if len(batch) == BATCH:
-                session.execute(insert(LegacyRow), batch)
+                session.execute(insert(LegacyRow).values(batch))
                 batch = []
         if batch:
-            session.execute(insert(LegacyRow), batch)
+            session.execute(insert(LegacyRow).values(batch))
         counts["rows landed"] += len(set(ids) - here)
     session.flush()
     return counts

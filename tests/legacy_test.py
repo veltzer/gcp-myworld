@@ -228,6 +228,13 @@ def test_landing_after_a_run_that_stopped_midway_lands_the_rest(engine: Engine, 
 
 
 @pytest.mark.usefixtures("owner_id")
+def test_a_table_of_more_rows_than_are_sent_at_a_time_lands_whole(engine: Engine) -> None:
+    many = {"TbTdDone": [{"id": n, "remark": f"done {n}"} for n in range(1, 2 * legacy.BATCH + 4)]}
+    assert run_land(engine, many) == 0
+    assert landed(engine, "TbTdDone") == {row["id"]: row for row in many["TbTdDone"]}
+
+
+@pytest.mark.usefixtures("owner_id")
 def test_a_dry_run_of_landing_keeps_no_row_and_no_bytes(engine: Engine, store: storage.Directory, capsys: pytest.CaptureFixture[str]) -> None:
     assert run_land(engine, dry_run=True) == 0
     out = capsys.readouterr().out.splitlines()
