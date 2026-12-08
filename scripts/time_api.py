@@ -3,7 +3,7 @@
 How long each list the site serves takes to make, on the database at hand,
 for one account: every GET of /api/ that takes no argument, asked as that
 account through the app itself (Flask's test client, no network), timed,
-with the bytes it returned and the SQL statements it made. For finding
+with the bytes it sent (gzipped, as to a browser) and the SQL statements it made. For finding
 where the time of a page goes on the server; run it beside the live
 database: scripts/cloud_run.sh scripts/time_api.py --email ... Only reads.
 """
@@ -77,7 +77,7 @@ def main() -> int:
     base = f"https://{app.config['CANONICAL_HOST'] or 'localhost'}"
     with client.session_transaction(base_url=base) as cookie:
         cookie["login_id"] = login_id
-    print(f"{'path':<28} {'fastest ms':>10} {'median ms':>10} {'kB':>8} {'statements':>10}")
+    print(f"{'path':<28} {'fastest ms':>10} {'median ms':>10} {'sent kB':>8} {'statements':>10}")
     rows = []
     for path in paths_of(app, args.only):
         times = []
@@ -85,7 +85,8 @@ def main() -> int:
         for _ in range(max(1, args.repeat)):
             made.clear()
             start = time.perf_counter()
-            response = client.get(path, base_url=base)
+            # as a browser asks: what is long comes gzipped, and its size is what is sent
+            response = client.get(path, base_url=base, headers={"Accept-Encoding": "gzip"})
             times.append((time.perf_counter() - start) * 1000)
             size, status = len(response.data), response.status_code
         rows.append((path, min(times), statistics.median(times), size, made.total(), status, made.most_common(3)))

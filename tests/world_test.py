@@ -5,6 +5,7 @@ The concerts, museums, people and organizations: the import script and the API.
 import gzip
 import hashlib
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import flask
@@ -53,8 +54,6 @@ from myworld.timeutil import naive_utc
 from tests.conftest import image_address, sign_in, sign_in_admin
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     import webtest
     from sqlalchemy.engine import Engine
 
@@ -535,6 +534,10 @@ items:
 
 # by the logo convention (doc/logos.md), so the checks pass on imported data
 LOGO = b'<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000" viewBox="-1 -1 12 12"><rect width="10" height="10"/></svg>'
+
+
+# the static files the app serves
+STATIC = Path(__file__).resolve().parent.parent / "src" / "static"
 
 
 def write_source(root: Path, concerts: str = CONCERTS) -> Path:
@@ -2170,6 +2173,25 @@ def test_long_json_is_gzipped(imported: webtest.TestApp) -> None:
     assert len(zipped.json) == 4
     # a client that does not take gzip gets it plain
     assert "Accept-Encoding" not in imported.get("/api/youtube-videos").headers.get("Vary", "")
+
+
+def test_scripts_and_pages_are_gzipped(imported: webtest.TestApp) -> None:
+    """A file (a script, the stylesheet, a page) is gzipped like the long lists; a browser asking again with its tag is told it has it."""
+    script = imported.get("/static/js/cards.js", headers={"Accept-Encoding": "gzip"})
+    # WebTest takes the gzip apart again, so what is left to see is the Vary, and the body whole
+    assert ("Accept-Encoding" in script.headers["Vary"], len(script.body)) == (True, (STATIC / "js" / "cards.js").stat().st_size)
+    assert "Accept-Ranges" not in script.headers
+    # the bytes sent are not the file's: its tag is weak, and still names it
+    assert script.headers["ETag"].startswith('W/"')
+    again = imported.get(
+        "/static/js/cards.js", headers={"Accept-Encoding": "gzip", "If-None-Match": script.headers["ETag"]}, status=304
+    )
+    assert not again.body
+    assert "Accept-Encoding" in imported.get("/static/style.css", headers={"Accept-Encoding": "gzip"}).headers["Vary"]
+    assert "Accept-Encoding" in imported.get("/library", headers={"Accept-Encoding": "gzip"}).headers["Vary"]
+    # one that does not take gzip gets the file as it is
+    plain = imported.get("/static/js/cards.js")
+    assert ("Accept-Encoding" not in plain.headers.get("Vary", ""), plain.headers["ETag"].startswith('"')) == (True, True)
 
 
 def test_youtube_import_adds_once(imported: webtest.TestApp, engine: Engine, tmp_path: Path) -> None:

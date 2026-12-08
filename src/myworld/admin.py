@@ -158,8 +158,58 @@ def _column_json(column: dict[str, Any], primary: list[str]) -> dict[str, Any]:
 MIGRATIONS_TABLE = "alembic_version"
 
 
+class Catalog:
+    """
+    What the database's catalog says of every table, read at once: one
+    statement for each kind of thing (columns, keys, indexes, ...) of all
+    the tables, not one for each table, which made the Schema page take
+    seconds on PostgreSQL. Asked as an inspector is (get_columns(name), ...).
+    """
+
+    def __init__(self, inspector: Any) -> None:
+        # the tables of the default schema are keyed (None, name)
+        self.primary = inspector.get_multi_pk_constraint()
+        self.columns = inspector.get_multi_columns()
+        self.foreign = inspector.get_multi_foreign_keys()
+        self.indexes = inspector.get_multi_indexes()
+        self.unique = inspector.get_multi_unique_constraints()
+        self.checks = inspector.get_multi_check_constraints()
+
+    def get_pk_constraint(self, name: str) -> dict[str, Any]:
+        found: dict[str, Any] = self.primary.get((None, name)) or {}
+        return found
+
+    def get_columns(self, name: str) -> list[dict[str, Any]]:
+        return list(self.columns.get((None, name), []))
+
+    def get_foreign_keys(self, name: str) -> list[dict[str, Any]]:
+        return list(self.foreign.get((None, name), []))
+
+    def get_indexes(self, name: str) -> list[dict[str, Any]]:
+        return list(self.indexes.get((None, name), []))
+
+    def get_unique_constraints(self, name: str) -> list[dict[str, Any]]:
+        return list(self.unique.get((None, name), []))
+
+    def get_check_constraints(self, name: str) -> list[dict[str, Any]]:
+        return list(self.checks.get((None, name), []))
+
+
+def row_counts(db: Any, names: list[str]) -> dict[str, int]:
+    """How many rows each of the tables has, counted in one statement."""
+    if not names:
+        return {}
+    counts = sqlalchemy.union_all(
+        *(
+            select(sqlalchemy.literal(name).label("name"), func.count().label("rows")).select_from(sqlalchemy.table(name))
+            for name in names
+        )
+    )
+    return {str(name): int(rows) for name, rows in db.execute(counts)}
+
+
 def table_json(inspector: Any, name: str, rows: int) -> dict[str, Any]:
-    """One table as the database reports it, and how it differs from the model the code has."""
+    """One table as the database reports it (an inspector, or a Catalog), and how it differs from the model the code has."""
     primary = inspector.get_pk_constraint(name).get("constrained_columns") or []
     columns = [_column_json(c, primary) for c in inspector.get_columns(name)]
     model = Base.metadata.tables.get(name)
@@ -201,9 +251,9 @@ def api_schema() -> flask.Response:
     engine = db.get_bind()
     inspector = sqlalchemy.inspect(engine)
     names = sorted(inspector.get_table_names())
-    tables = [
-        table_json(inspector, name, db.scalar(select(func.count()).select_from(sqlalchemy.table(name))) or 0) for name in names
-    ]
+    catalog = Catalog(inspector)
+    counts = row_counts(db, names)
+    tables = [table_json(catalog, name, counts.get(name, 0)) for name in names]
     return flask.jsonify(
         {
             "dialect": engine.dialect.name,

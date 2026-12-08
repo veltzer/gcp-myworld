@@ -588,9 +588,13 @@ def _episode_fields(episode: PodcastEpisode) -> dict[str, Any]:
     }
 
 
-def podcast_episode_json(episode: PodcastEpisode, mine: EpisodeHeard | None = None) -> dict[str, Any]:
-    """An episode, shared; heard, the signed-in user's hearing of it (mine), when said, or else looked for."""
-    if mine is None:
+def podcast_episode_json(episode: PodcastEpisode, mine: EpisodeHeard | None = None, *, looked: bool = False) -> dict[str, Any]:
+    """
+    An episode, shared; heard, the signed-in user's hearing of it (mine),
+    when said or already looked for (looked: none is none), or else looked
+    for in the episode's hearings.
+    """
+    if mine is None and not looked:
         mine = next((heard for heard in episode.heard if heard.owner_id == flask.g.user.id), None)
     return {
         "id": episode.id,
@@ -1256,7 +1260,7 @@ def api_podcast_episodes() -> flask.Response:
         .options(selectinload(PodcastEpisode.podcast))
         .order_by(PodcastEpisode.published_utcz.desc(), PodcastEpisode.id.desc())
     )
-    return flask.jsonify([podcast_episode_json(e, mine.get(e.id)) for e in flask.g.db.scalars(query)])
+    return flask.jsonify([podcast_episode_json(e, mine.get(e.id), looked=True) for e in flask.g.db.scalars(query)])
 
 
 @bp.route("/api/podcasts-heard", methods=["GET"])

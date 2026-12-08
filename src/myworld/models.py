@@ -845,11 +845,14 @@ class Person(Base):
         cascade="all, delete-orphan",
         order_by=lambda: PersonRelation.id,
     )
-    # their name in other languages than English, one per language
+    # their name in other languages than English, one per language. Loaded with the
+    # person, for every list of people (selectin: one statement for all of them):
+    # the name a person is shown by is read from it (Person.name_in)
     names: Mapped[list[PersonName]] = relationship(
         back_populates="person",
         cascade="all, delete-orphan",
         order_by=lambda: PersonName.language,
+        lazy="selectin",
     )
     # what they did in works: the films they directed
     credits: Mapped[list[Credit]] = relationship(back_populates="person", cascade="all, delete-orphan")
@@ -858,6 +861,7 @@ class Person(Base):
         back_populates="person",
         cascade="all, delete-orphan",
         order_by=lambda: (ExternalId.kind_id, ExternalId.id),
+        lazy="selectin",
     )
     # their photos, in order: the first is the default, the one their card shows
     photos: Mapped[list[PersonPhoto]] = relationship(
@@ -1216,7 +1220,8 @@ class City(_Pictured, _Located, Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     region_id: Mapped[int | None] = mapped_column(ForeignKey("regions.id", ondelete="SET NULL"), nullable=True, index=True)
-    region_row: Mapped[Region | None] = relationship(back_populates="cities")
+    # loaded with the city (a place's or an organization's address names it)
+    region_row: Mapped[Region | None] = relationship(back_populates="cities", lazy="selectin")
     country_id: Mapped[int | None] = mapped_column(ForeignKey("countries.id", ondelete="SET NULL"), nullable=True, index=True)
     country: Mapped[Country | None] = relationship(back_populates="cities")
     # how many live there, as GeoNames says; None when not known
@@ -2651,7 +2656,8 @@ class ExternalId(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     kind_id: Mapped[int] = mapped_column(ForeignKey("external_kinds.id", ondelete="RESTRICT"), nullable=False, index=True)
-    kind: Mapped[ExternalKind] = relationship()
+    # a handful of kinds, each loaded once for all the ids that are of it
+    kind: Mapped[ExternalKind] = relationship(lazy="selectin")
     code: Mapped[str] = mapped_column(String(300), nullable=False)
     checked_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), nullable=True, index=True)

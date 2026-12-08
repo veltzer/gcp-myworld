@@ -191,6 +191,22 @@ def test_the_table_the_migrations_keep_is_no_drift(url: str) -> None:
     engine.dispose()
 
 
+def test_the_catalog_read_at_once_says_what_the_inspector_says(url: str) -> None:
+    """The Schema page reads every table's columns, keys and indexes in a few statements: the same as asking table by table."""
+    engine = make_engine(url)
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE leftovers (id INTEGER PRIMARY KEY, name TEXT UNIQUE)"))
+        connection.execute(text("INSERT INTO leftovers (id, name) VALUES (1, 'a'), (2, 'b')"))
+    inspector = inspect(engine)
+    names = sorted(inspector.get_table_names())
+    catalog = admin.Catalog(inspector)
+    assert [admin.table_json(catalog, name, 0) for name in names] == [admin.table_json(inspector, name, 0) for name in names]
+    with Session(engine) as session:
+        counts = admin.row_counts(session, names)
+    assert (set(counts), counts["leftovers"]) == (set(names), 2)
+    engine.dispose()
+
+
 def test_a_column_the_code_dropped_goes(url: str) -> None:
     """0002: library_entries.not_owned, which a database at the baseline has."""
     engine = create_engine(url)

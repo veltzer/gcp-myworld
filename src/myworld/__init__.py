@@ -42,8 +42,12 @@ if TYPE_CHECKING:
     import werkzeug
     from sqlalchemy.engine import Engine
 
-# JSON responses longer than this are sent gzipped to clients that take it
+# responses longer than this (of COMPRESSED_TYPES) are sent gzipped to clients that take it
 GZIP_MIN_BYTES = 4096
+# what is gzipped for a browser that takes it: text, which shrinks to a fifth or a quarter (not images, which are compressed already)
+COMPRESSED_TYPES = frozenset(
+    {"application/json", "text/javascript", "application/javascript", "text/css", "text/html", "image/svg+xml", "text/plain"}
+)
 
 # build_info.json is written next to src/, at the repo (and image) root; build_time beside it by the Dockerfile
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -177,18 +181,30 @@ def create_app(engine: Engine | None = None, mail: verification.Mailer | None = 
 
     @app.after_request
     def compress(response: flask.Response) -> flask.Response:
-        # the long lists (30,000 YouTube videos) are JSON that shrinks to a fifth
+        # The long lists (30,000 YouTube videos) are JSON that shrinks to a fifth, and the
+        # scripts, the stylesheet and the pages to a quarter: Cloud Run sends what it is
+        # given, so the app gzips them. A file (direct_passthrough: send_file's) is read
+        # to be gzipped; its ETag becomes weak, as the bytes sent are not the file's, and
+        # a weak tag still answers the browser's If-None-Match with a 304.
         if (
-            response.mimetype == "application/json"
+            response.mimetype in COMPRESSED_TYPES
             and response.status_code == 200
-            and not response.direct_passthrough
+            # a file (send_file's) is read whole; what is made as it is sent (the dump) is sent as it comes
+            and (response.direct_passthrough or not response.is_streamed)
             and "gzip" in flask.request.headers.get("Accept-Encoding", "")
+            and "Content-Encoding" not in response.headers
             and response.content_length is not None
             and response.content_length > app.config["GZIP_MIN_BYTES"]
         ):
+            response.direct_passthrough = False
             response.set_data(gzip.compress(response.get_data(), compresslevel=6))
             response.headers["Content-Encoding"] = "gzip"
             response.vary.add("Accept-Encoding")
+            # a range is of the file's bytes, which are not the ones sent
+            response.headers.pop("Accept-Ranges", None)
+            etag, weak = response.get_etag()
+            if etag and not weak:
+                response.set_etag(etag, weak=True)
         return response
 
     @app.after_request
