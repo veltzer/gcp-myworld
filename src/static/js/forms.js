@@ -4,7 +4,7 @@ import { play } from "./board.js";
 import { $, api } from "./core.js";
 import { PHOTO_MAX_BYTES, adderButton, dialogError, dialogLink, pictureBody, pictures, removeButton, setPickerRows, setPickerValue, syncAlone, worldList } from "./dialog.js";
 import { movieIdsReset } from "./films.js";
-import { state } from "./library.js";
+import { WRITTEN, state } from "./library.js";
 import { LOCALIZED, addLocalized, addName, editingName, fillLanguages, languageName, namesOrStop, pickLanguage, prepareLocalized } from "./names.js";
 import { addRead, prepareReads } from "./readings.js";
 import { refreshWorld } from "./views.js";
@@ -649,10 +649,12 @@ export async function prepareWorkForm(form, entry) {
 	$("movie-results").hidden = true;
 	$("movie-hint").hidden = true;
 	$("movie-query").value = "";
-	const values = entry || { creator: "", year: "", notes: "" };
-	for (const name of ["creator", "year", "notes"]) {
+	const values = entry || { creator: "", year: "", notes: "", url: "" };
+	for (const name of ["creator", "year", "notes", "url"]) {
 		form.elements[name].value = values[name] ?? "";
 	}
+	// a reading's device and place: the user's own devices and locations
+	await Promise.all([fillTypes($("book-read-device"), "devices"), fillTypes($("book-read-location"), "locations")]);
 	// its reads, and every title it has, each in its language; a new book starts with the row to type its title in
 	prepareReads(entry?.reads || [], !entry);
 	prepareOwned(entry?.owned || []);
@@ -665,7 +667,7 @@ export async function prepareWorkForm(form, entry) {
 	const authors = $("book-authors").tomselect;
 	setPickerRows($("book-authors"), await worldList("people"));
 	setPickerValue($("book-authors"), (entry?.authors || []).map((a) => a.id));
-	if (state.kind === "book") {
+	if (WRITTEN.has(state.kind)) {
 		authors.enable();
 	} else {
 		authors.disable();

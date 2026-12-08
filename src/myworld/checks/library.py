@@ -1,5 +1,5 @@
 """
-Checks of the library: the books.
+Checks of the library: the books and the articles.
 """
 
 from typing import TYPE_CHECKING
@@ -27,7 +27,9 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 # what having done a library kind is called: a book read
-DONE_VERBS = {"book": "read"}
+DONE_VERBS = {"book": "read", "article": "read"}
+# the kinds that have a cover: an article read on the web has none
+COVERED = frozenset({"book"})
 
 
 def _library_checks(kind: str) -> None:
@@ -57,7 +59,8 @@ def _library_checks(kind: str) -> None:
     duplicates.__doc__ = (
         f"No account has two {noun} of the same title and {creator.lower()} (ignoring case and spaces at the ends), as two works."
     )
-    check(f"{kind}-covers", f"Every {one} has at least one cover", noun, kind)(covers)
+    if kind in COVERED:
+        check(f"{kind}-covers", f"Every {one} has at least one cover", noun, kind)(covers)
     check(f"{kind}-ratings", f"Every {one} {verb} is rated", f"{noun} {verb}", kind)(ratings)
     check(f"{kind}-duplicates", f"No {one} is listed twice", noun, kind)(duplicates)
 
@@ -76,6 +79,15 @@ def check_book_links(session: Session) -> Result:
         if not b.work.goodreads_id.strip() and not b.work.simania_id.strip()
     ]
     return Result(checked=len(books), problems=problems)
+
+
+@check("article-links", "Every article links to its page", "articles", "article")
+def check_article_links(session: Session) -> Result:
+    """Every article in a library, of every account, has the address of its page on the web, where it is read."""
+    articles = entries_of(session, "article")
+    return Result(
+        checked=len(articles), problems=[problem(a, "has no address of its page") for a in articles if not a.work.url.strip()]
+    )
 
 
 @check("book-authors", "Every book has an author", "books", "book")

@@ -40,8 +40,9 @@ from pymysql.constants import FIELD_TYPE
 from sqlalchemy import case, insert, inspect, select, update
 from sqlalchemy.orm import Session
 
-from myworld import names, storage, timeutil
+from myworld import languages, names, storage, timeutil
 from myworld.models import (
+    DEFAULT_LANGUAGE,
     LEGACY_IMAGE_PREFIX,
     LEGACY_IMPORTED,
     LEGACY_KEPT,
@@ -81,12 +82,16 @@ from myworld.models import (
     PersonRelation,
     PersonRelationType,
     PersonType,
+    Read,
     RelationType,
     User,
+    UserWork,
+    Work,
     WorkKind,
     YouTubeVideo,
     audio_course_lecturers,
     film_watch_companions,
+    library_entry_authors,
     person_type_links,
     youtube_video_companions,
 )
@@ -1639,7 +1644,7 @@ def targets_cache(run: Run, table: str) -> dict[int, int]:
 
 def _bring_viewers(
     run: Run,
-    rows: dict[int, YouTubeVideo] | dict[int, AudioCourse] | dict[int, AudioBookListen],
+    rows: dict[int, YouTubeVideo] | dict[int, AudioCourse] | dict[int, AudioBookListen] | dict[int, Read],
     counts: dict[str, int],
     *,
     company: Table | None = None,
@@ -2441,6 +2446,288 @@ def audio_books(run: Run) -> dict[str, int]:
     listens = _bring_book_listens(run, versions, counts)
     _bring_viewers(run, listens, counts)
     _bring_book_reviews(run, versions, counts)
+    run.session.expire_all()
+    return counts
+
+
+# the old kinds of work that are works of the library -> the library's kind
+LIBRARY_KINDS = {"text book": "book", "text article": "article"}
+ISBN_KIND = "ISBN_id"
+URL_KIND = "url"
+SIMANIA_PAGE = "simania.co.il/bookdetails.php?item_id="
+BOOK_AUTHOR = "Book Author"
+# old books and articles that are one of the library's by another title: old work id -> the id of the work here
+WORKS_BY_HAND: dict[int, int] = {}
+
+
+def _match_works(run: Run, works: list[Landed], kinds: dict[int, str]) -> dict[int, UserWork | None]:
+    """
+    Which entry of the user's library each old book or article is:
+    WORKS_BY_HAND, else the one of its kind whose title (any of its titles)
+    is its title; None for one that is not here. Each match is noted.
+    """
+    session, owner = run.session, run.owner
+    entries = list(
+        session.scalars(
+            select(UserWork).join(Work).where(UserWork.owner_id == owner.id, Work.kind.in_(set(LIBRARY_KINDS.values())))
+        )
+    )
+    by_work = {entry.work_id: entry for entry in entries}
+    by_key: dict[tuple[str, str], list[UserWork]] = collections.defaultdict(list)
+    for entry in entries:
+        for title in {entry.work.title, *(t.title for t in entry.work.titles)}:
+            by_key[entry.work.kind, _book_key(title)].append(entry)
+    found: dict[int, UserWork | None] = {}
+    for _row_id, old in works:
+        hand = WORKS_BY_HAND.get(old["id"])
+        if hand is not None:
+            if hand not in by_work:
+                raise LegacyError(f"WORKS_BY_HAND: {old['id']} ({old['name']}) is to be work {hand}, which is not in the library")
+            found[old["id"]] = by_work[hand]
+            continue
+        matches = {e.work_id: e for e in by_key.get((kinds[old["id"]], _book_key(old["name"])), [])}
+        if len(matches) > 1:
+            raise LegacyError(f"{old['id']} ({old['name']}) could be any of works {sorted(matches)}: say which in WORKS_BY_HAND")
+        entry = next(iter(matches.values()), None)
+        if entry is not None:
+            run.notes.append(f"{kinds[old['id']]} {old['id']} ({old['name']}) is {entry.work.title} here")
+        found[old["id"]] = entry
+    return found
+
+
+def _bring_library_works(run: Run, works: list[Landed], kinds: dict[int, str], counts: dict[str, int]) -> dict[int, UserWork]:
+    """
+    The old books and articles: each the entry of the user's library here
+    (_match_works), which gets what it lacks, or a new work and entry, its
+    title in the language its letters are, its original language the old
+    work's. Old work id -> its entry.
+    """
+    session, owner = run.session, run.owner
+    languages_here, old_languages = languages.known(session), _languages(run)
+    people = targets_cache(run, "TbIdPerson")
+    named = {person.id: person.name for person in session.scalars(select(Person).where(Person.id.in_(set(people.values()))))}
+    authors: dict[int, list[str]] = collections.defaultdict(list)
+    for _row_id, old in _of_works(run, "TbWkWorkContrib", set(kinds)):
+        if old["personId"] in people:
+            authors[old["workId"]].append(named[people[old["personId"]]])
+    matched = _match_works(run, works, kinds)
+    counts.update({"works added": 0, "works already there": 0})
+    of_work: dict[int, UserWork] = {}
+    added: set[int] = set()
+    for _row_id, old in works:
+        if old["languageId"] is not None and old["languageId"] not in old_languages:
+            raise LegacyError(f"TbWkWork {old['id']}: its language is not here yet (run --reference first)")
+        original = None if old["languageId"] is None else old_languages[old["languageId"]]
+        entry = matched[old["id"]]
+        if entry is None:
+            title = " ".join(old["name"].split())
+            work = Work(
+                owner_id=owner.id,
+                kind=kinds[old["id"]],
+                title=title,
+                creator=", ".join(authors[old["id"]]),
+                title_language=languages.language_of(languages_here, title) or DEFAULT_LANGUAGE,
+                original_language=original,
+            )
+            entry = UserWork(owner_id=owner.id, work=work, notes="")
+            session.add_all([work, entry])
+            added.add(old["id"])
+            counts["works added"] += 1
+        else:
+            entry.work.original_language = entry.work.original_language or original
+            entry.work.creator = entry.work.creator or ", ".join(authors[old["id"]])
+            counts["works already there"] += 1
+        of_work[old["id"]] = entry
+    session.flush()
+    settle_many(
+        run,
+        LEGACY_IMPORTED,
+        Work.__tablename__,
+        [(row_id, of_work[old["id"]].work_id, "") for row_id, old in works if old["id"] in added],
+    )
+    settle_many(
+        run,
+        LEGACY_MERGED,
+        Work.__tablename__,
+        [(row_id, of_work[old["id"]].work_id, "") for row_id, old in works if old["id"] not in added],
+    )
+    return of_work
+
+
+def _bring_library_authors(run: Run, entries: dict[int, UserWork], counts: dict[str, int]) -> None:
+    """
+    Who wrote the books and articles: each an author of the entry, one of
+    the user's people, a Book Author when the user keeps that profession.
+    An entry that has authors keeps them; an old author not among them is
+    noted.
+    """
+    session, owner = run.session, run.owner
+    people = targets(run, "TbIdPerson")
+    roles = targets(run, "TbWkWorkContribType")
+    book_author = session.scalars(
+        select(PersonType).where(PersonType.owner_id == owner.id, PersonType.name == BOOK_AUTHOR)
+    ).first()
+    had = {id(entry): bool(entry.authors) for entry in entries.values()}
+    added: list[Settled] = []
+    merged: list[Settled] = []
+    for row_id, old in _of_works(run, "TbWkWorkContrib", set(entries)):
+        entry, person_id = entries[old["workId"]], people.get(old["personId"] or 0)
+        if person_id is None or old["typeId"] not in roles:
+            raise LegacyError(f"TbWkWorkContrib {old['id']}: its person or role is not here yet (run the stages before)")
+        person = session.get_one(Person, person_id)
+        if person in entry.authors:
+            merged.append((row_id, entry.work_id, f"person {person_id}"))
+            continue
+        if had[id(entry)]:
+            run.notes.append(f"{entry.work.title}: keeps its authors here; the old one was {person.name}")
+            merged.append((row_id, entry.work_id, f"person {person_id}"))
+            continue
+        entry.authors.append(person)
+        if book_author is not None and book_author not in person.types:
+            person.types.append(book_author)
+        added.append((row_id, entry.work_id, f"person {person_id}"))
+    session.flush()
+    settle_many(run, LEGACY_IMPORTED, library_entry_authors.name, added)
+    settle_many(run, LEGACY_MERGED, library_entry_authors.name, merged)
+    counts.update({"authors added": len(added), "authors already there": len(merged)})
+
+
+def _bring_library_ids(run: Run, entries: dict[int, UserWork], counts: dict[str, int]) -> None:
+    """
+    The ids of the books and articles on other sites: an ISBN the work's
+    own, an address the page of an article, Simania's page a book's id
+    there, where the work has none or the same; any other a row of
+    external_ids.
+    """
+    session, owner = run.session, run.owner
+    kinds = targets(run, "TbExternalType")
+    isbn, url = _old_id_of(run, "TbExternalType", ISBN_KIND), _old_id_of(run, "TbExternalType", URL_KIND)
+    merged: list[Settled] = []
+    ids: list[tuple[int, ExternalId]] = []
+    for row_id, old in _of_works(run, "TbWkWorkExternal", set(entries)):
+        work, code = entries[old["workId"]].work, old["externalCode"].strip()
+        own: tuple[str, str] | None = None
+        if old["externalId"] == isbn:
+            own = ("isbn", code.replace("-", ""))
+        elif old["externalId"] == url and work.kind == "article":
+            own = ("url", code)
+        elif old["externalId"] == url and SIMANIA_PAGE in code:
+            own = ("simania_id", code.split(SIMANIA_PAGE, 1)[1])
+        if own is not None and getattr(work, own[0]) in ("", own[1]):
+            setattr(work, own[0], own[1])
+            merged.append((row_id, work.id, own[0]))
+            continue
+        if old["externalId"] not in kinds:
+            raise LegacyError(f"TbWkWorkExternal {old['id']}: its kind of id is not here yet (run --reference first)")
+        external = ExternalId(owner_id=owner.id, kind_id=kinds[old["externalId"]], code=code, library_work_id=work.id)
+        session.add(external)
+        ids.append((row_id, external))
+    session.flush()
+    settle_many(run, LEGACY_MERGED, Work.__tablename__, merged)
+    settle_many(run, LEGACY_IMPORTED, ExternalId.__tablename__, [(row_id, external.id, "") for row_id, external in ids])
+    counts.update({"ids merged into the work": len(merged), "ids on other sites added": len(ids)})
+
+
+def _bring_readings(run: Run, entries: dict[int, UserWork], counts: dict[str, int]) -> dict[int, Read]:
+    """
+    The viewings of the books and articles: each a reading of the entry,
+    the one it has that day, or a finished one with no day, which gets what
+    it lacks; or a new one, done, on the day it ended in Israel, in its
+    language, where and on what it was read. Old viewing id -> its reading.
+    """
+    views = _viewings(run, set(entries))
+    languages_old = _languages(run)
+    of_view: dict[int, Read] = {}
+    added: set[int] = set()
+    for _row_id, old in views:
+        entry = entries[old["workId"]]
+        day = _israel_day(old_time(old["endViewDate"]))
+        free = [read for read in entry.reads if id(read) not in {id(r) for r in of_view.values()}]
+        read = next((r for r in free if day is not None and r.read_on == day), None) or next(
+            (r for r in free if r.read_on is None and r.status == "done"), None
+        )
+        if read is None:
+            read = Read(status="done", review="")
+            entry.reads.append(read)
+            added.add(old["id"])
+        read.read_on = read.read_on or day
+        read.started_on = read.started_on or _israel_day(old_time(old["startViewDate"]))
+        if read.language is None and old["langId"] is not None:
+            read.language = languages_old[old["langId"]]
+        read.device_id = read.device_id or targets_cache(run, "TbDevice")[old["deviceId"]]
+        read.location_id = read.location_id or targets_cache(run, "TbLocation")[old["locationId"]]
+        if old["remark"]:
+            run.notes.append(f"{entry.work.title}: the remark {old['remark']!r} of its reading is in its landed row")
+        of_view[old["id"]] = read
+    run.session.flush()
+    settle_many(
+        run,
+        LEGACY_IMPORTED,
+        Read.__tablename__,
+        [(row_id, of_view[old["id"]].id, "") for row_id, old in views if old["id"] in added],
+    )
+    settle_many(
+        run,
+        LEGACY_MERGED,
+        Read.__tablename__,
+        [(row_id, of_view[old["id"]].id, "") for row_id, old in views if old["id"] not in added],
+    )
+    counts.update({"readings added": len(added), "readings already there": len(views) - len(added)})
+    return of_view
+
+
+def _bring_reading_reviews(run: Run, entries: dict[int, UserWork], counts: dict[str, int]) -> None:
+    """
+    The reviews of the books and articles: the rating and review of the
+    reading each was written after (the latest not after it, else the
+    first), where it has none; one that has its own keeps it, and the old
+    one is noted.
+    """
+    me, people = _me(run), targets_cache(run, "TbIdPerson")
+    given: list[Settled] = []
+    for row_id, old in _of_works(run, "TbWkWorkReview", set(entries)):
+        if people.get(old["reviewerId"]) != me:
+            raise LegacyError(f"TbWkWorkReview {old['id']}: a review by someone else, and a review here is the user's own")
+        entry = entries[old["workId"]]
+        written = _israel_day(old_time(old["reviewDate"]))
+        before = sorted(
+            (r for r in entry.reads if r.read_on is not None and written is not None and r.read_on <= written),
+            key=lambda r: r.read_on or dt.date.min,
+        )
+        read = before[-1] if before else entry.reads[0] if entry.reads else None
+        if read is None:
+            raise LegacyError(f"TbWkWorkReview {old['id']}: {entry.work.title} has no reading for its review")
+        if read.rating is None and not read.review:
+            read.rating, read.review = old["ratingId"], old["review"] or ""
+        elif (read.rating, read.review) != (old["ratingId"], old["review"] or ""):
+            run.notes.append(f"{entry.work.title}: keeps its review here; the old one was {old['ratingId']}, {old['review']!r}")
+        given.append((row_id, read.id, ""))
+    run.session.flush()
+    settle_many(run, LEGACY_MERGED, Read.__tablename__, given)
+    counts["reviews"] = len(given)
+
+
+def books_and_articles(run: Run) -> dict[str, int]:
+    """
+    Stage 11 of the plan: the books and articles read. Each is the entry of
+    the user's library here (_match_works) or a new one, of the kind book
+    or article, with its authors, its ids, a reading for each viewing (with
+    where and on what it was read) and its review on the reading it is of.
+    """
+    counts: dict[str, int] = {}
+    types = {
+        data["id"]: LIBRARY_KINDS[data["name"]]
+        for _row_id, data in _all_landed(run, "TbWkWorkType")
+        if data["name"] in LIBRARY_KINDS
+    }
+    works = [(row_id, data) for row_id, data in landed(run, "TbWkWork") if data["typeId"] in types]
+    kinds = {data["id"]: types[data["typeId"]] for _row_id, data in works}
+    entries = _bring_library_works(run, works, kinds, counts)
+    _bring_library_authors(run, entries, counts)
+    _bring_library_ids(run, entries, counts)
+    readings = _bring_readings(run, entries, counts)
+    _bring_viewers(run, readings, counts)
+    _bring_reading_reviews(run, entries, counts)
     run.session.expire_all()
     return counts
 

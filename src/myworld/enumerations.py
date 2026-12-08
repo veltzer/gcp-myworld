@@ -26,6 +26,7 @@ from myworld.models import (
     PersonRelation,
     PersonRelationType,
     PersonType,
+    Read,
     RelationType,
     YouTubeVideo,
     organization_relation_types,
@@ -72,7 +73,7 @@ def _type_links(what: str) -> Any:
             .where(Organization.owner_id == flask.g.user.id)
         )
     if what == "devices":
-        # audio courses, audio book listens, episodes heard, film watches and YouTube videos point to a device
+        # audio courses, audio book listens, episodes heard, film watches, YouTube videos and readings point to a device
         return (
             select(AudioCourse.device_id.label("type_id"))
             .where(AudioCourse.owner_id == flask.g.user.id)
@@ -81,6 +82,7 @@ def _type_links(what: str) -> Any:
                 select(EpisodeHeard.device_id.label("type_id")).where(EpisodeHeard.owner_id == flask.g.user.id),
                 select(FilmWatch.device_id.label("type_id")).where(FilmWatch.owner_id == flask.g.user.id),
                 select(YouTubeVideo.device_id.label("type_id")).where(YouTubeVideo.owner_id == flask.g.user.id),
+                select(Read.device_id.label("type_id")).where(Read.owner_id == flask.g.user.id),
             )
         )
     if what == "locations":
@@ -93,6 +95,7 @@ def _type_links(what: str) -> Any:
                 select(EpisodeHeard.location_id.label("type_id")).where(EpisodeHeard.owner_id == flask.g.user.id),
                 select(FilmWatch.location_id.label("type_id")).where(FilmWatch.owner_id == flask.g.user.id),
                 select(YouTubeVideo.location_id.label("type_id")).where(YouTubeVideo.owner_id == flask.g.user.id),
+                select(Read.location_id.label("type_id")).where(Read.owner_id == flask.g.user.id),
             )
         )
     if what == "person-organization-types":

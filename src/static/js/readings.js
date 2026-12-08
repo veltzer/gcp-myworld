@@ -38,6 +38,8 @@ function fillReadRow(read) {
 	$("book-read-started").value = read?.started_on || "";
 	$("book-read-date").value = read?.date || "";
 	$("book-read-review").value = read?.review || "";
+	$("book-read-device").value = read?.device_id ?? "";
+	$("book-read-location").value = read?.location_id ?? "";
 	$("book-read-add").textContent = read ? "Update" : "Add";
 }
 
@@ -98,6 +100,8 @@ export function addRead() {
 		rating: rating.value === "" ? null : Number(rating.value),
 		started_on: $("book-read-started").value || null,
 		review: $("book-read-review").value.trim(),
+		device_id: $("book-read-device").value ? Number($("book-read-device").value) : null,
+		location_id: $("book-read-location").value ? Number($("book-read-location").value) : null,
 	};
 	if (editingRead === null) {
 		editingReads.push(read);

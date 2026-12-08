@@ -70,6 +70,7 @@ if TYPE_CHECKING:
 # kind -> (display name, plural, what the "creator" column is called for that kind)
 KINDS: dict[str, tuple[str, str, str]] = {
     "book": ("Book", "Books", "Author"),
+    "article": ("Article", "Articles", "Author"),
 }
 
 STATUSES: dict[str, str] = {
@@ -330,12 +331,18 @@ class Work(Base):
     )
     # the language it was first written in (Dune: English, whatever it was read in); empty while not known
     original_language: Mapped[str | None] = mapped_column(ForeignKey("languages.code"), nullable=True)
+    # its page on the web: where an article is read
+    url: Mapped[str] = mapped_column(String(1000), nullable=False, default="", server_default="")
 
     users: Mapped[list[UserWork]] = relationship(back_populates="work")
     titles: Mapped[list[WorkTitle]] = relationship(
         back_populates="work",
         cascade="all, delete-orphan",
         order_by=lambda: WorkTitle.id,
+    )
+    # its ids on other sites (Amazon, Wikipedia, ...): plan.md, stage 11
+    external_ids: Mapped[list[ExternalId]] = relationship(
+        cascade="all, delete-orphan", order_by=lambda: (ExternalId.kind_id, ExternalId.id), lazy="selectin"
     )
 
     def language_for(self, preferred: str) -> str:
@@ -509,8 +516,9 @@ class Read(Base):
     One time a user read a book of their library (an entry), or means to:
     where they are with it (status), the day it was started and the day it was
     finished, the language it was read in, their rating and what they thought
-    of it, each empty when not known. An entry read twice has two, each with
-    its own.
+    of it, where they read it and on what (one of their locations and
+    devices), each empty when not known. An entry read twice has two, each
+    with its own.
     """
 
     __tablename__ = "library_reads"
@@ -534,6 +542,12 @@ class Read(Base):
     rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     started_on: Mapped[dt.date | None] = mapped_column(nullable=True)
     review: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    device_id: Mapped[int | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="SET NULL", name="fk_library_reads_device_id"), nullable=True
+    )
+    location_id: Mapped[int | None] = mapped_column(
+        ForeignKey("locations.id", ondelete="SET NULL", name="fk_library_reads_location_id"), nullable=True, index=True
+    )
 
     entry: Mapped[UserWork] = relationship(back_populates="reads")
 
@@ -2781,6 +2795,10 @@ class ExternalId(Base):
     audio_course_id: Mapped[int | None] = mapped_column(
         ForeignKey("audio_courses.id", ondelete="CASCADE", name="fk_external_ids_audio_course_id"), nullable=True, index=True
     )
+    # or of a work of the library (plan.md, stage 11)
+    library_work_id: Mapped[int | None] = mapped_column(
+        ForeignKey("library_works.id", ondelete="CASCADE", name="fk_external_ids_library_work_id"), nullable=True, index=True
+    )
     # or of an audio book (plan.md, stage 10)
     audio_book_id: Mapped[int | None] = mapped_column(
         ForeignKey("audio_books.id", ondelete="CASCADE", name="fk_external_ids_audio_book_id"), nullable=True, index=True
@@ -2978,7 +2996,7 @@ def make_engine(url: str | None = None) -> Engine:
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0055"
+SCHEMA_REVISION = "0056"
 
 
 def prepare_schema(engine: Engine) -> None:

@@ -50,8 +50,11 @@ from myworld.models import (
     Person,
     PersonRelation,
     PersonRelationType,
+    Read,
     RelationType,
     User,
+    UserWork,
+    Work,
     WorkKind,
     YouTubeVideo,
 )
@@ -483,7 +486,7 @@ def test_a_run_with_no_stage_reads_both_and_changes_nothing(
     assert out[0] == f"a fake MySQL into sqlite://, for {EMAIL} (account {owner_id})"
     assert (
         out[1]
-        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations, --films, --youtube, --courses, --books"
+        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations, --films, --youtube, --courses, --books, --library"
     )
     assert out[2] == "4 tables, 6 rows: 0 landed, 0 imported, 0 merged, 0 kept, 6 not here yet"
 
@@ -2243,6 +2246,197 @@ def test_an_audio_book_says_its_files_makers_and_language(app: webtest.TestApp, 
     assert (edited["language"], edited["remark"]) == ("he", "on the bus")
     [heard] = [row for row in app.get("/api/audio-books-heard").json if row["name"] == "Pale Blue Dot"]
     assert heard["reviewed"] == "2009-08-02"
+
+
+# ─── stage 11: books and articles ────────────────────────────────────────────
+
+LIBRARY = [stage for stage in import_mysql.STAGES if stage.flag == "library"]
+
+# old: an article on the web; Unweaving the Rainbow, in the library already with a reading of no day and a review;
+# Thinking Strategically, new, written in English and read in Hebrew, with its ISBN and its page at Simania
+SHELVES: dict[str, list[dict[str, Any]]] = {
+    "TbWkWorkType": [
+        {"id": 9, "name": "text article", "remark": None, "isVideo": 0, "isAudio": 0, "isLive": 0, "isText": 1, "isStudy": 0},
+        {"id": 11, "name": "text book", "remark": None, "isVideo": 0, "isAudio": 0, "isLive": 0, "isText": 1, "isStudy": 0},
+    ],
+    "TbExternalType": [
+        {"id": 1, "name": "url", "remark": None, "idname": "url", "template": "$external_id"},
+        {"id": 2, "name": "ISBN_id", "remark": None, "idname": "isbn", "template": None},
+        {
+            "id": 7,
+            "name": "wikipedia_en_id",
+            "remark": None,
+            "idname": "wikipedia id",
+            "template": "https://en.wikipedia.org/wiki/$external_id",
+        },
+    ],
+    "TbWkWorkContribType": [{"id": 3, "slug": "author", "name": "Author", "description": "Wrote it"}],
+    "TbLanguage": [
+        {"id": 144, "name": "English", "iso_639_2B_code": "eng", "iso_639_2T_code": "eng", "iso_639_1_code": "en"},
+        {"id": 194, "name": "Hebrew", "iso_639_2B_code": "heb", "iso_639_2T_code": "heb", "iso_639_1_code": "he"},
+    ],
+    "TbIdHonorific": [],
+    "TbIdPerson": [
+        old_person(1, "Dana", "Levi"),
+        old_person(2, "Neil", "Brown"),
+        old_person(3, "Richard", "Dawkins"),
+        old_person(4, "Barry", "Nalebuff"),
+    ],
+    "TbOrganization": [],
+    "TbImage": [],
+    "TbLocation": [{"id": 2, "slug": "home", "name": "Home", "remark": None, "isVideo": 1}],
+    "TbDevice": [
+        {"id": 5, "slug": "laptop", "name": "Laptop", "description": "", "isVideo": 1, "isAudio": 1, "isText": 1, "isBrowser": 1}
+    ],
+    "TbWkWork": [
+        old_work(111, "Ghosts of Unix Past", typeId=9, length=None),
+        old_work(269, "Thinking Strategically", typeId=11, length=None, languageId=144),
+        old_work(274, "Unweaving the Rainbow", typeId=11, length=None, languageId=144),
+    ],
+    "TbWkWorkExternal": [
+        {"id": 1, "externalCode": "http://lwn.net/Articles/411845/", "externalId": 1, "workId": 111},
+        {"id": 2, "externalCode": "965-511-314-0", "externalId": 2, "workId": 269},
+        {"id": 3, "externalCode": "http://simania.co.il/bookdetails.php?item_id=40717", "externalId": 1, "workId": 269},
+        {"id": 4, "externalCode": "Unweaving_the_Rainbow", "externalId": 7, "workId": 274},
+    ],
+    "TbWkWorkContrib": [
+        {"id": 1, "workId": 111, "organizationId": None, "personId": 2, "typeId": 3, "checkedDate": None},
+        {"id": 2, "workId": 269, "organizationId": None, "personId": 4, "typeId": 3, "checkedDate": None},
+        {"id": 3, "workId": 274, "organizationId": None, "personId": 3, "typeId": 3, "checkedDate": None},
+    ],
+    "TbWkWorkView": [
+        old_view(1, 111, "2010-11-24 01:04:36"),
+        old_view(2, 269, "2007-03-18 14:23:18", langId=194),
+        old_view(3, 274, "2007-03-03 23:31:02", langId=144),
+    ],
+    "TbWkWorkViewPerson": [
+        {"id": 1, "viewId": 1, "viewerId": 1},
+        {"id": 2, "viewId": 2, "viewerId": 1},
+        {"id": 3, "viewId": 3, "viewerId": 1},
+    ],
+    "TbWkWorkReview": [
+        old_review(1, 111, 7, "Good history", "2010-11-24 01:04:36"),
+        old_review(2, 269, 7, "Game theory", "2007-03-18 14:23:18"),
+        old_review(3, 274, 8, "Beautiful", "2007-03-03 23:31:02"),
+    ],
+}
+
+
+def run_library(engine: Engine, *, dry_run: bool = False) -> int:
+    return import_mysql.import_mysql(engine, FakeSource(SHELVES), EMAIL, LIBRARY, dry_run=dry_run)
+
+
+@pytest.fixture(name="shelves")
+def fixture_shelves(engine: Engine, admin_id: int) -> dict[str, int]:
+    """The old books and articles landed with all they point to brought, and ours: the user, and Unweaving the Rainbow read once."""
+    with Session(engine) as session:
+        me = Person(owner_id=admin_id, first_name="Dana", surname="Levi", is_self=True)
+        work = Work(owner_id=admin_id, kind="book", title="Unweaving the Rainbow")
+        entry = UserWork(owner_id=admin_id, work=work, reads=[Read(status="done", rating=9, review="Superb")])
+        session.add_all([me, work, entry])
+        session.commit()
+        ids = {"me": me.id, "rainbow": work.id}
+    assert import_mysql.import_mysql(engine, FakeSource(SHELVES), EMAIL, BEFORE_CLIPS, dry_run=False) == 0
+    return ids
+
+
+def test_a_book_or_an_article_is_an_entry_of_the_library_with_its_readings(
+    engine: Engine, shelves: dict[str, int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_library(engine) == 0
+    assert "Unweaving the Rainbow: keeps its review here; the old one was 8, 'Beautiful'" in capsys.readouterr().out
+    with Session(engine) as session:
+        rainbow, article, strategic = (
+            session.get_one(UserWork, (1, w.id)) for w in session.scalars(select(Work).order_by(Work.id))
+        )
+        # an article is a kind of its own, read on the web at its address
+        assert (article.work.kind, article.work.title, article.work.url, article.work.creator) == (
+            "article",
+            "Ghosts of Unix Past",
+            "http://lwn.net/Articles/411845/",
+            "Neil Brown",
+        )
+        [read] = article.reads
+        assert (str(read.read_on), read.rating, read.review, read.status) == ("2010-11-24", 7, "Good history", "done")
+        assert (session.get_one(Device, read.device_id).name, session.get_one(Location, read.location_id).name) == (
+            "Laptop",
+            "Home",
+        )
+        assert [p.name for p in article.authors] == ["Neil Brown"]
+        # written in English, read in Hebrew; its ISBN and its id at Simania its own
+        work = strategic.work
+        assert (work.title_language, work.original_language, work.isbn, work.simania_id) == ("en", "en", "9655113140", "40717")
+        assert [(str(r.read_on), r.language) for r in strategic.reads] == [("2007-03-18", "he")]
+        # ours: its reading of no day gets the day and keeps its review; it gets its author and its other id
+        assert rainbow.work_id == shelves["rainbow"]
+        [ours] = rainbow.reads
+        assert (str(ours.read_on), ours.language, ours.rating, ours.review) == ("2007-03-03", "en", 9, "Superb")
+        assert [p.name for p in rainbow.authors] == ["Richard Dawkins"]
+        assert [(e.kind.name, e.url) for e in rainbow.work.external_ids] == [
+            ("wikipedia_en_id", "https://en.wikipedia.org/wiki/Unweaving_the_Rainbow")
+        ]
+    works = became(engine, "TbWkWork")
+    assert works[274] == (LEGACY_MERGED, "library_works", shelves["rainbow"], "")
+    assert works[111][:2] == (LEGACY_IMPORTED, "library_works")
+    externals = became(engine, "TbWkWorkExternal")
+    assert [externals[n][3] for n in (1, 2, 3)] == ["url", "isbn", "simania_id"]
+    assert externals[4][:2] == (LEGACY_IMPORTED, "external_ids")
+    views = became(engine, "TbWkWorkView")
+    assert (views[1][:2], views[3][:2]) == ((LEGACY_IMPORTED, "library_reads"), (LEGACY_MERGED, "library_reads"))
+    assert became(engine, "TbWkWorkViewPerson")[1][:2] == (LEGACY_MERGED, "library_reads")
+    assert became(engine, "TbWkWorkReview")[3][:2] == (LEGACY_MERGED, "library_reads")
+    assert became(engine, "TbWkWorkContrib")[1][:2] == (LEGACY_IMPORTED, "library_entry_authors")
+
+
+@pytest.mark.usefixtures("shelves")
+def test_the_books_and_articles_again_change_nothing(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run_library(engine) == 0
+    tables = [table for table in SHELVES if table.startswith("TbWk")]
+    first = {table: became(engine, table) for table in tables}
+    capsys.readouterr()
+    assert run_library(engine) == 0
+    assert {table: became(engine, table) for table in tables} == first
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Read)) == 3
+    assert "0 works added, 0 works already there" in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("shelves")
+def test_a_dry_run_of_the_books_and_articles_adds_none(engine: Engine) -> None:
+    assert run_library(engine, dry_run=True) == 0
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Work)) == 1
+    assert became(engine, "TbWkWork")[111][0] == LEGACY_LANDED
+
+
+@pytest.mark.usefixtures("shelves")
+def test_an_article_says_its_page_and_a_reading_where_it_was(app: webtest.TestApp, engine: Engine) -> None:
+    assert run_library(engine) == 0
+    with Session(engine) as session:
+        owner = session.scalars(select(User).where(User.email == EMAIL)).one()
+        session.add(Login(subject="google:42", owner_id=owner.id, email=EMAIL))
+        session.commit()
+        laptop = session.scalars(select(Device)).one().id
+    sign_in(app, "42")
+    [article] = app.get("/api/library-entries?kind=article").json
+    assert (article["url"], article["reads"][0]["device_id"], article["external_ids"]) == (
+        "http://lwn.net/Articles/411845/",
+        laptop,
+        [],
+    )
+    [book] = [e for e in app.get("/api/library-entries?kind=book").json if e["title"] == "Unweaving the Rainbow"]
+    assert book["external_ids"][0]["code"] == "Unweaving_the_Rainbow"
+    # saved with its readings as the dialog sends them, a reading keeps where it was and on what
+    edited = app.put_json(
+        f"/api/library-entries/{article['work_id']}",
+        {"url": "https://lwn.net/Articles/411845/", "reads": [{**article["reads"][0], "location_id": None}]},
+    ).json
+    assert (edited["url"], edited["reads"][0]["device_id"], edited["reads"][0]["location_id"]) == (
+        "https://lwn.net/Articles/411845/",
+        laptop,
+        None,
+    )
+    app.put_json(f"/api/library-entries/{article['work_id']}", {"url": "lwn.net"}, status=400)
 
 
 def test_a_film_says_its_titles_its_people_and_how_it_is_known(app: webtest.TestApp, engine: Engine) -> None:

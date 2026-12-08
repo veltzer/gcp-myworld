@@ -118,7 +118,7 @@ def test_every_link_finds_its_rows(app: webtest.TestApp, engine: Engine) -> None
     # a museum is its card, a book its work, a loan itself
     museum = groups["Museums you visited together"]["items"][0]
     assert (museum["name"], museum["view"]) == ("Louvre", "museums")
-    assert groups["Books they wrote"]["items"][0]["name"] == "Bob's Book"
+    assert groups["Books and articles they wrote"]["items"][0]["name"] == "Bob's Book"
     assert groups["Things you lent them"]["items"][0]["view"] == "loans"
     # a credit is the film it is in, or the audio book it reads
     worked = {(i["view"], i["name"]) for i in groups["Films, series and audio books they worked on"]["items"]}

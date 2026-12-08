@@ -11,11 +11,14 @@ import { readText } from "./readings.js";
 import { rankBySearch, searchMatches } from "./search.js";
 import { renderKinds, setCount } from "./sidebar.js";
 import { currentSort, sortItems, updateTools } from "./sorting.js";
-import { appendLinks, cornerLinks, detail, linksDetail } from "./worlds.js";
+import { appendLinks, cornerLinks, detail, linksDetail, websiteButton } from "./worlds.js";
 
 // view is a kind of work ("book", ...) or one of WORLDS ("concerts", ...)
 // editing is the item open in the dialog, null when adding
 // editingView: the view the open dialog belongs to, which its save and delete go to
+// the kinds that are written, and so have authors and titles in languages: books and articles
+export const WRITTEN = new Set(["book", "article"]);
+
 export const state = { config: null, kind: "book", view: "concerts", entries: [], editing: null, editingView: null, layout: "cards" };
 
 export function fillStatuses(select, selected) {
@@ -112,6 +115,8 @@ function libraryCard(entry) {
 	detail(list, "Year", entry.year === null ? "" : entry.year < 0 ? `${-entry.year} BCE` : String(entry.year));
 	detail(list, "Original language", entry.original_language ? languageName(entry.original_language) : "");
 	detail(list, "ISBN", entry.isbn);
+	// how many ids it has on other sites (Amazon, Wikipedia)
+	detail(list, "On other sites", entry.external_ids.length ? `${entry.external_ids.length} ${entry.external_ids.length === 1 ? "id" : "ids"}` : "");
 	// every time it was read: the day and the language, as far as they are known
 	detail(list, entry.reads.length > 1 ? "Readings" : "Reading", entry.reads.map(readText).join("; "));
 	// its titles but the one shown, each with its language
@@ -125,6 +130,8 @@ function libraryCard(entry) {
 	detail(list, "Owned in", (entry.owned || []).map(languageName).join(", "));
 	detail(list, "Review", entry.review);
 	detail(list, "Notes", entry.notes);
+	// its page on the web: where an article is read
+	websiteButton(card, entry.url);
 	return card;
 }
 

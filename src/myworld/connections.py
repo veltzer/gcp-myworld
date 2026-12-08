@@ -72,7 +72,7 @@ PERSON_LINKS: tuple[Link, ...] = (
     Link(Base.metadata.tables["credits"].c.person_id, "Films, series and audio books they worked on", "films"),
     Link(audio_course_lecturers.c.person_id, "Audio courses they taught", "audio-courses"),
     Link(course_lecturers.c.person_id, "Courses they taught", "courses"),
-    Link(library_entry_authors.c.person_id, "Books they wrote", "book"),
+    Link(library_entry_authors.c.person_id, "Books and articles they wrote", "book"),
     Link(group_members.c.person_id, "Groups they are in", "groups"),
     Link(Base.metadata.tables["loans"].c.person_id, "Things you lent them", "loans"),
 )
@@ -138,8 +138,8 @@ def reference(link: Link, row: Any) -> tuple[str, int, str]:
         # a museum's card is the museum, with every visit to it
         return link.view, row.place_id or 0, row.place.name if row.place else ""
     if isinstance(row, UserWork):
-        # a book is known by its work: #book/<work id>
-        return link.view, row.work_id, row.work.title
+        # a book is known by its work: #book/<work id>, an article #article/<work id>
+        return row.work.kind, row.work_id, row.work.title
     if isinstance(row, Credit) and (row.audio_book_id or row.audio_book_version):
         # a credit of an audio book, or of a version of it, is shown as the book
         return "audio-books", row.audio_book_id or (row.audio_book_version.book_id if row.audio_book_version else 0), row.name

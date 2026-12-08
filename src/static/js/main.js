@@ -7,7 +7,7 @@ import { dialogError, pictures, setupPictures } from "./dialog.js";
 import { setupMovieSearch } from "./films.js";
 import { chosen, ownedValues, setupDatePicks, setupLocalized } from "./forms.js";
 import { nav, setupFreshness, startHistory } from "./history.js";
-import { fillStatuses, loadEntries, selectKind, state } from "./library.js";
+import { WRITTEN, fillStatuses, loadEntries, selectKind, state } from "./library.js";
 import { setupAddDialog } from "./locks.js";
 import { localizedValues } from "./names.js";
 import { openRunLog, selectImports, setupRunLog } from "./imports.js";
@@ -69,7 +69,7 @@ export async function libraryPage() {
 				body[field.name] = field.value;
 			}
 		}
-		if (state.editingView === "book") {
+		if (WRITTEN.has(state.editingView)) {
 			body.authors = chosen(form, "authors");
 			// every title, each in its language; the first is the one the work is known by
 			const titles = localizedValues("titles");

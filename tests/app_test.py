@@ -98,7 +98,7 @@ def test_config_anonymous(app: webtest.TestApp) -> None:
     assert config["google_client_id"].endswith(".apps.googleusercontent.com")
     assert config["dev_login"] is False
     # films, series, albums and games come back with the data they are imported from
-    assert list(config["kinds"]) == ["book"]
+    assert list(config["kinds"]) == ["book", "article"]
     assert "done" in config["statuses"]
 
 

@@ -3549,7 +3549,17 @@ def named(language: str, first: str, surname: str, middle: str = "", honorific: 
 
 def reading(**said: object) -> dict[str, object]:
     """A reading as the API gives it: what is said, and the rest as it is when not."""
-    return {"date": None, "language": "", "status": "done", "rating": None, "review": "", "started_on": None, **said}
+    return {
+        "date": None,
+        "language": "",
+        "status": "done",
+        "rating": None,
+        "review": "",
+        "started_on": None,
+        "device_id": None,
+        "location_id": None,
+        **said,
+    }
 
 
 def test_reads(imported: webtest.TestApp) -> None:
@@ -3713,7 +3723,16 @@ def test_each_reading_has_its_own_status_rating_and_review(imported: webtest.Tes
     # a new book has a reading, as that is where its status is
     book = imported.post_json("/api/library-entries", {"kind": "book", "title": "Read Twice", "status": "wishlist"}).json
     assert book["reads"] == [
-        {"date": None, "language": "", "status": "wishlist", "rating": None, "review": "", "started_on": None}
+        {
+            "date": None,
+            "language": "",
+            "status": "wishlist",
+            "rating": None,
+            "review": "",
+            "started_on": None,
+            "device_id": None,
+            "location_id": None,
+        }
     ]
     assert (book["status"], book["rating"], book["review"]) == ("wishlist", None, "")
     url = f"/api/library-entries/{book['work_id']}"
@@ -3728,7 +3747,7 @@ def test_each_reading_has_its_own_status_rating_and_review(imported: webtest.Tes
         "started_on": None,
     }
     book = imported.put_json(url, {"reads": [first, second]}).json
-    assert book["reads"] == [first, second]
+    assert book["reads"] == [reading(**first), reading(**second)]
     # the book goes by its latest reading
     assert (book["status"], book["rating"], book["review"], book["finished_on"]) == (
         "done",
@@ -3757,7 +3776,16 @@ def test_each_reading_has_its_own_status_rating_and_review(imported: webtest.Tes
     imported.put_json(url, {"reads": [{"status": "lost"}]}, status=400)
     imported.put_json(url, {"reads": [{"rating": 11}]}, status=400)
     assert imported.put_json(url, {"reads": [{}]}).json["reads"] == [
-        {"date": None, "language": "", "status": "done", "rating": None, "review": "", "started_on": None}
+        {
+            "date": None,
+            "language": "",
+            "status": "done",
+            "rating": None,
+            "review": "",
+            "started_on": None,
+            "device_id": None,
+            "location_id": None,
+        }
     ]
 
 

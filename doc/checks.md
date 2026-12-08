@@ -90,6 +90,14 @@ By dataset: the key is the page's name in the app (`#book`) and what
   mistake: this lists them, and whoever does not want the list turns it
   off.
 
+### Articles (`article`)
+
+- `article-links`: every article has the address of its page on the web,
+  where it is read.
+- `article-ratings`: every article read (Done) has a rating.
+- `article-duplicates`: no account has two articles of the same title and
+  author.
+
 ### Concerts (`concerts`)
 
 - `concert-dates`: every concert, of every account, has a date (a day, a

@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from myworld import assets, auth, languages, movies, pictures, world
-from myworld.api import ApiError, json_body, opt_date, opt_int, owned_list, text
+from myworld.api import ApiError, json_body, opt_date, opt_int, owned_list, owned_ref, text
 from myworld.models import (
     DEFAULT_LANGUAGE,
     KINDS,
@@ -27,6 +27,8 @@ from myworld.models import (
     USERNAME_MIN,
     USERNAME_PATTERN,
     USERNAMES_RESERVED,
+    Device,
+    Location,
     Login,
     Person,
     PersonType,
@@ -162,6 +164,13 @@ def _entry_json(entry: UserWork) -> dict[str, Any]:
         # who wrote it, as the user's people (the People view links to them), named in the language it was read in
         "authors": [{"id": p.id, "name": p.name_in(preferred)} for p in entry.authors],
         "simania_id": entry.work.simania_id,
+        # its page on the web (an article's), and its ids on other sites
+        "url": work.url,
+        "external_ids": [
+            {"kind": external.kind.name, "label": external.kind.label, "code": external.code, "url": external.url}
+            for external in work.external_ids
+            if external.owner_id == entry.owner_id
+        ],
         # the cover its card shows, and all of its covers (that one first)
         "image": pictures.image_url(entry.image_id),
         "covers": [{"id": image_id, "image": pictures.image_url(image_id)} for image_id in entry.cover_ids],
@@ -204,6 +213,9 @@ def _read_json(read: Read) -> dict[str, Any]:
         "rating": read.rating,
         "review": read.review,
         "started_on": read.started_on.isoformat() if read.started_on else None,
+        # where it was read and on what: one of the user's locations and devices
+        "device_id": read.device_id,
+        "location_id": read.location_id,
     }
 
 
@@ -215,7 +227,7 @@ def _status(body: dict[str, Any]) -> str:
 
 
 # what a reading says besides its day and its language, as an entry edited without its reads sends it
-READ_FIELDS = ("finished_on", "language", "status", "rating", "review", "started_on")
+READ_FIELDS = ("finished_on", "language", "status", "rating", "review", "started_on", "device_id", "location_id")
 
 
 def _apply_reads(entry: UserWork, body: dict[str, Any], *, new: bool = False) -> None:
@@ -259,6 +271,12 @@ def _read_fields(read: Read, body: dict[str, Any], language_key: str) -> Read:
         read.review = text(body, "review")
     if "started_on" in body:
         read.started_on = opt_date(body, "started_on")
+    if "device_id" in body:
+        device = owned_ref(body, "device_id", Device, "device")
+        read.device_id = device.id if device else None
+    if "location_id" in body:
+        location = owned_ref(body, "location_id", Location, "location")
+        read.location_id = location.id if location else None
     return read
 
 
@@ -300,7 +318,12 @@ def _apply_entry_fields(entry: UserWork, body: dict[str, Any], *, new: bool = Fa
 
 
 def _apply_work_facts(work: Work, body: dict[str, Any]) -> None:
-    """What an entry says of its work: filled in or put right when sent, never emptied."""
+    """What an entry says of its work: filled in or put right when sent, never emptied (but its page, which may be)."""
+    if "url" in body:
+        url = text(body, "url")
+        if url and not url.startswith(("https://", "http://")):
+            raise ApiError(400, "url: expected an http(s) address")
+        work.url = url
     # the year it came out
     year = opt_int(body, "year", -3000, 3000)
     if year is not None and year != work.year:

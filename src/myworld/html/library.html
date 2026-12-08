@@ -300,6 +300,10 @@
 						<label title="The day you finished this reading; leave it empty when you do not know">Finished <input id="book-read-date" type="date" title="The day you finished this reading; leave it empty when you do not know"></label>
 					</div>
 					<div class="row">
+						<label title="What you read it on, one of Devices; add a new one on the Devices page">Device <select id="book-read-device" aria-label="Device of the reading" title="What you read it on, one of Devices; add a new one on the Devices page"></select></label>
+						<label title="Where you read it, one of Locations; add a new one on the Locations page">Where <select id="book-read-location" aria-label="Where the reading was" title="Where you read it, one of Locations; add a new one on the Locations page"></select></label>
+					</div>
+					<div class="row">
 						<label title="What you thought of the book at this reading, in your own words" class="wide">Review <input id="book-read-review" title="What you thought of the book at this reading, in your own words"></label>
 						<button type="button" class="danger" id="book-read-add">Add</button>
 					</div>
@@ -313,6 +317,9 @@
 				</div>
 				<div class="row">
 					<label title="Anything else worth keeping about the book: its publisher, what it was once called" class="wide">Notes <input name="notes"></label>
+				</div>
+				<div class="row">
+					<label title="Its page on the web, as an http(s) address: where an article is read" class="wide">Page <input name="url" type="url" placeholder="https://"></label>
 				</div>
 				<div class="dialog-actions">
 					<button type="button" class="text danger delete" hidden>Delete</button>
