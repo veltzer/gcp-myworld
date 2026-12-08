@@ -22,6 +22,7 @@ from myworld.models import (
     LEGACY_LANDED,
     LEGACY_MERGED,
     ROLE_ADMIN,
+    Certification,
     CreditRole,
     EvidenceKind,
     ExternalKind,
@@ -29,6 +30,8 @@ from myworld.models import (
     Language,
     LegacyRow,
     LegacyTable,
+    Organization,
+    RelationType,
     User,
 )
 from tests.conftest import sign_in, sign_in_admin
@@ -45,6 +48,7 @@ EMAIL = "me@example.com"
 # the stage that lands, and the one of the reference lists
 LAND = [stage for stage in import_mysql.STAGES if stage.flag == "land"]
 REFERENCE = [stage for stage in import_mysql.STAGES if stage.flag == "reference"]
+ORGANIZATIONS = [stage for stage in import_mysql.STAGES if stage.flag == "organizations"]
 
 
 class FakeSource:
@@ -455,7 +459,7 @@ def test_a_run_with_no_stage_reads_both_and_changes_nothing(
     assert count(engine) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[0] == f"a fake MySQL into sqlite://, for {EMAIL} (account {owner_id})"
-    assert out[1] == "no stage was asked for, so nothing was changed. The stages: --land, --reference"
+    assert out[1] == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations"
     assert out[2] == "4 tables, 6 rows: 0 landed, 0 imported, 0 merged, 0 kept, 6 not here yet"
 
 
@@ -859,3 +863,191 @@ def test_what_landed_of_a_blob_stays_when_the_images_nothing_shows_go(app: webte
     app.delete(f"/api/organizations/{added['id']}")
     with Session(engine) as session:
         assert sorted(session.scalars(select(Image.filename))) == before
+
+
+# ─── stage 4: organizations and logos ────────────────────────────────────────
+
+
+def old_organization(source_id: int, name: str, slug: str, image: int, **more: Any) -> dict[str, Any]:
+    """A row of TbOrganization: with a website, and nothing else unless said."""
+    row = {
+        "id": source_id,
+        "name": name,
+        "slug": slug,
+        "remark": None,
+        "url": f"http://www.{slug}.com",
+        "imageId": image,
+        "fromDate": None,
+    }
+    return {**row, "funcTeaching": 0, "funcConsulting": 0, "funcCertification": 0, **more}
+
+
+# old organizations, each with a logo; two share one, and one logo is of no organization
+FIRMS: dict[str, list[dict[str, Any]]] = {
+    "TbOrganization": [
+        old_organization(1, "Acme", "acme", 1, remark="makes anvils", fromDate="2001-02-03", funcTeaching=1),
+        old_organization(2, "Bolt", "bolt", 2, funcConsulting=1),
+        old_organization(3, "Hebrew University", "huji", 3),
+        old_organization(4, "Bolt Training", "bolt-training", 2, funcTeaching=1, funcCertification=1),
+        old_organization(105, "AWS Solutions Architect - Associate Level", "aws-sol", 5),
+    ],
+    "TbImage": [{"id": n, "name": f"logo {n}", "origData": PNG + bytes([n])} for n in (1, 2, 3, 5, 9)],
+}
+
+
+def run_organizations(engine: Engine, *, dry_run: bool = False) -> int:
+    return import_mysql.import_mysql(engine, FakeSource(FIRMS), EMAIL, ORGANIZATIONS, dry_run=dry_run)
+
+
+@pytest.fixture(name="firms")
+def fixture_firms(engine: Engine, owner_id: int) -> dict[str, int]:
+    """
+    The old organizations landed, and ours: Acme, found by its name, with
+    nothing but a logo; Bolt, found by the old id it keeps, with a website
+    and a relation of its own; the university, found by its old slug, with
+    no logo; the training firm, with nothing; and the certification the
+    fifth is. Their ids, by name.
+    """
+    assert import_mysql.import_mysql(engine, FakeSource(FIRMS), EMAIL, LAND, dry_run=False) == 0
+    with Session(engine) as session:
+        logos = [
+            Image(owner_id=owner_id, filename=f"{name}.svg", content_type="image/svg+xml", sha256=name * 16)
+            for name in ("acme", "bolt", "amzn")
+        ]
+        session.add_all(logos)
+        session.flush()
+        worked = RelationType(owner_id=owner_id, name="Worked there")
+        rows = [
+            Organization(owner_id=owner_id, name="ACME ", image_id=logos[0].id),
+            Organization(
+                owner_id=owner_id,
+                name="Bolt Ltd",
+                website="https://bolt.example",
+                details={"id": 2, "slug": "bolt-ltd"},
+                image_id=logos[1].id,
+                relations=[worked],
+            ),
+            Organization(
+                owner_id=owner_id, name="Hebrew University of Jerusalem", remark="in Jerusalem", details={"slug": "huji"}
+            ),
+            Organization(owner_id=owner_id, name="Bolt Training"),
+            Organization(owner_id=owner_id, name="Amazon Web Services", image_id=logos[2].id),
+        ]
+        session.add_all(rows)
+        session.flush()
+        certification = Certification(
+            owner_id=owner_id, name="AWS Certified Solutions Architect - Associate", organization_id=rows[4].id
+        )
+        session.add(certification)
+        session.commit()
+        return {
+            **{row.name: row.id for row in rows},
+            "certification": certification.id,
+            **{logo.filename: logo.id for logo in logos},
+        }
+
+
+def test_an_old_organization_is_merged_into_ours_which_gets_only_what_it_lacks(
+    engine: Engine, firms: dict[str, int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_organizations(engine) == 0
+    assert became(engine, "TbOrganization") == {
+        1: (LEGACY_MERGED, "organizations", firms["ACME "], ""),
+        2: (LEGACY_MERGED, "organizations", firms["Bolt Ltd"], ""),
+        3: (LEGACY_MERGED, "organizations", firms["Hebrew University of Jerusalem"], ""),
+        4: (LEGACY_MERGED, "organizations", firms["Bolt Training"], ""),
+        105: (LEGACY_MERGED, "certifications", firms["certification"], ""),
+    }
+    with Session(engine) as session:
+        acme = session.get_one(Organization, firms["ACME "])
+        assert (acme.name, acme.website, acme.remark) == ("ACME ", "http://www.acme.com", "makes anvils")
+        assert acme.details == {"id": 1, "slug": "acme", "old_url": "http://www.acme.com", "from_date": "2001-02-03"}
+        assert [relation.name for relation in acme.relations] == ["Teaching"]
+        # what ours says stays: its website, its slug, its relations
+        bolt = session.get_one(Organization, firms["Bolt Ltd"])
+        assert (bolt.website, bolt.details) == (
+            "https://bolt.example",
+            {"id": 2, "slug": "bolt-ltd", "old_url": "http://www.bolt.com"},
+        )
+        assert [relation.name for relation in bolt.relations] == ["Worked there"]
+        university = session.get_one(Organization, firms["Hebrew University of Jerusalem"])
+        assert (university.remark, university.details["id"]) == ("in Jerusalem", 3)
+        training = session.get_one(Organization, firms["Bolt Training"])
+        assert sorted(relation.name for relation in training.relations) == ["Certification", "Teaching"]
+        assert session.scalar(select(func.count()).select_from(Organization)) == 5
+        assert sorted(session.scalars(select(RelationType.name))) == ["Certification", "Teaching", "Worked there"]
+    out = capsys.readouterr().out
+    assert "4 organizations merged, 1 certifications merged, 17 fields filled" in out
+    assert "    Bolt Ltd: its relations (Worked there) are kept, the old database also says Consulting" in out
+    assert (
+        "    ACME : filled website, remark, details.id, details.slug, details.old_url, details.from_date, relation Teaching"
+        in out
+    )
+
+
+def test_an_old_logo_is_merged_into_the_logo_its_organization_has(
+    engine: Engine, firms: dict[str, int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_organizations(engine) == 0
+    assert became(engine, "TbImage") == {
+        1: (LEGACY_MERGED, "images", firms["acme.svg"], ""),
+        # of two organizations: the logo of the one that has one
+        2: (LEGACY_MERGED, "images", firms["bolt.svg"], ""),
+        # its organization has no logo: it waits to be traced
+        3: (LEGACY_LANDED, "", None, ""),
+        # the logo of a certification: its issuer's
+        5: (LEGACY_MERGED, "images", firms["amzn.svg"], ""),
+        # of no organization
+        9: (LEGACY_KEPT, "", None, ""),
+    }
+    out = capsys.readouterr().out
+    assert "3 logos merged, 1 logos waiting to be traced, 1 logos of no organization kept as landed" in out
+    assert "    Hebrew University of Jerusalem has no logo: the old one (logo 3) waits to be traced into an SVG" in out
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Organization).where(Organization.image_id.is_(None))) == 2
+
+
+@pytest.mark.usefixtures("firms")
+def test_the_organizations_again_change_nothing(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run_organizations(engine) == 0
+    first = (became(engine, "TbOrganization"), became(engine, "TbImage"))
+    with Session(engine) as session:
+        before = [
+            (o.website, o.remark, o.details, sorted(r.name for r in o.relations))
+            for o in session.scalars(select(Organization).order_by(Organization.id))
+        ]
+    capsys.readouterr()
+    assert run_organizations(engine) == 0
+    assert (became(engine, "TbOrganization"), became(engine, "TbImage")) == first
+    with Session(engine) as session:
+        assert before == [
+            (o.website, o.remark, o.details, sorted(r.name for r in o.relations))
+            for o in session.scalars(select(Organization).order_by(Organization.id))
+        ]
+    assert (
+        "0 organizations merged, 0 certifications merged, 0 fields filled, 0 logos merged, 1 logos waiting to be traced"
+        in capsys.readouterr().out
+    )
+
+
+def test_an_old_organization_that_is_none_of_ours_stops_the_stage(
+    engine: Engine, firms: dict[str, int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with Session(engine) as session:
+        session.delete(session.get_one(Organization, firms["Bolt Training"]))
+        session.commit()
+    assert run_organizations(engine) == 1
+    assert "TbOrganization 4 (Bolt Training) is none of the organizations here: match it by hand first" in capsys.readouterr().err
+    assert {state for state, *_ in became(engine, "TbOrganization").values()} == {LEGACY_LANDED}
+    with Session(engine) as session:
+        assert session.get_one(Organization, firms["ACME "]).website == ""
+
+
+def test_a_dry_run_of_the_organizations_says_what_it_would_fill_and_fills_nothing(
+    engine: Engine, firms: dict[str, int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_organizations(engine, dry_run=True) == 0
+    assert "    ACME : filled website" in capsys.readouterr().out
+    with Session(engine) as session:
+        assert session.get_one(Organization, firms["ACME "]).website == ""
+    assert {state for state, *_ in became(engine, "TbOrganization").values()} == {LEGACY_LANDED}

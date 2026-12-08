@@ -24,7 +24,6 @@ dev = [
 	"alembic",
 	"chess",
 	# reads the old MySQL database (scripts/import_mysql.py, plan.md); MIT
-	"pillow",
 	"pymysql",
 	"pyrefly",
 	"pytest",
@@ -34,7 +33,6 @@ dev = [
 	"types-PyYAML",
 	"types-WebTest",
 	"types-requests",
-	"vtracer",
 	"webtest",
 ]
 

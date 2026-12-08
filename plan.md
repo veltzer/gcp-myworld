@@ -288,13 +288,33 @@ landed rows into rows of real tables.
 - Fill only what is empty: website, remark, `from_date`. The three flags
   (taught at, consulted for, certified by) become the user's relation
   types, added where missing.
-- Logos (`TbImage`, 104 rows): the original of each becomes an `images`
-  row. It becomes the organization's logo only where there is none; an
-  organization that has a logo keeps it. The small and large renditions
-  were made from the original; they stay in the bucket and in the landed
-  row (see *Open questions*).
+- Logos (`TbImage`, 104 rows): our logos are SVG and the old ones are
+  bitmaps. An organization that has a logo keeps it, and the old one is
+  *merged* into it. Where there is none, the old original is traced into
+  an SVG by the convention of `doc/logos.md` and becomes the logo. The
+  originals and the small and large renditions made from them stay in the
+  bucket and in the landed row (see *Open questions*).
 - Check done: 111 rows in a state, and no existing organization changed
   except in empty fields (the dry run lists every field it would fill).
+
+**Done on 2026-12-08.**
+
+- `scripts/import_mysql.py --organizations` works from the landed rows.
+  An old organization is found by the old id our row keeps in `details`,
+  then by its slug, then by its name; one that is none of ours stops the
+  stage. 109 were merged into organizations, and two that are
+  certifications (ids 100 and 105) into the certifications they are.
+- No field was filled: every organization had its website, remark, old
+  address and date already (the blog's import brought them). An
+  organization that says what it was to the user keeps that: Hinbit,
+  Interbit, Ness and John Bryce are a "Training provider" where the old
+  flags say taught at or certified by, and Regard keeps its longer
+  remark. The run says each such difference.
+- Logos: the 104 old ones are bitmaps, and ours are SVG. Each was merged
+  into the logo its organization has. An organization with no logo would
+  have its old one wait, landed, to be traced into an SVG by the
+  convention of `doc/logos.md`; there is none (decided on 2026-12-08:
+  trace only where an organization has no logo).
 
 ### Stage 5: people
 
@@ -555,6 +575,9 @@ Settled by the user on 2026-12-07:
   watch into a reference to `locations`.
 - **The archive is not committed to git.** The dump of stage 0 goes into
   no repository; it is kept in the project's private bucket.
+- **Logos are SVG** (2026-12-08). An old bitmap logo is traced into an
+  SVG, by our convention, only where an organization has no logo; no
+  logo there is is replaced.
 - **The old languages get no table** (2026-12-08). The 12 that are
   languages of ours are merged into `languages`; the other 474 stay as
   landed rows.

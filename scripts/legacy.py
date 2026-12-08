@@ -46,6 +46,7 @@ from myworld.models import (
     RATING_MAX,
     RATING_MIN,
     ROLE_ADMIN,
+    Certification,
     CreditRole,
     EvidenceKind,
     ExternalKind,
@@ -53,6 +54,8 @@ from myworld.models import (
     Language,
     LegacyRow,
     LegacyTable,
+    Organization,
+    RelationType,
     User,
 )
 
@@ -235,6 +238,8 @@ class Run:
     owner: User
     source: Source
     dry_run: bool = False
+    # what a stage has to say of single rows: what it filled, what it found otherwise than the old database has it
+    notes: list[str] = field(default_factory=list)
 
 
 def keep_images(run: Run, table: str, row: dict[str, Any], named: set[str]) -> int:
@@ -479,6 +484,147 @@ def reference(run: Run) -> dict[str, int]:
             counts["kinds of work kept as landed"] += 1
         else:
             counts["kinds of work left for the end"] += 1
+    session.flush()
+    return counts
+
+
+# ─── stage 4: organizations and logos ────────────────────────────────────────
+
+# what an old organization was to the user, a flag each: the relation type of ours it is
+ORGANIZATION_FLAGS = (("funcTeaching", "Teaching"), ("funcConsulting", "Consulting"), ("funcCertification", "Certification"))
+
+# an old organization that is no organization but a certification of ours, matched by hand: its old id -> the certification's name
+CERTIFICATIONS_BY_HAND = {
+    100: "AWS Certified Instructor: Architecting on AWS",
+    105: "AWS Certified Solutions Architect - Associate",
+}
+
+
+def fill_organization(run: Run, organization: Organization, old: dict[str, Any], relation_types: dict[str, RelationType]) -> int:
+    """
+    Give an organization of ours what the old one has and it lacks, and
+    nothing else: the website and the remark when it has none, and in its
+    details the old id, slug, address and date. What it was to the user
+    (the three flags) is given only to one that says nothing of that; one
+    that does is left as it is, and what differs is noted. How many fields
+    were filled.
+    """
+    filled: list[str] = []
+    if old["url"] and not organization.website:
+        organization.website = old["url"]
+        filled.append("website")
+    if old["remark"] and not organization.remark:
+        organization.remark = old["remark"]
+        filled.append("remark")
+    elif old["remark"] and old["remark"] != organization.remark:
+        run.notes.append(f"{organization.name}: its remark is kept, the old one is {old['remark']!r}")
+    details = dict(organization.details)
+    for key, value in (("id", old["id"]), ("slug", old["slug"]), ("old_url", old["url"]), ("from_date", old["fromDate"])):
+        if value and key not in details:
+            details[key] = value
+            filled.append(f"details.{key}")
+    if details != organization.details:
+        organization.details = details
+    wanted = [name for flag, name in ORGANIZATION_FLAGS if old[flag]]
+    have = {relation.name for relation in organization.relations}
+    if wanted and not have:
+        for name in wanted:
+            if name not in relation_types:
+                relation_types[name] = RelationType(owner_id=run.owner.id, name=name)
+                run.session.add(relation_types[name])
+            organization.relations.append(relation_types[name])
+            filled.append(f"relation {name}")
+    elif set(wanted) - have:
+        lacking = ", ".join(name for name in wanted if name not in have)
+        run.notes.append(
+            f"{organization.name}: its relations ({', '.join(sorted(have))}) are kept, the old database also says {lacking}"
+        )
+    if filled:
+        run.notes.append(f"{organization.name}: filled {', '.join(filled)}")
+    return len(filled)
+
+
+def logo_homes(run: Run) -> dict[int, list[Organization]]:
+    """The organizations of ours each old logo was the logo of, by what became of the old organizations: old image id -> them."""
+    session = run.session
+    homes: dict[int, list[Organization]] = {}
+    rows = session.scalars(
+        select(LegacyRow)
+        .where(LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == "TbOrganization", LegacyRow.state == LEGACY_MERGED)
+        .order_by(LegacyRow.source_id)
+    )
+    for row in rows:
+        organization: Organization | None = None
+        if row.target_table == Organization.__tablename__:
+            organization = session.get(Organization, row.target_id)
+        elif row.target_table == Certification.__tablename__:
+            certification = session.get(Certification, row.target_id)
+            organization = certification.organization if certification else None
+        if organization is not None and organization not in homes.setdefault(row.data["imageId"], []):
+            homes[row.data["imageId"]].append(organization)
+    return homes
+
+
+def organizations(run: Run) -> dict[str, int]:
+    """
+    Stage 4 of the plan: organizations and logos. An old organization is
+    one of ours, found by the old id our row keeps (details), then by its
+    slug, then by its name; it is merged into it, and ours gets only what
+    it lacks (fill_organization). One that is a certification of ours is
+    merged into that. One that is neither stops the stage: it is matched
+    by hand first. An old logo is a bitmap, and ours are SVG: it is merged
+    into the logo its organization has. One whose organization has no logo
+    waits, landed, to be traced into an SVG (doc/logos.md).
+    """
+    session, owner = run.session, run.owner
+    ours = list(session.scalars(select(Organization).where(Organization.owner_id == owner.id).order_by(Organization.id)))
+    by_id = {organization.details["id"]: organization for organization in ours if "id" in organization.details}
+    by_slug = {organization.details["slug"]: organization for organization in ours if "slug" in organization.details}
+    by_name = {organization.name.strip().casefold(): organization for organization in ours}
+    relation_types = {kind.name: kind for kind in session.scalars(select(RelationType).where(RelationType.owner_id == owner.id))}
+    counts = {
+        "organizations merged": 0,
+        "certifications merged": 0,
+        "fields filled": 0,
+        "logos merged": 0,
+        "logos waiting to be traced": 0,
+    }
+    for row in waiting(run, "TbOrganization"):
+        old = row.data
+        if row.source_id in CERTIFICATIONS_BY_HAND:
+            name = CERTIFICATIONS_BY_HAND[row.source_id]
+            certification = session.scalars(
+                select(Certification).where(Certification.owner_id == owner.id, Certification.name == name)
+            ).first()
+            if certification is None:
+                raise LegacyError(
+                    f"TbOrganization {row.source_id} ({old['name']}) is the certification {name}, and there is no such certification"
+                )
+            settle(row, LEGACY_MERGED, Certification.__tablename__, certification.id)
+            counts["certifications merged"] += 1
+            continue
+        found = by_id.get(old["id"]) or by_slug.get(old["slug"]) or by_name.get(old["name"].strip().casefold())
+        if found is None:
+            raise LegacyError(
+                f"TbOrganization {row.source_id} ({old['name']}) is none of the organizations here: match it by hand first"
+            )
+        counts["fields filled"] += fill_organization(run, found, old, relation_types)
+        settle(row, LEGACY_MERGED, Organization.__tablename__, found.id)
+        counts["organizations merged"] += 1
+    session.flush()
+    homes = logo_homes(run)
+    for row in waiting(run, "TbImage"):
+        of = homes.get(row.source_id, [])
+        with_logo = next((organization for organization in of if organization.image_id is not None), None)
+        if with_logo is not None:
+            settle(row, LEGACY_MERGED, Image.__tablename__, with_logo.image_id)
+            counts["logos merged"] += 1
+        elif of:
+            run.notes.append(f"{of[0].name} has no logo: the old one ({row.data['name']}) waits to be traced into an SVG")
+            counts["logos waiting to be traced"] += 1
+        else:
+            settle(row, LEGACY_KEPT)
+            counts["logos of no organization kept as landed"] = counts.get("logos of no organization kept as landed", 0) + 1
     session.flush()
     return counts
 

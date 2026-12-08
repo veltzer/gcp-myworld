@@ -6,6 +6,7 @@ Bring the old MySQL database into My World, for one user, in stages (plan.md).
   scripts/import_mysql.py --email me@example.com                 only say what the old database has and what is here
   scripts/import_mysql.py --email me@example.com --land          land every table and row, as it is (stage 2)
   scripts/import_mysql.py --email me@example.com --reference     the reference lists, from what landed (stage 3)
+  scripts/import_mysql.py --email me@example.com --organizations organizations and logos, from what landed (stage 4)
   scripts/import_mysql.py --email me@example.com --dry-run ...   do it all and say what was done, then roll it back
 
 Every row of the old database lands first, as it was (legacy_rows), and is
@@ -59,7 +60,19 @@ STAGES: tuple[Stage, ...] = (
         "stage 3: the reference lists: kinds of id on other sites, credit roles, ways of knowing, languages, ratings, kinds of work",
         legacy.reference,
     ),
+    Stage(
+        "organizations",
+        "stage 4: organizations and logos: each old organization is merged into the one here, which gets only what it lacks",
+        legacy.organizations,
+    ),
 )
+
+
+def _done(stage: Stage, run: legacy.Run) -> tuple[dict[str, int], list[str]]:
+    """Do a stage: what it counted, and what it has to say of single rows."""
+    run.notes.clear()
+    counts = stage.run(run)
+    return counts, list(run.notes)
 
 
 def import_mysql(engine: Engine, source: legacy.Source, email: str, stages: Sequence[Stage], *, dry_run: bool) -> int:
@@ -68,7 +81,7 @@ def import_mysql(engine: Engine, source: legacy.Source, email: str, stages: Sequ
         try:
             owner = legacy.find_owner(session, email)
             run = legacy.Run(session, owner, source, dry_run=dry_run)
-            done = [(stage, stage.run(run)) for stage in stages]
+            done = [(stage, *_done(stage, run)) for stage in stages]
             session.flush()
             whole = legacy.total(legacy.tallies(session, owner, source))
         except (legacy.LegacyError, storage.StorageError) as e:
@@ -80,8 +93,10 @@ def import_mysql(engine: Engine, source: legacy.Source, email: str, stages: Sequ
         else:
             session.commit()
     print(f"{source.describe()} into {engine.url.render_as_string(hide_password=True)}, for {who}")
-    for stage, counts in done:
+    for stage, counts, notes in done:
         print(f"--{stage.flag}: {', '.join(f'{count:,} {what}' for what, count in counts.items()) or 'nothing to do'}")
+        for note in notes:
+            print(f"    {note}")
     if not done:
         print(f"no stage was asked for, so nothing was changed. The stages: {', '.join('--' + stage.flag for stage in STAGES)}")
     print(f"{whole.table}, {legacy.summary(whole)}{' (dry run: rolled back)' if dry_run and done else ''}")
