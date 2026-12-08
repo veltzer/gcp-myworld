@@ -5,6 +5,7 @@ it talks to.
 
 import os
 import re
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import flask
@@ -12,7 +13,7 @@ import requests
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from myworld import auth, languages, movies, pictures, world
+from myworld import assets, auth, languages, movies, pictures, world
 from myworld.api import ApiError, json_body, opt_date, opt_int, owned_list, text
 from myworld.models import (
     DEFAULT_LANGUAGE,
@@ -50,13 +51,18 @@ STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file
 
 def _page(name: str) -> werkzeug.Response:
     """
-    A page of html/, which the browser asks for again every time: its
-    scripts are no-cache, so a page kept from before a deploy would run the
-    new scripts against the old markup (a form they look for not there).
+    A page of html/, which the browser asks for again every time: it names
+    its scripts by their versions (assets.py), which are kept for a year, so
+    a page kept from before a deploy would run old scripts against the new
+    markup, or new ones against the old.
     """
-    response = flask.send_from_directory(HTML_DIR, name)
-    response.headers["Cache-Control"] = "no-cache"
-    return response
+    return flask.Response(_html(name), mimetype="text/html", headers={"Cache-Control": "no-cache"})
+
+
+def _html(name: str) -> str:
+    """A page of html/, its scripts and stylesheet at their versioned addresses (assets.py)."""
+    site_assets: assets.Assets = flask.current_app.config["ASSETS"]
+    return site_assets.page(Path(HTML_DIR) / name)
 
 
 @bp.route("/", methods=["GET"])
@@ -67,8 +73,7 @@ def index() -> werkzeug.Response:
     # (behind Cloud Run's proxy the scheme is in X-Forwarded-Proto)
     scheme = flask.request.headers.get("X-Forwarded-Proto", flask.request.scheme).split(",")[0].strip()
     origin = f"{scheme}://{flask.request.host}"
-    with open(os.path.join(HTML_DIR, "index.html"), encoding="utf-8") as f:
-        page = f.read().replace("__ORIGIN__", origin)
+    page = _html("index.html").replace("__ORIGIN__", origin)
     return flask.Response(page, mimetype="text/html", headers={"Cache-Control": "no-cache"})
 
 

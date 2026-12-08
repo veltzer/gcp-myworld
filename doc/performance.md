@@ -44,6 +44,24 @@ still gets a 304. The slowest lists left are chess games (4.7 s), YouTube
 videos (2.1 s) and the counts (1.9 s); their time goes into making large
 answers, not into statements.
 
+## Done: scripts kept a year, and preloaded
+
+A page names its scripts and stylesheet at versioned addresses
+(`/static/js/cards.js?v=<the first 12 hex digits of its SHA-256>`), which
+are served `immutable` for a year: a deploy that changes a file changes
+its address, and the page, asked for again every time, names the new one.
+An import map sends the plain module names the scripts import each other
+by to the versioned addresses, so the modules need no build step, and a
+`modulepreload` link for every module has the browser fetch them all at
+once instead of one level of imports at a time (`src/myworld/assets.py`).
+With the cache filled, a load asks for the page and its data only; on a
+first visit the four levels of imports become one round of parallel
+requests.
+
+Bundling the modules into one file (esbuild) was left out: with every
+module preloaded over HTTP/2 it would save one round trip on a first visit
+and nothing on later ones, for a Node build step in the Docker image.
+
 ## How it is measured
 
 - **In the browser:** Chrome loaded the live site once with an empty
@@ -129,16 +147,12 @@ The twelve slowest of the 47 lists, median of three:
 
 | Option | What it fixes | Estimated gain | Cost and risk |
 | --- | --- | --- | --- |
-| Fingerprinted script names with long caching (`cards.3f9a.js`, kept a year) | 39 revalidations on every load | About 1.0 s on every load | Medium: the build renames the files and rewrites the imports |
-| Bundle the scripts into one file at build time (esbuild) | The import chain on a first visit | About 3 s on a first visit, about 1 s with a filled cache | Medium: a build step and a source map; overlaps with the above |
-| Preload the module tree (`<link rel="modulepreload">` for every script) | The four-level chain | Most of the chain on a first visit | Very small; the list is kept up to date, or generated |
 | Send less per list: leave out heavy fields (a game's move text, long descriptions) and fetch them when a card opens | Chess, YouTube, podcast episodes, film watches | Chess 4.7 MB gzipped to well under 1 MB | Medium: the dialogs fetch the full row |
 | Page on the server (send 100 rows, sort and filter in SQL) | Lists that keep growing | Large for the biggest lists | Large: sorting, filters, search and counts move to the server |
 | Make the counts in one statement, or keep them as rows change | 2 s for `/api/stats` | Counts appear about 2 s sooner | Small for one statement |
 | Keep one instance warm (`--min-instances 1`) | Cold starts after a pause | A container's start, on the first visit after a pause | Costs money every month |
 | A larger Cloud SQL tier than `db-f1-micro` | A shared, throttled database CPU | Unknown; measure again first | Costs money every month |
 
-Suggested next: the script loading (fingerprinting or bundling, with
-preload), then trimming the heavy lists. Server-side paging and paid
+Suggested next: trimming the heavy lists. Server-side paging and paid
 capacity can wait until those are measured again with
 `scripts/time_api.py`.

@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from myworld import (
     admin,
+    assets,
     audible,
     auth,
     dump,
@@ -104,9 +105,10 @@ def mailer() -> verification.Mailer:
 # the diagram it draws. Pictures
 # come from anywhere over https: map tiles, film posters, video thumbnails
 # and the covers of catalogues, besides the user's own.
+# {import_map}: the hash of the pages' import map, an inline script (assets.Assets)
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; "
-    "script-src 'self' https://accounts.google.com/gsi/client https://cdnjs.cloudflare.com; "
+    "script-src 'self' https://accounts.google.com/gsi/client https://cdnjs.cloudflare.com {import_map}; "
     "style-src 'self' https://accounts.google.com/gsi/style https://cdnjs.cloudflare.com 'unsafe-inline'; "
     "frame-src https://accounts.google.com/gsi/; "
     "connect-src 'self' https://accounts.google.com/gsi/; "
@@ -207,6 +209,17 @@ def create_app(engine: Engine | None = None, mail: verification.Mailer | None = 
                 response.set_etag(etag, weak=True)
         return response
 
+    # the scripts and the stylesheet, named by their content (assets.py)
+    app.config["ASSETS"] = site_assets = assets.Assets()
+    policy = CONTENT_SECURITY_POLICY.replace("{import_map}", site_assets.csp_hash)
+
+    @app.after_request
+    def keep_versioned_files(response: flask.Response) -> flask.Response:
+        # a file asked for at its versioned address is kept for a year: a new version is a new address
+        if response.status_code in (200, 304) and site_assets.is_current(flask.request.path, flask.request.args.get("v")):
+            response.headers["Cache-Control"] = assets.IMMUTABLE
+        return response
+
     @app.after_request
     def security_headers(response: flask.Response) -> flask.Response:
         """
@@ -217,7 +230,7 @@ def create_app(engine: Engine | None = None, mail: verification.Mailer | None = 
         """
         headers = response.headers
         if response.mimetype == "text/html":
-            headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+            headers.setdefault("Content-Security-Policy", policy)
         headers.setdefault("X-Frame-Options", "DENY")
         headers.setdefault("X-Content-Type-Options", "nosniff")
         headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
