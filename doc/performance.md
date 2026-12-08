@@ -58,6 +58,14 @@ With the cache filled, a load asks for the page and its data only; on a
 first visit the four levels of imports become one round of parallel
 requests.
 
+Measured on the live site in Chrome (`f4b97c0`), against 4.3 s and 1.3 s
+before:
+
+| Load | Scripts ready (`DOMContentLoaded`) | Script requests |
+| --- | --- | --- |
+| First visit | 1.8 s | 33, in parallel, 136 kB gzipped |
+| Cache filled | 0.28 s | none |
+
 Bundling the modules into one file (esbuild) was left out: with every
 module preloaded over HTTP/2 it would save one round trip on a first visit
 and nothing on later ones, for a Node build step in the Docker image.
