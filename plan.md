@@ -2,10 +2,10 @@
 
 A plan for bringing everything in the old local MySQL database `myworld`
 (MySQL 8.4, 47 tables, last written in May 2019) into My World, in stages,
-without losing any of it. Stages 0 to 9 are done: every row of the old database is in My World,
-as it was, and the reference lists, organizations, people, locations,
-films, YouTube clips and audio courses are merged into tables of their
-own. Stage 10 is next.
+without losing any of it. Stages 0 to 10 are done: every row of the old
+database is in My World, as it was, and the reference lists,
+organizations, people, locations, films, YouTube clips, audio courses and
+audio books are merged into tables of their own. Stage 11 is next.
 
 ## What "nothing lost" means
 
@@ -563,6 +563,32 @@ The largest stage: 4,722 films with 5,950 viewings.
   ones repeated; each distinct one is imported, and its repeats are
   *merged* into it.
 - Check done: the audio books, and all of `TbWkWorkChapter`, in a state.
+
+**Done on 2026-12-08.**
+
+- `scripts/import_mysql.py --books`, run in the ops job (migration 0055
+  first).
+- Each of the 47 was heard once, so the rule of one listen per version
+  held and was not relaxed; the stage stops on a version heard here on
+  another day, and none was.
+- 11 books were here (by Goodreads id or title; the dry run named each,
+  and each is the same book by the same author), 36 were added, shared.
+  Each got an MP3 version (47): length, size, parts, language, narrators.
+- 72 credits: author, translator and publisher of the book
+  (`credits.audio_book_id`), narrator and producer of the version
+  (`credits.audio_book_version_id`); the authors' names fill the book's
+  authors where it had none.
+- 10 ids merged (Goodreads ids into `goodreads_id`, Audible ids into the
+  ASIN of the book's Audible version); 41 other ids into
+  `external_ids.audio_book_id`.
+- The 11,504 chapter rows are 1,370 files of the versions in
+  `media_files`, the 10,134 repeats merged into them. The 3,893 chapter
+  rows of the works of stage 14 wait with them.
+- 47 listens, finished on the old day, with where, on what, the language
+  and when started; 47 reviews as the rating and review of the user's
+  book (`audio_books_heard`) with `reviewed_utcz`; none differed from one
+  here.
+- A second run changes nothing.
 
 ### Stage 11: books and articles
 
