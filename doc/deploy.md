@@ -806,6 +806,13 @@ a person is written with `type_ids`, a list.
   `checks.md`.
 - `GET /api/schema` (admins only): every table as the database reports
   it, with row counts and drift from the code's models; see `schema.md`.
+- `GET /api/admin/legacy` (admins only): the old MySQL tables of the
+  admin asking, as they landed (`plan.md`): each with how it was defined
+  there, how many rows it had and how many are here in each state.
+  `GET /api/admin/legacy/<table>?page=N` has its rows, 100 to a page, in
+  the order of their ids there: the id, the state, the row of ours it
+  became, and every column as it was. A blob says its hash, size and
+  type, and the address its bytes are fetched from.
 - `GET /api/importers`, `POST /api/importers/<name>/runs`,
   `GET /api/import-runs`: the importers and running them, the user's own
   runs; and `/youtube/connect`, `/youtube/disconnect`, `/youtube/status`,
@@ -1080,8 +1087,12 @@ The Imports page and its API are in `imports.md`.
   account (My World's device's sealed tokens), and `import_runs`, each run of an
   importer (see `imports.md`).
     - `legacy_rows`: the rows of the old MySQL database as they were,
-  each with what became of it (`plan.md`; `scripts/import_mysql.py`
-  lands them, `scripts/check_mysql_import.py` counts them).
+  each with what became of it, and `legacy_tables`: its tables, each
+  with how it was defined and how many rows it had (`plan.md`;
+  `scripts/import_mysql.py --land` lands them,
+  `scripts/check_mysql_import.py` counts them and compares them with
+  the old database). The bytes of a blob are an image of the bucket,
+  named by an `images` row called `mysql-<table>-<id>-<column>`.
     - the user's own enumerations: `organization_types`, `person_types`,
   `relation_types`, `person_relation_types`, `devices`.
     - `person_relations`: one person's relation to another (`person_id`

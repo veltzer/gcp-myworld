@@ -4,7 +4,7 @@
 Bring the old MySQL database into My World, for one user, in stages (plan.md).
 
   scripts/import_mysql.py --email me@example.com                 only say what the old database has and what is here
-  scripts/import_mysql.py --email me@example.com --STAGE ...     do these stages, in the order of the plan
+  scripts/import_mysql.py --email me@example.com --land          land every table and row, as it is (stage 2)
   scripts/import_mysql.py --email me@example.com --dry-run ...   do it all and say what was done, then roll it back
 
 Every row of the old database lands first, as it was (legacy_rows), and is
@@ -15,8 +15,9 @@ again. The old database is only read.
 
 The old database is the local MySQL one (--mysql-socket, --mysql-user,
 --mysql-database), read as the user running this. The database written is
-DATABASE_URL (default: the local sqlite file); for Cloud SQL run it through
-the proxy: scripts/with_cloud_db.sh scripts/import_mysql.py ...
+DATABASE_URL (default: the local sqlite file), and the images go to the
+store that goes with it; for the live site run it through
+scripts/with_cloud.sh scripts/import_mysql.py ...
 """
 
 import argparse
@@ -31,14 +32,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from sqlalchemy.orm import Session
 
 import legacy
+from myworld import storage
 from myworld.models import make_engine
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from sqlalchemy.engine import Engine
-
-    from myworld.models import User
 
 
 @dataclass(frozen=True)
@@ -47,11 +47,13 @@ class Stage:
 
     flag: str
     what: str
-    run: Callable[[Session, User, legacy.Source], dict[str, int]]
+    run: Callable[[legacy.Run], dict[str, int]]
 
 
-# the stages there are, in the order they are done in. None is written yet: stage 2 of the plan is the first
-STAGES: tuple[Stage, ...] = ()
+# the stages there are, in the order they are done in
+STAGES: tuple[Stage, ...] = (
+    Stage("land", "stage 2: land every table and every row of the old database, as it is; its blobs become images", legacy.land),
+)
 
 
 def import_mysql(engine: Engine, source: legacy.Source, email: str, stages: Sequence[Stage], *, dry_run: bool) -> int:
@@ -59,10 +61,11 @@ def import_mysql(engine: Engine, source: legacy.Source, email: str, stages: Sequ
     with Session(engine) as session:
         try:
             owner = legacy.find_owner(session, email)
-            done = [(stage, stage.run(session, owner, source)) for stage in stages]
+            run = legacy.Run(session, owner, source, dry_run=dry_run)
+            done = [(stage, stage.run(run)) for stage in stages]
             session.flush()
             whole = legacy.total(legacy.tallies(session, owner, source))
-        except legacy.LegacyError as e:
+        except (legacy.LegacyError, storage.StorageError) as e:
             print(f"import_mysql: {e}", file=sys.stderr)
             return 1
         who = f"{owner.email} (account {owner.id})"
@@ -74,7 +77,7 @@ def import_mysql(engine: Engine, source: legacy.Source, email: str, stages: Sequ
     for stage, counts in done:
         print(f"--{stage.flag}: {', '.join(f'{count:,} {what}' for what, count in counts.items()) or 'nothing to do'}")
     if not done:
-        print(f"no stage was asked for, so nothing was changed. The stages: {', '.join('--' + stage.flag for stage in STAGES) or 'none is written yet'}")
+        print(f"no stage was asked for, so nothing was changed. The stages: {', '.join('--' + stage.flag for stage in STAGES)}")
     print(f"{whole.table}, {legacy.summary(whole)}{' (dry run: rolled back)' if dry_run and done else ''}")
     return 0
 

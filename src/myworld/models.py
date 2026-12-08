@@ -2241,7 +2241,9 @@ class LegacyRow(Base):
     """
     A row of the old MySQL database (plan.md), as it was: the table it was
     in (source_table), its id there (source_id) and all its columns (data),
-    values unchanged. Landed by scripts/import_mysql.py before anything is
+    values unchanged, but for a blob, whose bytes are an image of the store
+    (myworld.storage) and which is here as what names them: its hash, its
+    size and its type. Landed by scripts/import_mysql.py before anything is
     read out of it, so nothing of the old database is lost whatever becomes
     of the rest of the import. A row is here once, by its table and id, so
     landing again adds nothing.
@@ -2265,6 +2267,24 @@ class LegacyRow(Base):
     state: Mapped[str] = mapped_column(String(10), nullable=False, default=LEGACY_LANDED)
     target_table: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     target_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class LegacyTable(Base):
+    """
+    A table of the old MySQL database (plan.md): its name, how it was
+    defined there (definition: what SHOW CREATE TABLE said, every column
+    with its type) and how many rows it had when it was landed (rows). A
+    table that had no rows is here too, so it is known to have been empty
+    and not forgotten. Its rows are in legacy_rows (LegacyRow).
+    """
+    __tablename__ = "legacy_tables"
+    __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_legacy_table_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    definition: Mapped[str] = mapped_column(Text, nullable=False)
+    rows: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 def database_url() -> str:
@@ -2299,7 +2319,7 @@ def make_engine(url: str | None = None) -> Engine:
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0045"
+SCHEMA_REVISION = "0046"
 
 
 def prepare_schema(engine: Engine) -> None:

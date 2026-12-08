@@ -1,8 +1,8 @@
 """
 What only an admin may do: run the checks over the whole database (see
 checks/), see the structure of the database as the database itself
-reports it, and see every account and give or take the admin
-role. Regular accounts are users; an admin can make another account an
+reports it, see the rows of their old MySQL database as they landed, and
+see every account and give or take the admin role. Regular accounts are users; an admin can make another account an
 admin, and so delegate, or turn an admin back into a user, but the last
 admin always stays one, so the site is never left without.
 """
@@ -14,9 +14,9 @@ import sqlalchemy
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
-from myworld import auth, checks
+from myworld import auth, checks, storage
 from myworld.api import ApiError, json_body
-from myworld.models import ROLE_ADMIN, ROLES, Base, DisabledCheck, User
+from myworld.models import LEGACY_STATES, ROLE_ADMIN, ROLES, Base, DisabledCheck, LegacyRow, LegacyTable, User
 
 bp = flask.Blueprint("admin", __name__)
 
@@ -204,4 +204,77 @@ def api_schema() -> flask.Response:
         "tables": tables,
         # tables the code has that the database does not: a migration (scripts/migrate.sh) still to run
         "missing": sorted(set(Base.metadata.tables) - set(names)),
+    })
+
+
+# ─── the old MySQL database, as it landed ────────────────────────────────────
+#
+# What scripts/import_mysql.py --land brought (plan.md): the admin's own old
+# tables and their rows, to be seen before they have pages of their own.
+
+# how many landed rows a page has
+LEGACY_PAGE = 100
+
+
+def _legacy_value(value: Any) -> Any:
+    """ A landed value as it is shown: a blob, which landed as what names its bytes, also says where they are fetched from. """
+    if isinstance(value, dict) and "sha256" in value:
+        return {**value, "address": storage.current().address + storage.name_of(value["sha256"], value["content_type"])}
+    return value
+
+
+@bp.route("/api/admin/legacy", methods=["GET"])
+@auth.admin_required
+def api_legacy() -> flask.Response:
+    """ The old tables of the signed-in admin: each with how it was defined, how many rows it had and how many are here in each state. """
+    db = flask.g.db
+    me = flask.g.user.id
+    states: dict[str, dict[str, int]] = {}
+    for table, state, count in db.execute(
+        select(LegacyRow.source_table, LegacyRow.state, func.count()).where(LegacyRow.owner_id == me).group_by(LegacyRow.source_table, LegacyRow.state)
+    ):
+        states.setdefault(table, dict.fromkeys(LEGACY_STATES, 0))[state] = count
+    tables = db.scalars(select(LegacyTable).where(LegacyTable.owner_id == me).order_by(LegacyTable.name)).all()
+    return flask.jsonify({
+        "tables": [
+            {"name": table.name, "rows": table.rows, "definition": table.definition, "states": states.get(table.name, dict.fromkeys(LEGACY_STATES, 0))}
+            for table in tables
+        ],
+        "rows": sum(table.rows for table in tables),
+        "page_size": LEGACY_PAGE,
+    })
+
+
+@bp.route("/api/admin/legacy/<name>", methods=["GET"])
+@auth.admin_required
+def api_legacy_rows(name: str) -> flask.Response:
+    """ The landed rows of one old table of the signed-in admin, in the order of their ids, a page at a time (?page=, from 1). """
+    db = flask.g.db
+    me = flask.g.user.id
+    if db.scalar(select(LegacyTable.id).where(LegacyTable.owner_id == me, LegacyTable.name == name)) is None:
+        raise ApiError(404, f"no old table called {name}")
+    try:
+        page = int(flask.request.args.get("page", "1"))
+    except ValueError as e:
+        raise ApiError(400, "page: a number, from 1") from e
+    if page < 1:
+        raise ApiError(400, "page: a number, from 1")
+    mine = (LegacyRow.owner_id == me, LegacyRow.source_table == name)
+    total = db.scalar(select(func.count()).select_from(LegacyRow).where(*mine)) or 0
+    rows = db.scalars(select(LegacyRow).where(*mine).order_by(LegacyRow.source_id).offset((page - 1) * LEGACY_PAGE).limit(LEGACY_PAGE)).all()
+    return flask.jsonify({
+        "table": name,
+        "total": total,
+        "page": page,
+        "pages": max(1, -(-total // LEGACY_PAGE)),
+        "rows": [
+            {
+                "source_id": row.source_id,
+                "state": row.state,
+                "target_table": row.target_table,
+                "target_id": row.target_id,
+                "data": {column: _legacy_value(value) for column, value in row.data.items()},
+            }
+            for row in rows
+        ],
     })
