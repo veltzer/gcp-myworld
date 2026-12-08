@@ -1234,6 +1234,42 @@ watch was). `scripts/import_mysql.py --films` (stage 7 of `plan.md`)
 fills all of it from the rows that landed; only an admin runs it, films
 being shared.
 
+## Clips, audio courses and audio books of the old database (migrations 0054 and 0055)
+
+All adds: migrate, then deploy. A YouTube video watched again is another
+row, so a video is no longer once per account (its unique constraint is a
+plain index now); a video gets who watched it with the user
+(`youtube_video_companions`), when its review was written, its language
+and a remark. An audio course gets how long it runs, its bytes and parts,
+its language and when its review was written, its files (`media_files`),
+its ids on other sites (`external_ids.audio_course_id`) and who made it: a
+credit can be an organization's (`credits.organization_id`; `person_id`
+is no longer required) and of an audio course. 0055 does the same for
+audio books: a version's bytes and language, a listen's language and
+remark, credits of a book (author, translator, publisher) or of a version
+(narrator, producer), ids and files. `scripts/import_mysql.py --youtube`,
+`--courses` and `--books` (stages 8 to 10 of `plan.md`) fill them.
+
+## Books, the activity log and the smaller sets of the old database (migrations 0056 to 0058)
+
+All adds: migrate, then deploy. 0056: a work of the library gets its
+page on the web (an article's address), a reading where and on what it
+was read (`location_id`, `device_id`), and an id on another site can be
+of a work of the library. 0057: `activities` and `activity_log`, each time
+one was done (the Activities page). 0058: `music_plays`, `taught_courses`,
+`graphs` and `graph_points`, `colors`, `calendars` and `backups`, a page
+each. `scripts/import_mysql.py --library`, `--activities` and `--smaller`
+(stages 11 to 13) fill them.
+
+## Talks and video courses (migration 0059)
+
+All adds: migrate, then deploy. `audio_courses.video` marks a course that
+was watched, not heard; `talks` (the Talks page) holds a TED or
+conference talk, a lecture, a show or an essay heard, with its credits
+(`credits.talk_id`), ids on other sites (`external_ids.talk_id`) and
+files (`media_files.talk_id`). `scripts/import_mysql.py --last` (stage 14)
+fills them.
+
 ## Heavy work on the live database: the ops job
 
 Anything that makes many statements against the live database (an import,

@@ -496,6 +496,50 @@ Nothing needs setting up: there is no client to register with Amazon.
 - `GET /audible/status`: whether the user connected Audible, the account's
   name and the store.
 
+## The old MySQL database (scripts, an admin's)
+
+The old database of the site's first owner (`myworld` in MySQL, 47
+tables, 87,744 rows) was brought in once, in the stages of `plan.md`, by
+scripts run from a shell rather than from this page, as it is read from a
+MySQL server on one machine:
+
+- `scripts/import_mysql.py --land` copies every table and row as it is
+  into `legacy_rows` and `legacy_tables` (the blobs into the image
+  store), and the later stages (`--reference`, `--organizations`,
+  `--people`, `--locations`, `--films`, `--youtube`, `--courses`,
+  `--books`, `--library`, `--activities`, `--smaller`, `--last`) turn
+  each landed row into rows of our own tables. Each row records what it
+  became: imported (a new row of ours), merged (into one that was there,
+  which gets only what it lacked) or kept (as it landed, for good: the one
+  empty tag group). A stage keeps ids, never changes what was typed in the
+  app, and may be run again: a second full run changes nothing. With
+  `--landed` it reads the landed rows instead of MySQL, which is how it
+  runs in the ops job (`scripts/cloud_run.sh`).
+- `scripts/check_mysql_import.py` compares MySQL (or, `--landed`, the
+  landed rows) with what is here, table by table, and says how many rows
+  are in which state: "whole" when every row is accounted for.
+- `scripts/reconcile_mysql.py` checks the result against the old
+  database: that what every row became is here, that the totals agree
+  (works and viewings per type, ratings, reviews word for word, credits per
+  role, ids per site, viewings per person, activity entries), and twenty
+  works picked at random field by field.
+
+After the import, these scripts filled in what the old database never had
+(stage 16), each only what is empty:
+
+- `scripts/fetch_film_details.py --email ADMIN`: a film's year, directors
+  and Wikidata item from Wikidata, its TMDB id and poster from The Movie
+  Database (run in the ops job, which has the TMDB key and the bucket).
+- `scripts/fetch_book_details.py --ids-only`: a book's ISBN and Open
+  Library work (without `--ids-only` also its year, which Open Library
+  often gives as an edition's).
+- `scripts/fetch_pictures.py --only people|devices`: a photo from
+  Wikipedia of each person with a profession and of each device.
+- `scripts/geocode.py`: coordinates of places and of organizations with an
+  address.
+
+What they could not find is on the Checks page.
+
 ## A new importer
 
 A module in `src/myworld/importers/` that registers an `Importer` (name,

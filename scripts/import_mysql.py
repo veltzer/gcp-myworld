@@ -10,6 +10,14 @@ Bring the old MySQL database into My World, for one user, in stages (plan.md).
   scripts/import_mysql.py --email me@example.com --people        people, their ids on other sites and friends (stage 5)
   scripts/import_mysql.py --email me@example.com --locations     locations and devices (stage 6)
   scripts/import_mysql.py --email me@example.com --films         films, their viewings and reviews (stage 7)
+  scripts/import_mysql.py --email me@example.com --youtube       YouTube clips, each viewing a row (stage 8)
+  scripts/import_mysql.py --email me@example.com --courses       audio courses (stage 9)
+  scripts/import_mysql.py --email me@example.com --books         audio books and the other audio (stage 10)
+  scripts/import_mysql.py --email me@example.com --library       books and articles (stage 11)
+  scripts/import_mysql.py --email me@example.com --activities    the activity log (stage 12)
+  scripts/import_mysql.py --email me@example.com --smaller       music played, courses taught, a graph, colors, calendars, backups (stage 13)
+  scripts/import_mysql.py --email me@example.com --last          video courses, talks, the tag group kept (stage 14)
+  scripts/import_mysql.py --landed ...                           read the rows that landed, not MySQL (the ops job has no MySQL)
   scripts/import_mysql.py --email me@example.com --dry-run ...   do it all and say what was done, then roll it back
 
 Every row of the old database lands first, as it was (legacy_rows), and is
