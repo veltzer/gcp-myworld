@@ -60,7 +60,7 @@ TABLES = ("places", "museum_visits", "organizations")
 
 
 def reverse(latitude: float, longitude: float) -> dict[str, str]:
-    """ OpenStreetMap's address parts at a spot (a building or a street). """
+    """OpenStreetMap's address parts at a spot (a building or a street)."""
     query = urllib.parse.urlencode({"lat": latitude, "lon": longitude, "format": "jsonv2", "addressdetails": 1, "zoom": 18})
     request = urllib.request.Request(f"{REVERSE}?{query}", headers={"User-Agent": USER_AGENT, "Accept-Language": "en"})
     time.sleep(PAUSE)
@@ -85,14 +85,16 @@ def main() -> int:
         # every account's cities, to find the one an address is in: (owner, name key, country key) -> id
         cities: dict[tuple[int, str, str], int] = {}
         names: dict[int, set[str]] = {}
-        for city_id, owner, name, country in connection.execute(text(
-            "SELECT c.id, c.owner_id, c.name, co.name FROM cities c LEFT JOIN countries co ON co.id = c.country_id",
-        )):
+        for city_id, owner, name, country in connection.execute(
+            text(
+                "SELECT c.id, c.owner_id, c.name, co.name FROM cities c LEFT JOIN countries co ON co.id = c.country_id",
+            )
+        ):
             cities[(owner, *city_key(name, country or ""))] = city_id
             names.setdefault(owner, set()).add(city_key(name, "")[0])
 
         def city_of(owner: int, name: str, region: str, country: str) -> int | None:
-            """ The account's city of that name in that country (the one of that name, when only one), made when there is none. """
+            """The account's city of that name in that country (the one of that name, when only one), made when there is none."""
             key = (owner, *city_key(name, country))
             if key in cities:
                 return cities[key]
@@ -104,9 +106,14 @@ def main() -> int:
                 return None
             country_id = None
             if country:
-                country_id = connection.execute(text("SELECT id FROM countries WHERE owner_id = :o AND lower(name) = lower(:n)"), {"o": owner, "n": country}).scalar()
+                country_id = connection.execute(
+                    text("SELECT id FROM countries WHERE owner_id = :o AND lower(name) = lower(:n)"), {"o": owner, "n": country}
+                ).scalar()
                 if country_id is None:
-                    country_id = connection.execute(text("INSERT INTO countries (owner_id, name, remark) VALUES (:o, :n, '') RETURNING id"), {"o": owner, "n": country}).scalar_one()
+                    country_id = connection.execute(
+                        text("INSERT INTO countries (owner_id, name, remark) VALUES (:o, :n, '') RETURNING id"),
+                        {"o": owner, "n": country},
+                    ).scalar_one()
             city_id = connection.execute(
                 text("INSERT INTO cities (owner_id, name, region, country_id, remark) VALUES (:o, :n, :r, :c, '') RETURNING id"),
                 {"o": owner, "n": name, "r": region, "c": country_id},
@@ -119,11 +126,13 @@ def main() -> int:
             if "address" not in columns(connection, table):
                 print(f"{table}: no address column (split already)")
                 continue
-            rows = connection.execute(text(f"""
+            rows = connection.execute(
+                text(f"""
                 SELECT t.id, t.name, t.address, t.remark, t.latitude, t.longitude, c.name, c.region, co.name, t.owner_id, t.city_id
                 FROM {table} t LEFT JOIN cities c ON c.id = t.city_id LEFT JOIN countries co ON co.id = c.country_id
                 WHERE t.address <> '' AND t.street = '' AND t.neighbourhood = '' AND t.postcode = '' ORDER BY t.id
-            """)).all()
+            """)
+            ).all()
             split = kept = empty = 0
             for row_id, name, address, remark, latitude, longitude, raw_city, _region, raw_country, owner, city_id in rows:
                 city, country = raw_city or "", raw_country or ""
@@ -133,34 +142,54 @@ def main() -> int:
                         empty += 1
                         # the map's own address is long ("Tmuna, 8, Shonzino, Tel Aviv, ..., Israel"); a short one was typed: kept
                         typed = address.count(",") < 4
-                        print(f"{'keep' if typed else 'none'}  {table} {row_id}, {name}: located only roughly; no street{'; kept as written' if typed else ''}")
+                        print(
+                            f"{'keep' if typed else 'none'}  {table} {row_id}, {name}: located only roughly; no street{'; kept as written' if typed else ''}"
+                        )
                         if typed and not args.dry_run:
-                            connection.execute(text(f"UPDATE {table} SET remark = :remark WHERE id = :id"),
-                                               {"remark": f"{remark} Address as written: {address}".strip(), "id": row_id})
+                            connection.execute(
+                                text(f"UPDATE {table} SET remark = :remark WHERE id = :id"),
+                                {"remark": f"{remark} Address as written: {address}".strip(), "id": row_id},
+                            )
                         continue
                     street, neighbourhood, postcode = from_osm(reverse(latitude, longitude), country)
                 elif table == "organizations":
                     parsed = parse_address(address, names.get(owner, set()), country)
-                    street, neighbourhood, postcode, whole = str(parsed["street"]), str(parsed["neighbourhood"]), str(parsed["postcode"]), bool(parsed["whole"])
+                    street, neighbourhood, postcode, whole = (
+                        str(parsed["street"]),
+                        str(parsed["neighbourhood"]),
+                        str(parsed["postcode"]),
+                        bool(parsed["whole"]),
+                    )
                     if parsed["city"]:
                         moved = city_of(owner, str(parsed["city"]), str(parsed["region"]), str(parsed["country"]))
                         if moved != city_id:
                             print(f"city     {table} {row_id}, {name}: {city or '(none)'} -> {parsed['city']}")
                             if moved is not None and not args.dry_run:
-                                connection.execute(text(f"UPDATE {table} SET city_id = :c WHERE id = :id"), {"c": moved, "id": row_id})
+                                connection.execute(
+                                    text(f"UPDATE {table} SET city_id = :c WHERE id = :id"), {"c": moved, "id": row_id}
+                                )
                 else:
                     street, neighbourhood, postcode, whole = split_text(address, city, country)
                 note = "" if whole else f"Address as written: {address}"
                 if not (street or neighbourhood or postcode):
                     empty += 1
-                print(f"{'keep' if note else 'ok'}    {table} {row_id}, {name}: {address!r} -> street {street!r}, neighbourhood {neighbourhood!r}, postcode {postcode!r}")
+                print(
+                    f"{'keep' if note else 'ok'}    {table} {row_id}, {name}: {address!r} -> street {street!r}, neighbourhood {neighbourhood!r}, postcode {postcode!r}"
+                )
                 split += 1
                 kept += bool(note)
                 if not args.dry_run:
                     connection.execute(
-                        text(f"UPDATE {table} SET street = :street, neighbourhood = :neighbourhood, postcode = :postcode, remark = :remark WHERE id = :id"),
-                        {"street": street[:300], "neighbourhood": neighbourhood[:200], "postcode": postcode[:20],
-                         "remark": f"{remark} {note}".strip() if note else remark, "id": row_id},
+                        text(
+                            f"UPDATE {table} SET street = :street, neighbourhood = :neighbourhood, postcode = :postcode, remark = :remark WHERE id = :id"
+                        ),
+                        {
+                            "street": street[:300],
+                            "neighbourhood": neighbourhood[:200],
+                            "postcode": postcode[:20],
+                            "remark": f"{remark} {note}".strip() if note else remark,
+                            "id": row_id,
+                        },
                     )
             print(f"{table}: {split} split, {kept} also kept as written in the remark, {empty} with nothing to split into")
         if args.drop and not args.dry_run:

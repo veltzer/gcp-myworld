@@ -87,7 +87,7 @@ def _pg_dump(url: URL) -> Iterator[bytes]:
 
 
 def _sqlite_dump(engine: Engine) -> Iterator[bytes]:
-    """ sqlite's own dump (development), gzipped as it goes. """
+    """sqlite's own dump (development), gzipped as it goes."""
     connection = engine.raw_connection()
     compressor = zlib.compressobj(6, zlib.DEFLATED, 16 + zlib.MAX_WBITS)
     try:
@@ -107,7 +107,7 @@ def _sqlite_dump(engine: Engine) -> Iterator[bytes]:
 @bp.route("/api/admin/dump", methods=["GET"])
 @auth.login_required
 def api_dump() -> flask.Response:
-    """ The whole database as SQL, gzipped, downloaded as myworld-<when>.sql.gz: an admin's only. """
+    """The whole database as SQL, gzipped, downloaded as myworld-<when>.sql.gz: an admin's only."""
     if flask.g.user.role != ROLE_ADMIN:
         raise ApiError(403, "only an admin may download the database")
     engine: Engine = flask.current_app.config["engine"]
@@ -118,4 +118,3 @@ def api_dump() -> flask.Response:
     response.headers["Content-Disposition"] = f'attachment; filename="myworld-{when}.sql.gz"'
     response.headers["Cache-Control"] = "no-store"
     return response
-

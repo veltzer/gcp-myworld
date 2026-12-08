@@ -24,8 +24,10 @@ def upgrade() -> None:
             sa.Column("owner_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
             sa.Column("name", sa.String(length=300), nullable=False),
             sa.Column(
-                "organization_id", sa.Integer(),
-                sa.ForeignKey("organizations.id", ondelete="SET NULL", name="fk_certifications_organization_id"), nullable=True,
+                "organization_id",
+                sa.Integer(),
+                sa.ForeignKey("organizations.id", ondelete="SET NULL", name="fk_certifications_organization_id"),
+                nullable=True,
             ),
             sa.Column("kind", sa.String(length=50), nullable=False, server_default=""),
             sa.Column("remark", sa.Text(), nullable=False, server_default=""),

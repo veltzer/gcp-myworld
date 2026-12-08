@@ -54,7 +54,7 @@ def split_notes(notes: str, codes: dict[str, str]) -> tuple[list[str], str]:
 
 
 def derive(session: Session) -> int:
-    """ Move what the notes of every book say of ownership into its list; the number of books changed. """
+    """Move what the notes of every book say of ownership into its list; the number of books changed."""
     codes = {language.name.lower(): code for code, language in languages.known(session).items()}
     moved = 0
     for entry in session.scalars(select(UserWork)).all():

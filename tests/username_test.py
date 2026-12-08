@@ -3,7 +3,6 @@ Each account's username: chosen by its user, one account's alone,
 lowercase, and none of the names that would read as the site's own.
 """
 
-
 from typing import TYPE_CHECKING
 
 from tests.conftest import sign_in
@@ -26,7 +25,9 @@ def test_a_username_is_one_accounts_alone(app: webtest.TestApp) -> None:
     sign_in(app, "someone-else")
     app.put_json("/api/account/username", {"username": "veltzer"})
     sign_in(app)
-    assert app.put_json("/api/account/username", {"username": "VELTZER"}, status=409).json == {"error": "veltzer is taken: choose another"}
+    assert app.put_json("/api/account/username", {"username": "VELTZER"}, status=409).json == {
+        "error": "veltzer is taken: choose another"
+    }
 
 
 def test_what_a_username_may_be(app: webtest.TestApp) -> None:
@@ -34,6 +35,8 @@ def test_what_a_username_may_be(app: webtest.TestApp) -> None:
     wrong = {"error": "A username is 3 to 30 letters, digits, dots, dashes or underscores, starting with a letter."}
     for username in ("", "ab", "1abc", "has space", "a" * 31, "dana@home", "-dana"):
         assert app.put_json("/api/account/username", {"username": username}, status=400).json == wrong, username
-    assert app.put_json("/api/account/username", {"username": "admin"}, status=400).json == {"error": "admin is kept for the site: choose another"}
+    assert app.put_json("/api/account/username", {"username": "admin"}, status=400).json == {
+        "error": "admin is kept for the site: choose another"
+    }
     for username in ("dan", "dana_levi", "dana-levi.2", "a" * 30):
         app.put_json("/api/account/username", {"username": username})

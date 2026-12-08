@@ -34,7 +34,7 @@ LIMITS = {"name": 500, "episode_type": 20, "explicit": 10, "enclosure_url": 2000
 
 
 def fitted(episode: podcasts.Episode) -> dict[str, Any]:
-    """ The columns of episode, each cut to what its column takes. """
+    """The columns of episode, each cut to what its column takes."""
     values = dataclasses.asdict(episode)
     for field, limit in LIMITS.items():
         value = values[field]
@@ -56,7 +56,7 @@ def unavailable(session: Session, _owner: User) -> str:
 
 
 def _cover(session: Session, owner: User, podcast: Podcast, url: str) -> bool:
-    """ Give podcast the feed's cover when it has none; whether it was given. """
+    """Give podcast the feed's cover when it has none; whether it was given."""
     if podcast.image_id is not None or not url:
         return False
     fetched = podcasts.fetch_cover(url)
@@ -73,7 +73,7 @@ def _cover(session: Session, owner: User, podcast: Podcast, url: str) -> bool:
 
 
 def _fill(episode: PodcastEpisode, said: podcasts.Episode) -> bool:
-    """ Give episode what the feed says where it has nothing yet; whether anything was given. """
+    """Give episode what the feed says where it has nothing yet; whether anything was given."""
     values = fitted(said)
     changed = False
     for field in FEED_FIELDS:
@@ -88,7 +88,7 @@ def _fill(episode: PodcastEpisode, said: podcasts.Episode) -> bool:
 
 
 def _cut_short(had: str, said: str) -> bool:
-    """ Whether had is the start of said, as text: a description cut short, not one written in its place. """
+    """Whether had is the start of said, as text: a description cut short, not one written in its place."""
     start = podcasts.plain(had).removesuffix("…").strip()
     return len(start) < len(said) and bool(start) and said.startswith(start)
 
@@ -134,20 +134,27 @@ def run(session: Session, owner: User, params: dict[str, Any], report: Report) -
     session.flush()
 
 
-IMPORTER = register(Importer(
-    name="podcast-feeds",
-    title="Podcast feeds",
-    description=(
-        "Reads the RSS feeds of the podcasts (the ones chosen, or every one with a feed) into the shared data: every "
-        "episode a podcast does not have yet is added, the ones it has get what the feed says where they have nothing "
-        "yet, and a podcast with no cover or page gets the feed's. Keeps edits and ids, adds an episode once: safe to run again."
-    ),
-    dataset="podcast-episodes",
-    shared=True,
-    params=(
-        Param(name="podcasts", title="Podcasts", kind="choices", choices=podcast_choices,
-              description="The podcasts whose feeds are read; none chosen reads every one with a feed."),
-    ),
-    run=run,
-    unavailable=unavailable,
-))
+IMPORTER = register(
+    Importer(
+        name="podcast-feeds",
+        title="Podcast feeds",
+        description=(
+            "Reads the RSS feeds of the podcasts (the ones chosen, or every one with a feed) into the shared data: every "
+            "episode a podcast does not have yet is added, the ones it has get what the feed says where they have nothing "
+            "yet, and a podcast with no cover or page gets the feed's. Keeps edits and ids, adds an episode once: safe to run again."
+        ),
+        dataset="podcast-episodes",
+        shared=True,
+        params=(
+            Param(
+                name="podcasts",
+                title="Podcasts",
+                kind="choices",
+                choices=podcast_choices,
+                description="The podcasts whose feeds are read; none chosen reads every one with a feed.",
+            ),
+        ),
+        run=run,
+        unavailable=unavailable,
+    )
+)

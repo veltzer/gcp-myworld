@@ -22,9 +22,11 @@ ALIKE = 0.85
 
 
 def _plain(text: str) -> str:
-    """ A title as it is compared: its letters and digits, lowercase and unaccented, "&" an "and", no leading article. """
+    """A title as it is compared: its letters and digits, lowercase and unaccented, "&" an "and", no leading article."""
     text = unicodedata.normalize("NFKD", text.casefold().replace("&", " and "))
-    words: list[str] = re.findall(r"\w+", "".join(char for char in text if not unicodedata.combining(char)).replace("'", "").replace("\u2019", ""))
+    words: list[str] = re.findall(
+        r"\w+", "".join(char for char in text if not unicodedata.combining(char)).replace("'", "").replace("\u2019", "")
+    )
     return " ".join(words[1:] if words and words[0] in ("the", "a", "an") else words)
 
 
@@ -48,15 +50,21 @@ def same_title(name: str, titles: list[str]) -> bool:
 
 
 def without_said_twice(entry: UserWork, codes: dict[str, str]) -> str:
-    """ The entry's notes without the language it was written in and the name it once had, where the book says them elsewhere. """
+    """The entry's notes without the language it was written in and the name it once had, where the book says them elsewhere."""
     notes = entry.notes
     work = entry.work
     written = WRITTEN.match(notes)
     if written:
-        known = {work.original_language, work.title_language, *(t.language for t in work.titles), *(read.language for read in entry.reads), *entry.owned}
+        known = {
+            work.original_language,
+            work.title_language,
+            *(t.language for t in work.titles),
+            *(read.language for read in entry.reads),
+            *entry.owned,
+        }
         if codes.get(written.group(1).lower()) in known - {None}:
-            notes = notes[written.end():]
+            notes = notes[written.end() :]
     named = NAMED.search(notes)
     if named and same_title(named.group(1).rstrip("."), [work.title, *(t.title for t in work.titles)]):
-        notes = notes[:named.start()]
+        notes = notes[: named.start()]
     return notes.strip()

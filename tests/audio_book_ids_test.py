@@ -23,22 +23,37 @@ ANSWERS: dict[str, list[dict[str, Any]]] = {
     # another book of the same title first: not taken
     "Heretic": [
         {"key": "/works/OL1W", "title": "Heretic", "author_name": ["Bernard Cornwell"], "id_goodreads": ["68527"]},
-        {"key": "/works/OL17803776W", "title": "Heretic: Why Islam Needs a Reformation Now", "author_name": ["Ayaan Hirsi Ali"],
-         "id_goodreads": ["22609305", "24452364"], "id_wikidata": ["Q19865478"]},
+        {
+            "key": "/works/OL17803776W",
+            "title": "Heretic: Why Islam Needs a Reformation Now",
+            "author_name": ["Ayaan Hirsi Ali"],
+            "id_goodreads": ["22609305", "24452364"],
+            "id_wikidata": ["Q19865478"],
+        },
     ],
-    "Letter to a Christian Nation": [{"key": "/works/OL3902907W", "title": "Letter to a Christian Nation", "author_name": ["Sam Harris"], "id_goodreads": ["8284"]}],
+    "Letter to a Christian Nation": [
+        {
+            "key": "/works/OL3902907W",
+            "title": "Letter to a Christian Nation",
+            "author_name": ["Sam Harris"],
+            "id_goodreads": ["8284"],
+        }
+    ],
     "Unknown Book": [],
 }
 
 
 @pytest.fixture(autouse=True)
 def fixture_inline_jobs(monkeypatch: pytest.MonkeyPatch) -> None:
-    """ A run's job is done right away, inside the request that starts it (as tests/podcast_feeds_test.py does). """
+    """A run's job is done right away, inside the request that starts it (as tests/podcast_feeds_test.py does)."""
+
     def dispatcher(engine: Engine) -> Any:
         def dispatch(run_id: int) -> str:
             core.execute(engine, run_id)
             return f"projects/p/locations/r/jobs/myworld-import/executions/run-{run_id}"
+
         return dispatch
+
     monkeypatch.setattr(jobs, "dispatcher", dispatcher)
 
 
@@ -49,6 +64,7 @@ def fixture_asked(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
     def search(title: str, author: str) -> list[dict[str, Any]]:
         asked.append((title, author))
         return ANSWERS[title]
+
     monkeypatch.setattr(audio_book_ids, "search", search)
     monkeypatch.setattr(audio_book_ids, "PAUSE", 0)
     return asked
@@ -67,12 +83,14 @@ def run(app: webtest.TestApp) -> Any:
 
 def test_the_ids_of_the_same_book_fill_what_is_empty(app: webtest.TestApp, engine: Engine, asked: list[tuple[str, str]]) -> None:
     with Session(engine) as session:
-        session.add_all([
-            AudioBook(name="Heretic: Why Islam Needs a Reformation Now", authors="Ayaan Hirsi Ali"),
-            # its Goodreads id typed in by hand: kept
-            AudioBook(name="Letter to a Christian Nation", authors="Sam Harris", goodreads_id="999"),
-            AudioBook(name="Unknown Book", authors="Nobody"),
-        ])
+        session.add_all(
+            [
+                AudioBook(name="Heretic: Why Islam Needs a Reformation Now", authors="Ayaan Hirsi Ali"),
+                # its Goodreads id typed in by hand: kept
+                AudioBook(name="Letter to a Christian Nation", authors="Sam Harris", goodreads_id="999"),
+                AudioBook(name="Unknown Book", authors="Nobody"),
+            ]
+        )
         session.commit()
     # an admin's: another user does not see it
     sign_in(app)
@@ -80,8 +98,17 @@ def test_the_ids_of_the_same_book_fill_what_is_empty(app: webtest.TestApp, engin
     sign_in_admin(app, engine)
     record = run(app)
     # by the title without its subtitle, and the first author
-    assert sorted(asked) == [("Heretic", "Ayaan Hirsi Ali"), ("Letter to a Christian Nation", "Sam Harris"), ("Unknown Book", "Nobody")]
-    assert record["counts"] == {"Open Library ids added": 2, "Goodreads ids added": 1, "Wikidata ids added": 1, "audio books not found": 1}
+    assert sorted(asked) == [
+        ("Heretic", "Ayaan Hirsi Ali"),
+        ("Letter to a Christian Nation", "Sam Harris"),
+        ("Unknown Book", "Nobody"),
+    ]
+    assert record["counts"] == {
+        "Open Library ids added": 2,
+        "Goodreads ids added": 1,
+        "Wikidata ids added": 1,
+        "audio books not found": 1,
+    }
     found = books(engine)
     heretic, letter = found["Heretic: Why Islam Needs a Reformation Now"], found["Letter to a Christian Nation"]
     assert (heretic.openlibrary_id, heretic.goodreads_id, heretic.wikidata_id) == ("OL17803776W", "22609305", "Q19865478")
@@ -95,8 +122,17 @@ def test_the_ids_of_the_same_book_fill_what_is_empty(app: webtest.TestApp, engin
 
 def test_an_id_typed_in_is_checked(app: webtest.TestApp, engine: Engine) -> None:
     sign_in_admin(app, engine)
-    book = app.post_json("/api/audio-books", {"name": "Free Will", "authors": "Sam Harris", "openlibrary_id": "OL16801432W", "goodreads_id": "13259167",
-                                              "wikidata_id": "Q7500364"}, status=201).json
+    book = app.post_json(
+        "/api/audio-books",
+        {
+            "name": "Free Will",
+            "authors": "Sam Harris",
+            "openlibrary_id": "OL16801432W",
+            "goodreads_id": "13259167",
+            "wikidata_id": "Q7500364",
+        },
+        status=201,
+    ).json
     assert (book["openlibrary_id"], book["goodreads_id"], book["wikidata_id"]) == ("OL16801432W", "13259167", "Q7500364")
     for key, value in (("openlibrary_id", "OL123M"), ("goodreads_id", "abc"), ("wikidata_id", "7500364")):
         assert key in app.put_json(f"/api/audio-books/{book['id']}", {"name": "Free Will", key: value}, status=400).json["error"]

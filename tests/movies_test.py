@@ -15,10 +15,15 @@ if TYPE_CHECKING:
 
 SEARCH_ANSWER: dict[str, Any] = {
     "results": [
-        {"id": 438631, "title": "Dune", "original_title": "Dune", "release_date": "2021-09-15",
-         "overview": "Paul Atreides...", "poster_path": "/dune.jpg"},
-        {"id": 841, "title": "Dune", "original_title": "Dune", "release_date": "1984-12-14",
-         "overview": "", "poster_path": None},
+        {
+            "id": 438631,
+            "title": "Dune",
+            "original_title": "Dune",
+            "release_date": "2021-09-15",
+            "overview": "Paul Atreides...",
+            "poster_path": "/dune.jpg",
+        },
+        {"id": 841, "title": "Dune", "original_title": "Dune", "release_date": "1984-12-14", "overview": "", "poster_path": None},
         {"id": 1, "title": "Untitled", "original_title": "", "release_date": "", "overview": None},
     ],
 }
@@ -43,7 +48,7 @@ WIKIDATA_ANSWER: dict[str, Any] = {
 
 @pytest.fixture(name="tmdb")
 def fixture_tmdb(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """ A configured TMDB with canned answers; returns the list of paths asked for. """
+    """A configured TMDB with canned answers; returns the list of paths asked for."""
     monkeypatch.setenv("TMDB_API_KEY", "test-key")
     asked: list[str] = []
 
@@ -88,8 +93,12 @@ def test_search(app: webtest.TestApp, tmdb: list[str]) -> None:
     results = app.get("/api/movies/search?q=dune").json
     assert [r["tmdb_id"] for r in results] == [438631, 841, 1]
     assert results[0] == {
-        "tmdb_id": 438631, "title": "Dune", "original_title": "Dune", "year": 2021,
-        "overview": "Paul Atreides...", "poster": "https://image.tmdb.org/t/p/w92/dune.jpg",
+        "tmdb_id": 438631,
+        "title": "Dune",
+        "original_title": "Dune",
+        "year": 2021,
+        "overview": "Paul Atreides...",
+        "poster": "https://image.tmdb.org/t/p/w92/dune.jpg",
     }
     assert results[1]["poster"] == ""
     assert results[2]["year"] is None
@@ -115,6 +124,7 @@ def test_details(app: webtest.TestApp, tmdb: list[str]) -> None:
 def test_details_without_rotten_tomatoes(app: webtest.TestApp, monkeypatch: pytest.MonkeyPatch) -> None:
     def no_wikidata(_qid: str) -> dict[str, Any]:
         raise movies.MovieLookupError("Wikidata answered 500")
+
     monkeypatch.setattr(movies, "wikidata_entity", no_wikidata)
     sign_in(app)
     film = app.get("/api/movies/438631").json
@@ -130,9 +140,16 @@ def test_lookup_failure(app: webtest.TestApp) -> None:
 
 
 def test_films_are_not_a_collection(app: webtest.TestApp) -> None:
-    """ The film search stays, for the film import to come; until then a film cannot be added. """
+    """The film search stays, for the film import to come; until then a film cannot be added."""
     sign_in(app)
-    film = {"kind": "film", "title": "Dune", "creator": "Denis Villeneuve", "year": 2021, "imdb_id": "tt1160419", "tmdb_id": "438631"}
+    film = {
+        "kind": "film",
+        "title": "Dune",
+        "creator": "Denis Villeneuve",
+        "year": 2021,
+        "imdb_id": "tt1160419",
+        "tmdb_id": "438631",
+    }
     app.post_json("/api/library-entries", film, status=400)
     # a book has no film ids
     book = app.post_json("/api/library-entries", {"kind": "book", "title": "Dune", "creator": "Frank Herbert", "year": 1965}).json

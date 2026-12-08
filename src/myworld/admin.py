@@ -71,20 +71,26 @@ def api_checks() -> flask.Response:
         raise ApiError(404, f"no dataset called {wanted}")
     order = list(checks.DATASETS)
     disabled = _disabled()
-    return flask.jsonify([
-        {
-            "name": c.name, "title": c.title, "description": c.description, "noun": c.noun,
-            "dataset": c.dataset, "dataset_name": checks.DATASETS[c.dataset],
-            # turned off by the signed-in admin: Run all skips it
-            "enabled": c.name not in disabled,
-        }
-        for c in sorted(checks.CHECKS.values(), key=lambda c: order.index(c.dataset))
-        if wanted is None or c.dataset == wanted
-    ])
+    return flask.jsonify(
+        [
+            {
+                "name": c.name,
+                "title": c.title,
+                "description": c.description,
+                "noun": c.noun,
+                "dataset": c.dataset,
+                "dataset_name": checks.DATASETS[c.dataset],
+                # turned off by the signed-in admin: Run all skips it
+                "enabled": c.name not in disabled,
+            }
+            for c in sorted(checks.CHECKS.values(), key=lambda c: order.index(c.dataset))
+            if wanted is None or c.dataset == wanted
+        ]
+    )
 
 
 def _disabled() -> set[str]:
-    """ The checks the signed-in admin turned off. """
+    """The checks the signed-in admin turned off."""
     return set(flask.g.db.scalars(select(DisabledCheck.check_name).where(DisabledCheck.owner_id == flask.g.user.id)))
 
 
@@ -97,14 +103,14 @@ def _known_check(name: str) -> str:
 @bp.route("/api/disabled-checks", methods=["GET"])
 @auth.admin_required
 def api_disabled_checks() -> flask.Response:
-    """ The names of the checks the signed-in admin turned off. """
+    """The names of the checks the signed-in admin turned off."""
     return flask.jsonify(sorted(_disabled()))
 
 
 @bp.route("/api/disabled-checks/<name>", methods=["PUT"])
 @auth.admin_required
 def api_disable_check(name: str) -> tuple[str, int]:
-    """ Turn a check off for the signed-in admin (again is fine). """
+    """Turn a check off for the signed-in admin (again is fine)."""
     db = flask.g.db
     if db.get(DisabledCheck, (flask.g.user.id, _known_check(name))) is None:
         db.add(DisabledCheck(owner_id=flask.g.user.id, check_name=name))
@@ -115,7 +121,7 @@ def api_disable_check(name: str) -> tuple[str, int]:
 @bp.route("/api/disabled-checks/<name>", methods=["DELETE"])
 @auth.admin_required
 def api_enable_check(name: str) -> tuple[str, int]:
-    """ Turn a check back on for the signed-in admin (again is fine). """
+    """Turn a check back on for the signed-in admin (again is fine)."""
     db = flask.g.db
     row = db.get(DisabledCheck, (flask.g.user.id, _known_check(name)))
     if row is not None:
@@ -127,7 +133,7 @@ def api_enable_check(name: str) -> tuple[str, int]:
 @bp.route("/api/checks/<name>", methods=["GET"])
 @auth.admin_required
 def api_check_run(name: str) -> flask.Response:
-    """ Run one check; it only reads, so this is a GET. """
+    """Run one check; it only reads, so this is a GET."""
     chosen = checks.CHECKS.get(name)
     if chosen is None:
         raise ApiError(404, f"no check called {name}")
@@ -135,6 +141,7 @@ def api_check_run(name: str) -> flask.Response:
 
 
 # ─── the structure of the database ──────────────────────────────────────────
+
 
 def _column_json(column: dict[str, Any], primary: list[str]) -> dict[str, Any]:
     default = column.get("default")
@@ -152,7 +159,7 @@ MIGRATIONS_TABLE = "alembic_version"
 
 
 def table_json(inspector: Any, name: str, rows: int) -> dict[str, Any]:
-    """ One table as the database reports it, and how it differs from the model the code has. """
+    """One table as the database reports it, and how it differs from the model the code has."""
     primary = inspector.get_pk_constraint(name).get("constrained_columns") or []
     columns = [_column_json(c, primary) for c in inspector.get_columns(name)]
     model = Base.metadata.tables.get(name)
@@ -189,22 +196,23 @@ def table_json(inspector: Any, name: str, rows: int) -> dict[str, Any]:
 @bp.route("/api/schema", methods=["GET"])
 @auth.admin_required
 def api_schema() -> flask.Response:
-    """ Every table, read from the database's own catalog (SQLAlchemy's inspector), with its row count. """
+    """Every table, read from the database's own catalog (SQLAlchemy's inspector), with its row count."""
     db = flask.g.db
     engine = db.get_bind()
     inspector = sqlalchemy.inspect(engine)
     names = sorted(inspector.get_table_names())
     tables = [
-        table_json(inspector, name, db.scalar(select(func.count()).select_from(sqlalchemy.table(name))) or 0)
-        for name in names
+        table_json(inspector, name, db.scalar(select(func.count()).select_from(sqlalchemy.table(name))) or 0) for name in names
     ]
-    return flask.jsonify({
-        "dialect": engine.dialect.name,
-        "server_version": ".".join(str(part) for part in engine.dialect.server_version_info or ()),
-        "tables": tables,
-        # tables the code has that the database does not: a migration (scripts/migrate.sh) still to run
-        "missing": sorted(set(Base.metadata.tables) - set(names)),
-    })
+    return flask.jsonify(
+        {
+            "dialect": engine.dialect.name,
+            "server_version": ".".join(str(part) for part in engine.dialect.server_version_info or ()),
+            "tables": tables,
+            # tables the code has that the database does not: a migration (scripts/migrate.sh) still to run
+            "missing": sorted(set(Base.metadata.tables) - set(names)),
+        }
+    )
 
 
 # ─── the old MySQL database, as it landed ────────────────────────────────────
@@ -217,7 +225,7 @@ LEGACY_PAGE = 100
 
 
 def _legacy_value(value: Any) -> Any:
-    """ A landed value as it is shown: a blob, which landed as what names its bytes, also says where they are fetched from. """
+    """A landed value as it is shown: a blob, which landed as what names its bytes, also says where they are fetched from."""
     if isinstance(value, dict) and "sha256" in value:
         return {**value, "address": storage.current().address + storage.name_of(value["sha256"], value["content_type"])}
     return value
@@ -226,29 +234,38 @@ def _legacy_value(value: Any) -> Any:
 @bp.route("/api/admin/legacy", methods=["GET"])
 @auth.admin_required
 def api_legacy() -> flask.Response:
-    """ The old tables of the signed-in admin: each with how it was defined, how many rows it had and how many are here in each state. """
+    """The old tables of the signed-in admin: each with how it was defined, how many rows it had and how many are here in each state."""
     db = flask.g.db
     me = flask.g.user.id
     states: dict[str, dict[str, int]] = {}
     for table, state, count in db.execute(
-        select(LegacyRow.source_table, LegacyRow.state, func.count()).where(LegacyRow.owner_id == me).group_by(LegacyRow.source_table, LegacyRow.state)
+        select(LegacyRow.source_table, LegacyRow.state, func.count())
+        .where(LegacyRow.owner_id == me)
+        .group_by(LegacyRow.source_table, LegacyRow.state)
     ):
         states.setdefault(table, dict.fromkeys(LEGACY_STATES, 0))[state] = count
     tables = db.scalars(select(LegacyTable).where(LegacyTable.owner_id == me).order_by(LegacyTable.name)).all()
-    return flask.jsonify({
-        "tables": [
-            {"name": table.name, "rows": table.rows, "definition": table.definition, "states": states.get(table.name, dict.fromkeys(LEGACY_STATES, 0))}
-            for table in tables
-        ],
-        "rows": sum(table.rows for table in tables),
-        "page_size": LEGACY_PAGE,
-    })
+    return flask.jsonify(
+        {
+            "tables": [
+                {
+                    "name": table.name,
+                    "rows": table.rows,
+                    "definition": table.definition,
+                    "states": states.get(table.name, dict.fromkeys(LEGACY_STATES, 0)),
+                }
+                for table in tables
+            ],
+            "rows": sum(table.rows for table in tables),
+            "page_size": LEGACY_PAGE,
+        }
+    )
 
 
 @bp.route("/api/admin/legacy/<name>", methods=["GET"])
 @auth.admin_required
 def api_legacy_rows(name: str) -> flask.Response:
-    """ The landed rows of one old table of the signed-in admin, in the order of their ids, a page at a time (?page=, from 1). """
+    """The landed rows of one old table of the signed-in admin, in the order of their ids, a page at a time (?page=, from 1)."""
     db = flask.g.db
     me = flask.g.user.id
     if db.scalar(select(LegacyTable.id).where(LegacyTable.owner_id == me, LegacyTable.name == name)) is None:
@@ -261,21 +278,25 @@ def api_legacy_rows(name: str) -> flask.Response:
         raise ApiError(400, "page: a number, from 1")
     mine = (LegacyRow.owner_id == me, LegacyRow.source_table == name)
     total = db.scalar(select(func.count()).select_from(LegacyRow).where(*mine)) or 0
-    rows = db.scalars(select(LegacyRow).where(*mine).order_by(LegacyRow.source_id).offset((page - 1) * LEGACY_PAGE).limit(LEGACY_PAGE)).all()
-    return flask.jsonify({
-        "table": name,
-        "total": total,
-        "page": page,
-        "pages": max(1, -(-total // LEGACY_PAGE)),
-        "rows": [
-            {
-                "source_id": row.source_id,
-                "state": row.state,
-                "target_table": row.target_table,
-                "target_id": row.target_id,
-                "target_key": row.target_key,
-                "data": {column: _legacy_value(value) for column, value in row.data.items()},
-            }
-            for row in rows
-        ],
-    })
+    rows = db.scalars(
+        select(LegacyRow).where(*mine).order_by(LegacyRow.source_id).offset((page - 1) * LEGACY_PAGE).limit(LEGACY_PAGE)
+    ).all()
+    return flask.jsonify(
+        {
+            "table": name,
+            "total": total,
+            "page": page,
+            "pages": max(1, -(-total // LEGACY_PAGE)),
+            "rows": [
+                {
+                    "source_id": row.source_id,
+                    "state": row.state,
+                    "target_table": row.target_table,
+                    "target_id": row.target_id,
+                    "target_key": row.target_key,
+                    "data": {column: _legacy_value(value) for column, value in row.data.items()},
+                }
+                for row in rows
+            ],
+        }
+    )

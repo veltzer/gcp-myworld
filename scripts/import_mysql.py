@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Stage:
-    """ A stage of the plan: the flag that asks for it, what it does in a line, and the function that does it (it does not commit) and counts what it did. """
+    """A stage of the plan: the flag that asks for it, what it does in a line, and the function that does it (it does not commit) and counts what it did."""
 
     flag: str
     what: str
@@ -54,12 +54,16 @@ class Stage:
 # the stages there are, in the order they are done in
 STAGES: tuple[Stage, ...] = (
     Stage("land", "stage 2: land every table and every row of the old database, as it is; its blobs become images", legacy.land),
-    Stage("reference", "stage 3: the reference lists: kinds of id on other sites, credit roles, ways of knowing, languages, ratings, kinds of work", legacy.reference),
+    Stage(
+        "reference",
+        "stage 3: the reference lists: kinds of id on other sites, credit roles, ways of knowing, languages, ratings, kinds of work",
+        legacy.reference,
+    ),
 )
 
 
 def import_mysql(engine: Engine, source: legacy.Source, email: str, stages: Sequence[Stage], *, dry_run: bool) -> int:
-    """ Do the stages for the account of email, say what the old database has and what is here, and commit (or roll back, for a dry run). """
+    """Do the stages for the account of email, say what the old database has and what is here, and commit (or roll back, for a dry run)."""
     with Session(engine) as session:
         try:
             owner = legacy.find_owner(session, email)
@@ -99,7 +103,11 @@ def main() -> int:
         return 1
     try:
         return import_mysql(
-            make_engine(), source, args.email, [stage for stage in STAGES if getattr(args, stage.flag.replace("-", "_"))], dry_run=args.dry_run
+            make_engine(),
+            source,
+            args.email,
+            [stage for stage in STAGES if getattr(args, stage.flag.replace("-", "_"))],
+            dry_run=args.dry_run,
         )
     finally:
         source.close()

@@ -81,7 +81,7 @@ def secret_key() -> str:
 
 
 def mailer() -> verification.Mailer:
-    """ Identity Platform mails the verification links on Cloud Run; locally they go to the log. """
+    """Identity Platform mails the verification links on Cloud Run; locally they go to the log."""
     if "K_SERVICE" in os.environ:
         return verification.IdentityPlatform.from_environment()
     return verification.LogMailer()
@@ -146,7 +146,12 @@ def create_app(engine: Engine | None = None, mail: verification.Mailer | None = 
         # The health check and /app/version are exempt, so probes that address the service directly
         # keep working and a revision can be asked what it is.
         host = app.config["CANONICAL_HOST"]
-        if not host or flask.request.host == host or flask.request.host in app.config["ALIAS_HOSTS"] or flask.request.path in ("/app/health", "/app/version"):
+        if (
+            not host
+            or flask.request.host == host
+            or flask.request.host in app.config["ALIAS_HOSTS"]
+            or flask.request.path in ("/app/health", "/app/version")
+        ):
             return None
         url = urllib.parse.urlsplit(flask.request.url)._replace(scheme="https", netloc=host).geturl()
         # 302, not a permanent 301/308: browsers cache a permanent redirect indefinitely, so

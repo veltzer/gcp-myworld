@@ -16,9 +16,13 @@ if TYPE_CHECKING:
 
 
 def make_admin(engine: Engine, sub: str) -> None:
-    """ What scripts/migrate.sh does for the first admin. """
+    """What scripts/migrate.sh does for the first admin."""
     with engine.begin() as connection:
-        connection.execute(update(User).where(User.id.in_(select(Login.owner_id).where(Login.subject == "google:" + sub))).values(role=ROLE_ADMIN))
+        connection.execute(
+            update(User)
+            .where(User.id.in_(select(Login.owner_id).where(Login.subject == "google:" + sub)))
+            .values(role=ROLE_ADMIN)
+        )
 
 
 def test_new_accounts_are_users(app: webtest.TestApp) -> None:
@@ -74,7 +78,8 @@ def test_schema_is_read_from_the_database(app: webtest.TestApp, engine: Engine) 
     videos = tables["youtube_videos"]
     assert {"youtube_id", "channel", "unavailable"} <= {c["name"] for c in videos["columns"]}
     assert {"table": "devices", "columns": ["device_id"], "referred": ["id"], "on_delete": "SET NULL"}.items() <= next(
-        fk for fk in videos["foreign_keys"] if fk["table"] == "devices").items()
+        fk for fk in videos["foreign_keys"] if fk["table"] == "devices"
+    ).items()
     assert ["owner_id", "youtube_id"] in [u["columns"] for u in videos["unique"]]
     # a column a migration left behind shows as drift
     with engine.begin() as connection:

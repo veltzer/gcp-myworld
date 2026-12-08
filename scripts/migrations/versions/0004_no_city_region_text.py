@@ -23,4 +23,6 @@ def upgrade() -> None:
 def downgrade() -> None:
     with op.batch_alter_table("cities") as batch:
         batch.add_column(sa.Column("region", sa.String(length=100), server_default="", nullable=False))
-    op.get_bind().execute(sa.text("UPDATE cities SET region = COALESCE((SELECT name FROM regions WHERE regions.id = cities.region_id), '')"))
+    op.get_bind().execute(
+        sa.text("UPDATE cities SET region = COALESCE((SELECT name FROM regions WHERE regions.id = cities.region_id), '')")
+    )

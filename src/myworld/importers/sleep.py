@@ -32,15 +32,17 @@ def run(_session: Session, _owner: User, _params: dict[str, Any], report: Report
     report.say("Woke up")
 
 
-IMPORTER = register(Importer(
-    name="sleep",
-    title="Sleep (a test, for admins)",
-    description=(
-        f"Imports nothing and takes {SECONDS // 60} minutes doing it, saying so every {SAY_EVERY} seconds: for seeing "
-        "how long runs go. Run it as many times as you like, at once too."
-    ),
-    dataset=None,
-    params=(),
-    run=run,
-    admin_only=True,
-))
+IMPORTER = register(
+    Importer(
+        name="sleep",
+        title="Sleep (a test, for admins)",
+        description=(
+            f"Imports nothing and takes {SECONDS // 60} minutes doing it, saying so every {SAY_EVERY} seconds: for seeing "
+            "how long runs go. Run it as many times as you like, at once too."
+        ),
+        dataset=None,
+        params=(),
+        run=run,
+        admin_only=True,
+    )
+)

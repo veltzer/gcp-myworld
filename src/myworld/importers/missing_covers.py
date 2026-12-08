@@ -23,21 +23,27 @@ if TYPE_CHECKING:
 
 
 def _versions(session: Session) -> list[AudioBookVersion]:
-    """ The Audible versions with no cover. """
-    query = select(AudioBookVersion).join(AudioBook).where(AudioBookVersion.kind == "audible", AudioBookVersion.image_id.is_(None))
+    """The Audible versions with no cover."""
+    query = (
+        select(AudioBookVersion).join(AudioBook).where(AudioBookVersion.kind == "audible", AudioBookVersion.image_id.is_(None))
+    )
     return list(session.scalars(query.order_by(AudioBook.name, AudioBookVersion.id)))
 
 
 def _films(session: Session) -> list[Film]:
-    """ The films and series with no poster that have an IMDb id to find one by. """
-    return list(session.scalars(select(Film).where(Film.image_id.is_(None), Film.imdb_id.is_not(None)).order_by(Film.name, Film.id)))
+    """The films and series with no poster that have an IMDb id to find one by."""
+    return list(
+        session.scalars(select(Film).where(Film.image_id.is_(None), Film.imdb_id.is_not(None)).order_by(Film.name, Film.id))
+    )
 
 
 def unavailable(session: Session, _owner: User) -> str:
     if _versions(session) or (movies.configured() and _films(session)):
         return ""
-    return "Every Audible version has its cover, and every film and series its poster" if movies.configured() else (
-        "Every Audible version has its cover (the films' posters need TMDB_API_KEY)"
+    return (
+        "Every Audible version has its cover, and every film and series its poster"
+        if movies.configured()
+        else ("Every Audible version has its cover (the films' posters need TMDB_API_KEY)")
     )
 
 
@@ -83,16 +89,18 @@ def run(session: Session, owner: User, params: dict[str, Any], report: Report) -
     session.flush()
 
 
-IMPORTER = register(Importer(
-    name="missing-covers",
-    title="Missing covers",
-    description=(
-        "Gives the shared data the covers it is missing: an Audible version of an audio book Audible's cover, a film or series "
-        "The Movie Database's poster. Only fills what has none: safe to run again."
-    ),
-    dataset="audio-book-versions",
-    shared=True,
-    params=(),
-    run=run,
-    unavailable=unavailable,
-))
+IMPORTER = register(
+    Importer(
+        name="missing-covers",
+        title="Missing covers",
+        description=(
+            "Gives the shared data the covers it is missing: an Audible version of an audio book Audible's cover, a film or series "
+            "The Movie Database's poster. Only fills what has none: safe to run again."
+        ),
+        dataset="audio-book-versions",
+        shared=True,
+        params=(),
+        run=run,
+        unavailable=unavailable,
+    )
+)

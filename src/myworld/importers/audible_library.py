@@ -45,17 +45,19 @@ def run(session: Session, owner: User, params: dict[str, Any], report: Report) -
             report.count(what, counts[key])
 
 
-IMPORTER = register(Importer(
-    name="audible-library",
-    title="Audible library",
-    description=(
-        "The books of your Audible library, as your listens of their Audible versions. A book My World does not have yet is "
-        "added to the shared Audio books, with its cover; the ones there get Audible's details as they are now (the rating "
-        "there), your listens what the library says (finished, how much you heard), and everyone's ratings, reviews and edits "
-        "stay. Safe to run again: it only ever adds."
-    ),
-    dataset="audio-book-listens",
-    params=(),
-    run=run,
-    unavailable=unavailable,
-))
+IMPORTER = register(
+    Importer(
+        name="audible-library",
+        title="Audible library",
+        description=(
+            "The books of your Audible library, as your listens of their Audible versions. A book My World does not have yet is "
+            "added to the shared Audio books, with its cover; the ones there get Audible's details as they are now (the rating "
+            "there), your listens what the library says (finished, how much you heard), and everyone's ratings, reviews and edits "
+            "stay. Safe to run again: it only ever adds."
+        ),
+        dataset="audio-book-listens",
+        params=(),
+        run=run,
+        unavailable=unavailable,
+    )
+)

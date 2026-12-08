@@ -50,23 +50,25 @@ def unavailable(session: Session, _owner: User) -> str:
 
 
 def in_order(episodes: list[PodcastEpisode]) -> list[PodcastEpisode]:
-    """ A podcast's episodes, the first published first (one with no date where it was added). """
+    """A podcast's episodes, the first published first (one with no date where it was added)."""
     return sorted(episodes, key=lambda e: (e.published_utcz is None, e.published_utcz or timeutil.EARLIEST, e.id))
 
 
 def add_next(session: Session, owner: User, podcast: Podcast, count: int | None) -> list[EpisodeHeard]:
-    """ The next count episodes of podcast after the last of it owner heard (every one when count is None), added as heard now. """
+    """The next count episodes of podcast after the last of it owner heard (every one when count is None), added as heard now."""
     episodes = in_order(podcast.episodes)
     mine = {heard.episode_id: heard for e in episodes for heard in e.heard if heard.owner_id == owner.id}
     positions = [i for i, e in enumerate(episodes) if e.id in mine]
-    following = episodes[max(positions) + 1:] if positions else episodes
+    following = episodes[max(positions) + 1 :] if positions else episodes
     # heard where and on what the last one heard was
     last = max(mine.values(), key=lambda h: (h.date_utcz or timeutil.EARLIEST, h.id), default=None)
     now = utcnow().replace(microsecond=0)
     added = []
     for episode in following[:count]:
         heard = EpisodeHeard(
-            owner_id=owner.id, episode=episode, date_utcz=now,
+            owner_id=owner.id,
+            episode=episode,
+            date_utcz=now,
             date_timezone=last.date_timezone if last else "",
             listened_at=last.listened_at if last else "",
             device_id=last.device_id if last else None,
@@ -82,8 +84,12 @@ def run(session: Session, owner: User, params: dict[str, Any], report: Report) -
     chosen = set(params["podcasts"])
     chosen_count = params["next"][0]
     count = None if chosen_count == ALL else int(chosen_count)
-    query = (select(Podcast).where(Podcast.id.in_([int(c) for c in chosen]))
-             .options(selectinload(Podcast.heard), selectinload(Podcast.episodes).selectinload(PodcastEpisode.heard)).order_by(Podcast.name))
+    query = (
+        select(Podcast)
+        .where(Podcast.id.in_([int(c) for c in chosen]))
+        .options(selectinload(Podcast.heard), selectinload(Podcast.episodes).selectinload(PodcastEpisode.heard))
+        .order_by(Podcast.name)
+    )
     for podcast in session.scalars(query):
         added = add_next(session, owner, podcast, count)
         report.say(f"{podcast.name}: {len(added)} episodes heard" + ("" if added else " (none left after the last you heard)"))
@@ -94,20 +100,35 @@ def run(session: Session, owner: User, params: dict[str, Any], report: Report) -
     session.flush()
 
 
-IMPORTER = register(Importer(
-    name="podcast-next",
-    title="Next podcast episodes",
-    description=(
-        "Adds the next episodes of the podcasts chosen (so many, or every one left), after the last one you heard of each (or from the first), to your "
-        "Episodes heard, as heard now, where and on what device the last one was. Adds an episode once: each run adds the next ones."
-    ),
-    dataset="episodes-heard",
-    params=(
-        Param(name="podcasts", title="Podcasts", kind="choices", choices=podcast_choices, required=True,
-              description="The podcasts to add the next episodes of."),
-        Param(name="next", title="Episodes to add", kind="choices", choices=count_choices, required=True, single=True,
-              description="How many of the episodes after the last one you heard to add, of each podcast: Every one left adds them all, up to the newest."),
-    ),
-    run=run,
-    unavailable=unavailable,
-))
+IMPORTER = register(
+    Importer(
+        name="podcast-next",
+        title="Next podcast episodes",
+        description=(
+            "Adds the next episodes of the podcasts chosen (so many, or every one left), after the last one you heard of each (or from the first), to your "
+            "Episodes heard, as heard now, where and on what device the last one was. Adds an episode once: each run adds the next ones."
+        ),
+        dataset="episodes-heard",
+        params=(
+            Param(
+                name="podcasts",
+                title="Podcasts",
+                kind="choices",
+                choices=podcast_choices,
+                required=True,
+                description="The podcasts to add the next episodes of.",
+            ),
+            Param(
+                name="next",
+                title="Episodes to add",
+                kind="choices",
+                choices=count_choices,
+                required=True,
+                single=True,
+                description="How many of the episodes after the last one you heard to add, of each podcast: Every one left adds them all, up to the newest.",
+            ),
+        ),
+        run=run,
+        unavailable=unavailable,
+    )
+)

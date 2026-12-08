@@ -23,7 +23,7 @@ REFRESH = "calendar-refresh-token"
 
 
 class FakeGoogle:
-    """ Google's token endpoint and the Calendar API, as far as the connector uses them. """
+    """Google's token endpoint and the Calendar API, as far as the connector uses them."""
 
     def __init__(self) -> None:
         self.calls: list[str] = []
@@ -47,8 +47,19 @@ class FakeGoogle:
         if path == "users/me/calendarList":
             # a page at a time, as Google does
             if params.get("pageToken") == "2":
-                return {"items": [{"id": "holidays", "summary": "Holidays in Israel"}, {"id": "b", "summary": "Birthdays", "summaryOverride": "birthdays"}]}
-            return {"items": [{"id": "work", "summary": "Work"}, {"id": "alice@example.com", "summary": "alice@example.com", "primary": True}], "nextPageToken": "2"}
+                return {
+                    "items": [
+                        {"id": "holidays", "summary": "Holidays in Israel"},
+                        {"id": "b", "summary": "Birthdays", "summaryOverride": "birthdays"},
+                    ]
+                }
+            return {
+                "items": [
+                    {"id": "work", "summary": "Work"},
+                    {"id": "alice@example.com", "summary": "alice@example.com", "primary": True},
+                ],
+                "nextPageToken": "2",
+            }
         raise AssertionError(path)
 
     def revoke(self, token: str) -> None:
@@ -71,7 +82,7 @@ def query_of(response: webtest.TestResponse) -> dict[str, list[str]]:
 
 
 def connect(app: webtest.TestApp) -> webtest.TestResponse:
-    """ Go through /calendar/connect and Google's consent screen, saying yes. """
+    """Go through /calendar/connect and Google's consent screen, saying yes."""
     response = app.get("/calendar/connect")
     assert response.status_int == 302
     query = query_of(response)
@@ -103,7 +114,12 @@ def test_connecting_keeps_the_refresh_token_sealed(app: webtest.TestApp, engine:
         assert gcalendar.unseal(kept.refresh_token) == REFRESH
         # the calendars, the primary one first and then by name
         client = gcalendar.client_for(session, alice(engine))
-        assert gcalendar.my_calendars(client) == [("alice@example.com", "alice@example.com"), ("b", "birthdays"), ("holidays", "Holidays in Israel"), ("work", "Work")]
+        assert gcalendar.my_calendars(client) == [
+            ("alice@example.com", "alice@example.com"),
+            ("b", "birthdays"),
+            ("holidays", "Holidays in Israel"),
+            ("work", "Work"),
+        ]
     # disconnecting revokes it at Google and forgets it (and again is fine)
     app.post("/calendar/disconnect", status=204)
     app.post("/calendar/disconnect", status=204)

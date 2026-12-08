@@ -30,7 +30,9 @@ def upgrade() -> None:
     rows = bind.execute(sa.text("SELECT id, sha256, content_type FROM images ORDER BY id")).all()
     lost = [image_id for image_id, sha256, content_type in rows if storage.name_of(sha256, content_type) not in kept]
     if lost:
-        raise RuntimeError(f"{len(lost)} images have no bytes in the store, the first of them image {min(lost)}: the table keeps its bytes")
+        raise RuntimeError(
+            f"{len(lost)} images have no bytes in the store, the first of them image {min(lost)}: the table keeps its bytes"
+        )
     with op.batch_alter_table("images") as batch:
         batch.drop_column("data")
 

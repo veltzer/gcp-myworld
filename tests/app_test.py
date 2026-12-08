@@ -127,6 +127,7 @@ def test_login_rejects_csrf_mismatch(app: webtest.TestApp) -> None:
 def test_login_rejects_bad_token(app: webtest.TestApp, monkeypatch: pytest.MonkeyPatch) -> None:
     def reject(_token: str) -> dict[str, str]:
         raise ValueError("bad")
+
     monkeypatch.setattr(auth, "verify_google_token", reject)
     app.set_cookie("g_csrf_token", "csrf")
     app.post("/auth/login", {"credential": "x", "g_csrf_token": "csrf"}, status=401)
@@ -163,10 +164,19 @@ def test_add_edit_delete(app: webtest.TestApp) -> None:
     sign_in(app)
     assert app.get("/api/library-entries?kind=book").json == []
 
-    response = app.post_json("/api/library-entries", {
-        "kind": "book", "title": "Dune", "creator": "Frank Herbert", "year": "1965",
-        "status": "done", "rating": 9, "finished_on": "2026-01-15", "notes": "spice",
-    })
+    response = app.post_json(
+        "/api/library-entries",
+        {
+            "kind": "book",
+            "title": "Dune",
+            "creator": "Frank Herbert",
+            "year": "1965",
+            "status": "done",
+            "rating": 9,
+            "finished_on": "2026-01-15",
+            "notes": "spice",
+        },
+    )
     assert response.status_int == 201
     entry = response.json
     assert entry["title"] == "Dune"
@@ -181,7 +191,9 @@ def test_add_edit_delete(app: webtest.TestApp) -> None:
     app.get("/api/library-entries?kind=film", status=400)
 
     # adding the same work again updates the existing entry
-    response = app.post_json("/api/library-entries", {"kind": "book", "title": "Dune", "creator": "Frank Herbert", "year": 1965, "rating": 10})
+    response = app.post_json(
+        "/api/library-entries", {"kind": "book", "title": "Dune", "creator": "Frank Herbert", "year": 1965, "rating": 10}
+    )
     assert response.status_int == 200
     assert response.json["work_id"] == work_id
     assert len(app.get("/api/library-entries").json) == 1
@@ -217,7 +229,9 @@ def test_validation(app: webtest.TestApp) -> None:
 
 def test_users_are_isolated(app: webtest.TestApp) -> None:
     sign_in(app, sub="alice")
-    entry = app.post_json("/api/library-entries", {"kind": "book", "title": "Alien", "creator": "Alan Dean Foster", "year": 1979}).json
+    entry = app.post_json(
+        "/api/library-entries", {"kind": "book", "title": "Alien", "creator": "Alan Dean Foster", "year": 1979}
+    ).json
     work_id = entry["work_id"]
 
     app.post("/auth/logout")
@@ -228,25 +242,38 @@ def test_users_are_isolated(app: webtest.TestApp) -> None:
     app.delete(f"/api/library-entries/{work_id}", status=404)
 
     # bob adding the same book gets a work of his own: nothing is shared, and what he says of it is his
-    entry = app.post_json("/api/library-entries", {"kind": "book", "title": "Alien", "creator": "Alan Dean Foster", "year": 1979, "rating": 7}).json
+    entry = app.post_json(
+        "/api/library-entries", {"kind": "book", "title": "Alien", "creator": "Alan Dean Foster", "year": 1979, "rating": 7}
+    ).json
     assert entry["work_id"] != work_id
     assert entry["rating"] == 7
-    entry = app.put_json(f"/api/library-entries/{entry['work_id']}", {"title": "Aliens", "year": 1986, "titles": [{"language": "he", "title": "הנוסע השמיני"}]}).json
+    entry = app.put_json(
+        f"/api/library-entries/{entry['work_id']}",
+        {"title": "Aliens", "year": 1986, "titles": [{"language": "he", "title": "הנוסע השמיני"}]},
+    ).json
     assert (entry["title"], entry["year"]) == ("Aliens", 1986)
     app.post("/auth/logout")
     sign_in(app, sub="alice")
     [entry] = app.get("/api/library-entries").json
-    assert (entry["work_id"], entry["title"], entry["year"], entry["titles"], entry["rating"]) == (work_id, "Alien", 1979, [], None)
+    assert (entry["work_id"], entry["title"], entry["year"], entry["titles"], entry["rating"]) == (
+        work_id,
+        "Alien",
+        1979,
+        [],
+        None,
+    )
     # and the languages count what alice says in them, not what bob does
     assert next(row for row in app.get("/api/languages").json if row["code"] == "he")["count"] == 0
     # an entry deleted takes its work with it: added again, it is a new one
     app.delete(f"/api/library-entries/{work_id}", status=204)
-    again = app.post_json("/api/library-entries", {"kind": "book", "title": "Alien", "creator": "Alan Dean Foster", "year": 1979}).json
+    again = app.post_json(
+        "/api/library-entries", {"kind": "book", "title": "Alien", "creator": "Alan Dean Foster", "year": 1979}
+    ).json
     assert again["work_id"] not in (work_id, entry["work_id"])
 
 
 def test_work_ids_are_only_filled(app: webtest.TestApp) -> None:
-    """ A work's catalog ids: a missing one is given, one it has is never changed; and another account's work is another row. """
+    """A work's catalog ids: a missing one is given, one it has is never changed; and another account's work is another row."""
     book = {"kind": "book", "title": "Solaris", "creator": "Stanislaw Lem", "year": 1961}
     sign_in(app, sub="alice")
     entry = app.post_json("/api/library-entries", {**book, "goodreads_id": "95558"}).json
@@ -269,22 +296,23 @@ def test_work_ids_are_only_filled(app: webtest.TestApp) -> None:
 
 # ─── email and password, only for a mailed address ───────────────────────────
 
+
 def mailed_token(mailer: FakeMailer, email: str) -> str:
-    """ The token of the last link mailed to email. """
+    """The token of the last link mailed to email."""
     link = [link for to, link in mailer.sent if to == email][-1]
     assert link.startswith("http://localhost/verify?token=")
     return link.split("token=")[1]
 
 
 def register(app: webtest.TestApp, mailer: FakeMailer, email: str, password: str = "correct horse") -> webtest.TestResponse:
-    """ Ask for a link, follow it, choose the password: signed in. """
+    """Ask for a link, follow it, choose the password: signed in."""
     app.post_json("/auth/email/register", {"email": email})
     token = mailed_token(mailer, email.strip().lower())
     return app.post_json("/auth/email/password", {"token": token, "password": password})
 
 
 def test_email_sign_up_needs_the_mailed_link(app: webtest.TestApp, mailer: FakeMailer, engine: Engine) -> None:
-    """ Asking for an address gives no account and no way in: only the link's reader chooses the password. """
+    """Asking for an address gives no account and no way in: only the link's reader chooses the password."""
     assert app.get("/api/config").json["password_min_length"] == auth.PASSWORD_MIN_LENGTH
     response = app.post_json("/auth/email/register", {"email": "  Carol@Example.com "})
     assert "mailed a link to carol@example.com" in response.json["message"]
@@ -320,7 +348,9 @@ def test_email_bad_input(app: webtest.TestApp, mailer: FakeMailer) -> None:
         assert "link" in app.post_json("/auth/email/verify", {"token": token}, status=400).json["error"]
     app.post_json("/auth/email/register", {"email": "carol@example.com"})
     token = mailed_token(mailer, "carol@example.com")
-    assert "8 characters" in app.post_json("/auth/email/password", {"token": token, "password": "short"}, status=400).json["error"]
+    assert (
+        "8 characters" in app.post_json("/auth/email/password", {"token": token, "password": "short"}, status=400).json["error"]
+    )
     assert app.get("/api/config").json["user"] is None
 
 
@@ -360,7 +390,7 @@ def test_email_login_rejects_wrong_credentials(app: webtest.TestApp, mailer: Fak
 
 
 def test_mailed_address_joins_its_account(app: webtest.TestApp, mailer: FakeMailer) -> None:
-    """ The address is proven, so the password joins the Google account of it: one person, one account. """
+    """The address is proven, so the password joins the Google account of it: one person, one account."""
     sign_in(app)
     google_id = app.get("/api/config").json["user"]["id"]
     app.post("/auth/logout")
@@ -371,7 +401,7 @@ def test_mailed_address_joins_its_account(app: webtest.TestApp, mailer: FakeMail
 
 
 def test_forgotten_password_is_replaced_by_mail(app: webtest.TestApp, mailer: FakeMailer, engine: Engine) -> None:
-    """ Asking for a link for an address with a login answers the same, and the link sets a new password. """
+    """Asking for a link for an address with a login answers the same, and the link sets a new password."""
     register(app, mailer, "carol@example.com", "old password")
     app.post("/auth/logout")
     with Session(engine) as session:
@@ -388,6 +418,7 @@ def test_forgotten_password_is_replaced_by_mail(app: webtest.TestApp, mailer: Fa
 def test_mail_failure_is_said(app: webtest.TestApp, mailer: FakeMailer, monkeypatch: pytest.MonkeyPatch, engine: Engine) -> None:
     def fail(_email: str, _continue_url: str) -> None:
         raise VerificationError("down")
+
     monkeypatch.setattr(mailer, "send", fail)
     assert "could not be sent" in app.post_json("/auth/email/register", {"email": "carol@example.com"}, status=503).json["error"]
     with Session(engine) as session:
@@ -395,7 +426,8 @@ def test_mail_failure_is_said(app: webtest.TestApp, mailer: FakeMailer, monkeypa
 
 
 def test_google_unverified_email_is_refused(app: webtest.TestApp, monkeypatch: pytest.MonkeyPatch) -> None:
-    """ Google not vouching for the email: back to the sign-in page with why, and no account is made. """
+    """Google not vouching for the email: back to the sign-in page with why, and no account is made."""
+
     def unverified_token(token: str) -> dict[str, object]:
         return {"sub": token, "email": "eve@example.com", "email_verified": False}
 
@@ -409,7 +441,7 @@ def test_google_unverified_email_is_refused(app: webtest.TestApp, monkeypatch: p
 
 
 def test_mailed_address_reaches_the_data_of_its_account(app: webtest.TestApp, mailer: FakeMailer) -> None:
-    """ The Google account's library is the library of the same address's email login. """
+    """The Google account's library is the library of the same address's email login."""
     sign_in(app)
     app.post_json("/api/library-entries", {"kind": "book", "title": "Dune"})
     app.post("/auth/logout")
@@ -418,6 +450,7 @@ def test_mailed_address_reaches_the_data_of_its_account(app: webtest.TestApp, ma
 
 
 # ─── other providers ─────────────────────────────────────────────────────────
+
 
 def test_providers_unconfigured(app: webtest.TestApp) -> None:
     config = app.get("/api/config").json
@@ -474,13 +507,17 @@ def test_oauth_callback(app: webtest.TestApp, monkeypatch: pytest.MonkeyPatch) -
     assert exchanged == [("github", "abc")]
     user = app.get("/api/config").json["user"]
     assert {k: user[k] for k in ("id", "email", "name", "role", "method")} == {
-        "id": 1, "email": "dave@example.com", "name": "Dave", "role": "user", "method": "github",
+        "id": 1,
+        "email": "dave@example.com",
+        "name": "Dave",
+        "role": "user",
+        "method": "github",
     }
     assert [(login["method"], login["provider_id"]) for login in user["logins"]] == [("github", "42")]
 
 
 def test_oauth_from_alias_host(engine: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
-    """ GitHub knows one callback URL, the canonical host's, which hands the answer back to the alias. """
+    """GitHub knows one callback URL, the canonical host's, which hands the answer back to the alias."""
     configure_github(monkeypatch)
     monkeypatch.setenv("CANONICAL_HOST", "myworld.example")
     monkeypatch.setenv("ALIAS_HOSTS", "myworld.alias.example")
@@ -507,7 +544,10 @@ def test_oauth_from_alias_host(engine: Engine, monkeypatch: pytest.MonkeyPatch) 
     # GitHub answers on the canonical host, which passes the answer on untouched
     response = app.get(f"/auth/oauth/github/callback?code=abc&state={state}", extra_environ=canonical)
     assert response.status_int == 302
-    assert response.location == f"https://myworld.alias.example/auth/oauth/github/callback?code=abc&state={urllib.parse.unquote(state)}"
+    assert (
+        response.location
+        == f"https://myworld.alias.example/auth/oauth/github/callback?code=abc&state={urllib.parse.unquote(state)}"
+    )
     assert not redirects
     # a state naming a host that is not ours is never redirected to
     app.get("/auth/oauth/github/callback?code=abc&state=x@evil.example", extra_environ=canonical, status=400)
@@ -546,8 +586,9 @@ def test_oauth_callback_failures_return_to_landing(app: webtest.TestApp, monkeyp
 
 # ─── one person, many ways to sign in ────────────────────────────────────────
 
+
 def github_as(monkeypatch: pytest.MonkeyPatch, app: webtest.TestApp, claims: dict[str, str | bool]) -> None:
-    """ Go through GitHub's sign-in, GitHub saying claims. """
+    """Go through GitHub's sign-in, GitHub saying claims."""
     configure_github(monkeypatch)
     monkeypatch.setattr(auth, "exchange_code", Mock(return_value="token"))
     monkeypatch.setattr(auth, "fetch_claims", Mock(return_value=claims))
@@ -562,7 +603,9 @@ def test_logins_of_one_verified_email_are_one_account(app: webtest.TestApp, monk
     first = app.get("/api/config").json["user"]
     app.post("/auth/logout")
     # GitHub vouches for the same address (any case): the same account, with both ways
-    github_as(monkeypatch, app, {"sub": "github:7", "email": "Alice@Example.com", "name": "alice-gh", "picture": "", "verified": True})
+    github_as(
+        monkeypatch, app, {"sub": "github:7", "email": "Alice@Example.com", "name": "alice-gh", "picture": "", "verified": True}
+    )
     user = app.get("/api/config").json["user"]
     assert (user["id"], user["method"]) == (first["id"], "github")
     assert [(login["method"], login["current"]) for login in user["logins"]] == [("github", True), ("google", False)]
@@ -573,7 +616,7 @@ def test_logins_of_one_verified_email_are_one_account(app: webtest.TestApp, monk
 
 
 def github_as_location(app: webtest.TestApp, monkeypatch: pytest.MonkeyPatch, claims: dict[str, str | bool]) -> str:
-    """ Go through GitHub's sign-in, GitHub saying claims; where it lands. """
+    """Go through GitHub's sign-in, GitHub saying claims; where it lands."""
     configure_github(monkeypatch)
     monkeypatch.setattr(auth, "exchange_code", Mock(return_value="token"))
     monkeypatch.setattr(auth, "fetch_claims", Mock(return_value=claims))
@@ -586,7 +629,7 @@ def github_as_location(app: webtest.TestApp, monkeypatch: pytest.MonkeyPatch, cl
 
 
 def test_unverified_email_is_refused(app: webtest.TestApp, monkeypatch: pytest.MonkeyPatch, engine: Engine) -> None:
-    """ An email the provider does not vouch for gets no account, nor into the account of that email. """
+    """An email the provider does not vouch for gets no account, nor into the account of that email."""
     sign_in(app)
     app.post("/auth/logout")
     unverified: list[dict[str, str | bool]] = [
@@ -612,7 +655,9 @@ def test_choose_a_name(app: webtest.TestApp, monkeypatch: pytest.MonkeyPatch) ->
     assert app.get("/api/config").json["user"]["name"] == "The Reader"
     # signing in again, any way, keeps the chosen name
     app.post("/auth/logout")
-    github_as(monkeypatch, app, {"sub": "github:9", "email": "alice@example.com", "name": "alice-gh", "picture": "", "verified": True})
+    github_as(
+        monkeypatch, app, {"sub": "github:9", "email": "alice@example.com", "name": "alice-gh", "picture": "", "verified": True}
+    )
     assert app.get("/api/config").json["user"]["name"] == "The Reader"
 
 
@@ -628,18 +673,23 @@ def test_shared_link_card(app: webtest.TestApp) -> None:
 
 
 def test_every_dialog_field_has_balloon_help() -> None:
-    """ Every field of every dialog says what it means when the mouse rests on it: its label has a title. """
+    """Every field of every dialog says what it means when the mouse rests on it: its label has a title."""
     page = (Path(__file__).parent.parent / "src" / "myworld" / "html" / "library.html").read_text(encoding="utf-8")
     forms = re.findall(r'<form id="([^"]+)"(.*?)</form>', page, flags=re.DOTALL)
     assert len(forms) > 15
-    bare = [(form, label) for form, body in forms for label in re.findall(r"<label\b[^>]*>", body) if not re.search(r'\btitle="[^"]{10,}"', label)]
+    bare = [
+        (form, label)
+        for form, body in forms
+        for label in re.findall(r"<label\b[^>]*>", body)
+        if not re.search(r'\btitle="[^"]{10,}"', label)
+    ]
     assert not bare, bare
     # and the one the request began with
     assert "The year the book was released in" in page
 
 
 def test_what_adds_to_a_list_comes_in_with_its_plus() -> None:
-    """ In every dialog a row to add something with (a title, a read, a name, a relation, a picture) is hidden until the + of its list. """
+    """In every dialog a row to add something with (a title, a read, a name, a relation, a picture) is hidden until the + of its list."""
     page = (Path(__file__).parent.parent / "src" / "myworld" / "html" / "library.html").read_text(encoding="utf-8")
     adders = re.findall(r'<div class="(?:row )?adder"[^>]*>', page)
     assert len(adders) >= 15

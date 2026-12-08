@@ -31,14 +31,14 @@ REFRESH = "refresh-token-of-alice"
 
 
 def unstamped(log: str) -> str:
-    """ A run's log without the time of each line ("10:04:05 Sleeping" -> "Sleeping"), each line having one, and how long it took ("Done in 0.3s" -> "Done in Ns"). """
+    """A run's log without the time of each line ("10:04:05 Sleeping" -> "Sleeping"), each line having one, and how long it took ("Done in 0.3s" -> "Done in Ns")."""
     lines = log.split("\n")
     assert all(re.match(r"\d\d:\d\d:\d\d ", line) for line in lines), log
     return re.sub(r"^Done in \d+\.\ds", "Done in Ns", "\n".join(line[9:] for line in lines), flags=re.MULTILINE)
 
 
 class FakeYouTube:
-    """ Google's token endpoint and the YouTube Data API, with a channel, two playlists and a liked list. """
+    """Google's token endpoint and the YouTube Data API, with a channel, two playlists and a liked list."""
 
     def __init__(self) -> None:
         self.playlists: dict[str, tuple[str, list[str]]] = {
@@ -76,7 +76,9 @@ class FakeYouTube:
         assert access_token == "access"
         self.calls.append(path)
         if path == "channels":
-            return {"items": [{"snippet": {"title": "Alice's channel"}, "contentDetails": {"relatedPlaylists": {"likes": "LLalice"}}}]}
+            return {
+                "items": [{"snippet": {"title": "Alice's channel"}, "contentDetails": {"relatedPlaylists": {"likes": "LLalice"}}}]
+            }
         if path == "playlists":
             # a page at a time, as YouTube does
             mine = [{"id": pid, "snippet": {"title": title}} for pid, (title, _) in self.playlists.items() if title]
@@ -103,7 +105,7 @@ REAL_DISPATCHER = jobs.dispatcher
 
 @pytest.fixture(autouse=True)
 def fixture_inline_jobs(monkeypatch: pytest.MonkeyPatch) -> list[int]:
-    """ A run's job is done right away, inside the request that starts it: the answer is the run as it ended. """
+    """A run's job is done right away, inside the request that starts it: the answer is the run as it ended."""
     started: list[int] = []
 
     def dispatcher(engine: Engine) -> Any:
@@ -111,6 +113,7 @@ def fixture_inline_jobs(monkeypatch: pytest.MonkeyPatch) -> list[int]:
             started.append(run_id)
             core.execute(engine, run_id)
             return f"projects/p/locations/r/jobs/myworld-import/executions/run-{run_id}"
+
         return dispatch
 
     monkeypatch.setattr(jobs, "dispatcher", dispatcher)
@@ -128,18 +131,18 @@ def fixture_fake(monkeypatch: pytest.MonkeyPatch) -> FakeYouTube:
 
 
 def location(response: webtest.TestResponse) -> str:
-    """ Where a redirect sends the browser. """
+    """Where a redirect sends the browser."""
     assert isinstance(response.location, str)
     return response.location
 
 
 def query_of(response: webtest.TestResponse) -> dict[str, list[str]]:
-    """ The query of where a redirect sends the browser. """
+    """The query of where a redirect sends the browser."""
     return urllib.parse.parse_qs(urllib.parse.urlsplit(location(response)).query)
 
 
 def connect(app: webtest.TestApp) -> None:
-    """ Go through /youtube/connect and Google's consent screen, saying yes. """
+    """Go through /youtube/connect and Google's consent screen, saying yes."""
     response = app.get("/youtube/connect")
     assert response.status_int == 302
     query = query_of(response)
@@ -161,10 +164,13 @@ def videos(engine: Engine) -> dict[str, YouTubeVideo]:
 
 
 def run(app: webtest.TestApp, playlists: list[str], *, dry_run: bool = False, status: int = 202) -> Any:
-    return app.post_json("/api/importers/youtube-playlists/runs", {"params": {"playlists": playlists}, "dry_run": dry_run}, status=status).json
+    return app.post_json(
+        "/api/importers/youtube-playlists/runs", {"params": {"playlists": playlists}, "dry_run": dry_run}, status=status
+    ).json
 
 
 # ─── connecting ─────────────────────────────────────────────────────────────
+
 
 def test_connecting_keeps_the_refresh_token_sealed(app: webtest.TestApp, engine: Engine, fake: FakeYouTube) -> None:
     sign_in(app)
@@ -225,6 +231,7 @@ def test_the_imports_api_needs_a_sign_in(app: webtest.TestApp) -> None:
 
 # ─── the importer ───────────────────────────────────────────────────────────
 
+
 @pytest.mark.usefixtures("fake")
 def test_the_playlists_to_choose_from(app: webtest.TestApp) -> None:
     sign_in(app)
@@ -265,7 +272,13 @@ def test_importing_playlists_adds_each_video_once_and_again_adds_nothing(app: we
     assert sorted(have) == ["vidGone0001", "vidMusic001", "vidMusic002", "vidTalks001"]
     song = have["vidMusic001"]
     assert (song.name, song.channel, song.category, song.duration, song.uploaded, song.views, song.unavailable) == (
-        "Song", "Band", "Music", 3723, dt.date(2019, 5, 6), 5000, False,
+        "Song",
+        "Band",
+        "Music",
+        3723,
+        dt.date(2019, 5, 6),
+        5000,
+        False,
     )
     # a playlist does not say when it was watched
     assert song.date_utcz is None
@@ -282,17 +295,36 @@ def test_a_video_the_user_has_keeps_what_they_wrote(app: webtest.TestApp, engine
     sign_in(app)
     connect(app)
     with Session(engine) as session:
-        session.add(YouTubeVideo(
-            owner_id=alice(engine).id, youtube_id="vidMusic001", name="My name for it", rating=9, review="Great",
-            watched_at="Home", date_ymd=dt.date(2022, 1, 1), channel="Old", views=1,
-        ))
+        session.add(
+            YouTubeVideo(
+                owner_id=alice(engine).id,
+                youtube_id="vidMusic001",
+                name="My name for it",
+                rating=9,
+                review="Great",
+                watched_at="Home",
+                date_ymd=dt.date(2022, 1, 1),
+                channel="Old",
+                views=1,
+            )
+        )
         session.commit()
     done = run(app, ["PLmusic"])
-    assert done["counts"] == {"YouTube videos added": 2, "YouTube videos given YouTube's details": 1, "of them YouTube no longer has": 1}
+    assert done["counts"] == {
+        "YouTube videos added": 2,
+        "YouTube videos given YouTube's details": 1,
+        "of them YouTube no longer has": 1,
+    }
     song = videos(engine)["vidMusic001"]
     # YouTube's details are YouTube's as they are now; the rest is the user's
     assert (song.channel, song.views, song.duration) == ("Band", 5000, 3723)
-    assert (song.name, song.rating, song.review, song.watched_at, song.date_ymd) == ("My name for it", 9, "Great", "Home", dt.date(2022, 1, 1))
+    assert (song.name, song.rating, song.review, song.watched_at, song.date_ymd) == (
+        "My name for it",
+        9,
+        "Great",
+        "Home",
+        dt.date(2022, 1, 1),
+    )
     # one YouTube took down since keeps what was known of it, and says it is gone
     del fake.videos["vidMusic001"]
     assert run(app, ["PLmusic"])["counts"] == {"YouTube videos given YouTube's details": 1, "YouTube videos unchanged": 2}
@@ -350,7 +382,9 @@ def test_a_connection_google_no_longer_accepts_fails_the_run(app: webtest.TestAp
     assert "no longer accepts" in listing["params"][0]["error"]
 
 
-def test_a_failing_import_is_rolled_back_and_kept_as_failed(app: webtest.TestApp, engine: Engine, fake: FakeYouTube, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_failing_import_is_rolled_back_and_kept_as_failed(
+    app: webtest.TestApp, engine: Engine, fake: FakeYouTube, monkeypatch: pytest.MonkeyPatch
+) -> None:
     sign_in(app)
     connect(app)
     original = fake.api_get
@@ -381,6 +415,7 @@ def test_each_user_imports_into_their_own_data(app: webtest.TestApp, engine: Eng
 
 
 # ─── the parts ──────────────────────────────────────────────────────────────
+
 
 def test_seconds() -> None:
     assert youtube.seconds("PT1H2M3S") == 3723
@@ -429,7 +464,7 @@ def test_every_importer_adds_to_a_page_there_is() -> None:
 
 
 def test_the_privacy_page_says_what_youtube_access_is_for(app: webtest.TestApp) -> None:
-    """ The OAuth consent screen links to it: it is open to anyone, signed in or not, and the landing page links to it. """
+    """The OAuth consent screen links to it: it is open to anyone, signed in or not, and the landing page links to it."""
     page = app.get("/privacy")
     assert page.status_int == 200
     assert "youtube.readonly" in page.text
@@ -468,14 +503,18 @@ def test_youtube_details_fills_in_the_videos_that_have_none(app: webtest.TestApp
     connect(app)
     owner = alice(engine).id
     with Session(engine) as session:
-        session.add_all([
-            # came with a name only: gets YouTube's details, keeps the user's name and rating
-            YouTubeVideo(owner_id=owner, youtube_id="vidMusic001", name="My name", rating=7, review="", watched_at=""),
-            # had them already: not asked for
-            YouTubeVideo(owner_id=owner, youtube_id="vidTalks001", name="A talk", review="", watched_at="", channel="Mine", duration=60),
-            # YouTube has it no more: marked so, its name stays
-            YouTubeVideo(owner_id=owner, youtube_id="vidGone0001", name="Gone", review="", watched_at=""),
-        ])
+        session.add_all(
+            [
+                # came with a name only: gets YouTube's details, keeps the user's name and rating
+                YouTubeVideo(owner_id=owner, youtube_id="vidMusic001", name="My name", rating=7, review="", watched_at=""),
+                # had them already: not asked for
+                YouTubeVideo(
+                    owner_id=owner, youtube_id="vidTalks001", name="A talk", review="", watched_at="", channel="Mine", duration=60
+                ),
+                # YouTube has it no more: marked so, its name stays
+                YouTubeVideo(owner_id=owner, youtube_id="vidGone0001", name="Gone", review="", watched_at=""),
+            ]
+        )
         session.commit()
 
     def post(*, dry_run: bool) -> Any:
@@ -494,7 +533,12 @@ def test_youtube_details_fills_in_the_videos_that_have_none(app: webtest.TestApp
         "Done in Ns (saved): 2 YouTube videos given YouTube's details",
     ]
     have = videos(engine)
-    assert (have["vidMusic001"].name, have["vidMusic001"].rating, have["vidMusic001"].channel, have["vidMusic001"].duration) == ("My name", 7, "Band", 3723)
+    assert (have["vidMusic001"].name, have["vidMusic001"].rating, have["vidMusic001"].channel, have["vidMusic001"].duration) == (
+        "My name",
+        7,
+        "Band",
+        3723,
+    )
     assert (have["vidTalks001"].channel, have["vidTalks001"].duration) == ("Mine", 60)
     assert (have["vidGone0001"].name, have["vidGone0001"].unavailable) == ("Gone", True)
     # again: only the gone one is asked about, and nothing changes
@@ -502,8 +546,8 @@ def test_youtube_details_fills_in_the_videos_that_have_none(app: webtest.TestApp
     assert len(videos(engine)) == 3
 
 
-
 # ─── runs as jobs of their own ──────────────────────────────────────────────
+
 
 def make_admin(engine: Engine, email: str) -> None:
     with Session(engine) as session:
@@ -512,9 +556,20 @@ def make_admin(engine: Engine, email: str) -> None:
 
 
 def queue(engine: Engine, owner_id: int, status: str, **columns: Any) -> int:
-    """ A run as its job left it. """
+    """A run as its job left it."""
     with Session(engine) as session:
-        record = ImportRun(**{"owner_id": owner_id, "importer": "sleep", "params": {}, "dry_run": False, "status": status, "counts": {}, "log": "", **columns})
+        record = ImportRun(
+            **{
+                "owner_id": owner_id,
+                "importer": "sleep",
+                "params": {},
+                "dry_run": False,
+                "status": status,
+                "counts": {},
+                "log": "",
+                **columns,
+            }
+        )
         session.add(record)
         session.commit()
         return record.id
@@ -537,7 +592,9 @@ def test_a_run_is_queued_and_its_job_does_it(app: webtest.TestApp, engine: Engin
 
 
 @pytest.mark.usefixtures("fake")
-def test_a_job_that_cannot_be_started_fails_the_run(app: webtest.TestApp, engine: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_job_that_cannot_be_started_fails_the_run(
+    app: webtest.TestApp, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
     sign_in(app)
     connect(app)
 
@@ -557,7 +614,14 @@ def test_runs_going_and_ended_and_ones_whose_jobs_stopped(app: webtest.TestApp, 
     now = core.utcnow()
     alive = queue(engine, owner, "running", heartbeat_at=now, started_at=now)
     waiting = queue(engine, owner, "queued", started_at=now)
-    died = queue(engine, owner, "running", heartbeat_at=now - dt.timedelta(seconds=core.STALE_SECONDS + 5), started_at=now, log="10:00:00 Sleeping")
+    died = queue(
+        engine,
+        owner,
+        "running",
+        heartbeat_at=now - dt.timedelta(seconds=core.STALE_SECONDS + 5),
+        started_at=now,
+        log="10:00:00 Sleeping",
+    )
     never = queue(engine, owner, "queued", started_at=now - dt.timedelta(seconds=core.QUEUED_SECONDS + 5))
     runs = app.get("/api/import-runs").json
     assert [r["id"] for r in runs["running"]] == [waiting, alive]
@@ -607,13 +671,19 @@ def test_the_sleep_importer_is_an_admins_only(app: webtest.TestApp, engine: Engi
     assert first["id"] != second["id"]
     assert (first["status"], first["counts"]) == ("done", {"seconds slept": 2})
     assert unstamped(first["log"]).split("\n") == [
-        "Started Sleep (a test, for admins) for alice@example.com", "Sleeping for 2 seconds", "1 of 2 seconds", "2 of 2 seconds", "Woke up",
+        "Started Sleep (a test, for admins) for alice@example.com",
+        "Sleeping for 2 seconds",
+        "1 of 2 seconds",
+        "2 of 2 seconds",
+        "Woke up",
         "Done in Ns (saved): 2 seconds slept",
     ]
 
 
 @pytest.mark.usefixtures("fake")
-def test_a_user_may_start_so_many_runs_a_month_and_an_admin_any_number(app: webtest.TestApp, engine: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_user_may_start_so_many_runs_a_month_and_an_admin_any_number(
+    app: webtest.TestApp, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("IMPORT_RUNS_PER_MONTH", "2")
     sign_in(app)
     connect(app)
@@ -631,9 +701,13 @@ def test_a_user_may_start_so_many_runs_a_month_and_an_admin_any_number(app: webt
     run(app, ["LLalice"])
 
 
-def test_a_running_job_says_it_is_alive_and_what_it_did_so_far(app: webtest.TestApp, engine: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_running_job_says_it_is_alive_and_what_it_did_so_far(
+    app: webtest.TestApp, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
     sign_in(app)
-    run_id = queue(engine, alice(engine).id, "running", heartbeat_at=core.utcnow() - dt.timedelta(seconds=60), started_at=core.utcnow())
+    run_id = queue(
+        engine, alice(engine).id, "running", heartbeat_at=core.utcnow() - dt.timedelta(seconds=60), started_at=core.utcnow()
+    )
     monkeypatch.setattr(core, "HEARTBEAT_SECONDS", 0.01)
     report = core.Report()
     report.say("Sleeping for 300 seconds")
@@ -679,18 +753,22 @@ def test_a_cloud_run_jobs_execution_is_asked_for_with_the_run_id(monkeypatch: py
     def post(url: str, headers: dict[str, str], json: Any, timeout: int) -> Answer:
         assert timeout
         asked.append((url, headers, json))
-        return Answer(200, {"name": "operations/1", "metadata": {"name": "projects/p/locations/r/jobs/myworld-import/executions/x1"}})
+        return Answer(
+            200, {"name": "operations/1", "metadata": {"name": "projects/p/locations/r/jobs/myworld-import/executions/x1"}}
+        )
 
     monkeypatch.setattr(jobs.requests, "get", get)
     monkeypatch.setattr(jobs.requests, "post", post)
     monkeypatch.setenv("IMPORT_JOB", "projects/p/locations/r/jobs/myworld-import")
     dispatch = REAL_DISPATCHER(cast("Any", None))  # a job, not the app, does the run
     assert dispatch(42) == "projects/p/locations/r/jobs/myworld-import/executions/x1"
-    assert asked == [(
-        "https://run.googleapis.com/v2/projects/p/locations/r/jobs/myworld-import:run",
-        {"Authorization": "Bearer sa-token"},
-        {"overrides": {"containerOverrides": [{"args": ["-m", "myworld.importers.worker", "42"]}]}},
-    )]
+    assert asked == [
+        (
+            "https://run.googleapis.com/v2/projects/p/locations/r/jobs/myworld-import:run",
+            {"Authorization": "Bearer sa-token"},
+            {"overrides": {"containerOverrides": [{"args": ["-m", "myworld.importers.worker", "42"]}]}},
+        )
+    ]
     monkeypatch.setattr(jobs.requests, "post", Mock(return_value=Answer(403, {"error": "denied"})))
     with pytest.raises(core.ImporterError, match="Cloud Run answered 403"):
         dispatch(43)
@@ -732,7 +810,9 @@ def test_what_goes_wrong_in_a_run_is_in_its_log(app: webtest.TestApp, engine: En
 
 
 @pytest.mark.usefixtures("fake")
-def test_clear_deletes_ended_runs_and_nothing_they_imported(app: webtest.TestApp, engine: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_clear_deletes_ended_runs_and_nothing_they_imported(
+    app: webtest.TestApp, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("IMPORT_RUNS_PER_MONTH", "5")
     sign_in(app, "bob")
     sign_in(app)
@@ -784,7 +864,9 @@ def test_a_run_that_ended_is_deleted_by_its_user_or_an_admin(app: webtest.TestAp
     # what it imported stays, and it still counts
     assert sorted(videos(engine)) == sorted(imported)
     assert app.get("/api/import-runs").json["limit"]["used"] == 1
-    assert app.delete(f"/api/import-runs/{going}", status=409).json == {"error": "this run is still going: it can be cleared once it ended"}
+    assert app.delete(f"/api/import-runs/{going}", status=409).json == {
+        "error": "this run is still going: it can be cleared once it ended"
+    }
     app.delete(f"/api/import-runs/{theirs}", status=404)
     make_admin(engine, "alice@example.com")
     app.delete(f"/api/import-runs/{theirs}", status=204)

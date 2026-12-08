@@ -55,7 +55,9 @@ def main() -> int:
         # a place with a country but no city keeps its country in its remark: the column goes, nothing is lost
         kept_countries = 0
         if have_place_text:
-            for row_id, owner, city, country, remark in connection.execute(text("SELECT id, owner_id, city, country, remark FROM places WHERE city_id IS NULL")):
+            for row_id, owner, city, country, remark in connection.execute(
+                text("SELECT id, owner_id, city, country, remark FROM places WHERE city_id IS NULL")
+            ):
                 if city.strip():
                     wanted.append(("places", row_id, owner, city.strip(), "", country_name(country)))
                 elif country.strip():
@@ -64,19 +66,28 @@ def main() -> int:
                         kept_countries += 1
                         print(f"remark   place {row_id}: {note}")
                         if not args.dry_run:
-                            connection.execute(text("UPDATE places SET remark = :remark WHERE id = :id"), {"remark": f"{remark} {note}".strip(), "id": row_id})
+                            connection.execute(
+                                text("UPDATE places SET remark = :remark WHERE id = :id"),
+                                {"remark": f"{remark} {note}".strip(), "id": row_id},
+                            )
         if have_museum_text:
-            for row_id, owner, city, address in connection.execute(text("SELECT id, owner_id, city, address FROM museum_visits WHERE city_id IS NULL")):
+            for row_id, owner, city, address in connection.execute(
+                text("SELECT id, owner_id, city, address FROM museum_visits WHERE city_id IS NULL")
+            ):
                 if city.strip():
                     country = country_name(address.split(",")[-1]) if address.strip() else ""
                     wanted.append(("museum_visits", row_id, owner, city.strip(), "", country))
-        for row_id, owner, location in connection.execute(text("SELECT id, owner_id, location FROM organizations WHERE city_id IS NULL")):
+        for row_id, owner, location in connection.execute(
+            text("SELECT id, owner_id, location FROM organizations WHERE city_id IS NULL")
+        ):
             found = parse_location(location)
             if found is not None:
                 wanted.append(("organizations", row_id, owner, *found))
         # an organization's headquarters, from its location ("Santa Clara, California, USA (Nvidia)")
         if "headquarters_id" in columns(connection, "organizations"):
-            for row_id, owner, location in connection.execute(text("SELECT id, owner_id, location FROM organizations WHERE headquarters_id IS NULL")):
+            for row_id, owner, location in connection.execute(
+                text("SELECT id, owner_id, location FROM organizations WHERE headquarters_id IS NULL")
+            ):
                 found = parse_location(location)
                 if found is not None:
                     wanted.append(("organizations.headquarters_id", row_id, owner, *found))
@@ -91,12 +102,19 @@ def main() -> int:
             if country and (owner, country.casefold()) not in countries:
                 made_countries += 1
                 print(f"country  {country}")
-                countries[(owner, country.casefold())] = None if args.dry_run else connection.execute(
-                    text("INSERT INTO countries (owner_id, name, remark) VALUES (:owner, :name, '') RETURNING id"), {"owner": owner, "name": country},
-                ).scalar_one()
+                countries[(owner, country.casefold())] = (
+                    None
+                    if args.dry_run
+                    else connection.execute(
+                        text("INSERT INTO countries (owner_id, name, remark) VALUES (:owner, :name, '') RETURNING id"),
+                        {"owner": owner, "name": country},
+                    ).scalar_one()
+                )
         # the cities: those already there, then one per (owner, name, country) wanted, under its best spelling
         cities: dict[tuple[int, str, str], dict[str, object]] = {}
-        for city_id, owner, name, region, country_id in connection.execute(text("SELECT id, owner_id, name, region, country_id FROM cities")):
+        for city_id, owner, name, region, country_id in connection.execute(
+            text("SELECT id, owner_id, name, region, country_id FROM cities")
+        ):
             country = country_names.get(country_id, "") if country_id is not None else ""
             cities[(owner, *city_key(name, country))] = {"id": city_id, "name": name, "region": region, "country": country}
         for _, _, owner, name, region, country in wanted:
@@ -109,11 +127,15 @@ def main() -> int:
         for (owner, _, _), city in cities.items():
             if city["id"] is None:
                 made += 1
-                print(f"city     {city['name']}{', ' + str(city['region']) if city['region'] else ''}, {city['country'] or '(no country)'}")
+                print(
+                    f"city     {city['name']}{', ' + str(city['region']) if city['region'] else ''}, {city['country'] or '(no country)'}"
+                )
                 if not args.dry_run:
                     country_id = countries.get((owner, str(city["country"]).casefold())) if city["country"] else None
                     city["id"] = connection.execute(
-                        text("INSERT INTO cities (owner_id, name, region, country_id, remark) VALUES (:owner, :name, :region, :country, '') RETURNING id"),
+                        text(
+                            "INSERT INTO cities (owner_id, name, region, country_id, remark) VALUES (:owner, :name, :region, :country, '') RETURNING id"
+                        ),
                         {"owner": owner, "name": city["name"], "region": city["region"], "country": country_id},
                     ).scalar_one()
         linked: Counter[str] = Counter()
@@ -122,10 +144,14 @@ def main() -> int:
             linked[target] += 1
             table, _, column = target.partition(".")
             if not args.dry_run:
-                connection.execute(text(f"UPDATE {table} SET {column or 'city_id'} = :city WHERE id = :id"), {"city": city["id"], "id": row_id})
-        print(f"{made_countries} countries and {made} cities made; {kept_countries} countries kept in a place's remark; linked {linked['places']} places, {linked['museum_visits']} museum visits, {linked['organizations']} organizations, "
-              f"{linked['organizations.headquarters_id']} organizations' headquarters"
-              + (" (dry run: nothing changed)" if args.dry_run else ""))
+                connection.execute(
+                    text(f"UPDATE {table} SET {column or 'city_id'} = :city WHERE id = :id"), {"city": city["id"], "id": row_id}
+                )
+        print(
+            f"{made_countries} countries and {made} cities made; {kept_countries} countries kept in a place's remark; linked {linked['places']} places, {linked['museum_visits']} museum visits, {linked['organizations']} organizations, "
+            f"{linked['organizations.headquarters_id']} organizations' headquarters"
+            + (" (dry run: nothing changed)" if args.dry_run else "")
+        )
         if args.dry_run:
             connection.rollback()
     return 0

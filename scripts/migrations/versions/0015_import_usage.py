@@ -28,7 +28,9 @@ def upgrade() -> None:
             sa.Column("month", sa.Date(), primary_key=True),
             sa.Column("runs", sa.Integer(), nullable=False),
         )
-    usage = sa.table("import_usage", sa.column("owner_id", sa.Integer()), sa.column("month", sa.Date()), sa.column("runs", sa.Integer()))
+    usage = sa.table(
+        "import_usage", sa.column("owner_id", sa.Integer()), sa.column("month", sa.Date()), sa.column("runs", sa.Integer())
+    )
     if bind.execute(sa.select(sa.func.count()).select_from(usage)).scalar():
         return
     counts: dict[tuple[int, dt.date], int] = {}
@@ -39,7 +41,9 @@ def upgrade() -> None:
         month = started.date().replace(day=1)
         counts[(owner_id, month)] = counts.get((owner_id, month), 0) + 1
     if counts:
-        op.bulk_insert(usage, [{"owner_id": owner_id, "month": month, "runs": runs} for (owner_id, month), runs in counts.items()])
+        op.bulk_insert(
+            usage, [{"owner_id": owner_id, "month": month, "runs": runs} for (owner_id, month), runs in counts.items()]
+        )
     if "cleared_at" in {column["name"] for column in sa.inspect(bind).get_columns("import_runs")}:
         bind.execute(sa.text("DELETE FROM import_runs WHERE cleared_at IS NOT NULL"))
 

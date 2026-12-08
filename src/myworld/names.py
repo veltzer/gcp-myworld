@@ -24,12 +24,12 @@ def has_space(value: str) -> bool:
 
 
 def key(name: str) -> str:
-    """ A name to match people by, the same however it is spaced or hyphenated: "Al Di Meola" finds "Al Di-Meola". """
+    """A name to match people by, the same however it is spaced or hyphenated: "Al Di Meola" finds "Al Di-Meola"."""
     return " ".join(name.replace("-", " ").split()).casefold()
 
 
 def _surname(words: list[str]) -> tuple[list[str], str]:
-    """ The words before the surname, and the surname: a particle joins the last word, hyphenated. """
+    """The words before the surname, and the surname: a particle joins the last word, hyphenated."""
     if len(words) >= 3 and words[-2].lower() in PARTICLES:
         return words[:-2], f"{words[-2]}-{words[-1]}"
     return words[:-1], words[-1]

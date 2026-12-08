@@ -74,8 +74,17 @@ MAGIC = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "image/png"), (
 # what MySQL's values are read as: the driver's own reading, but for dates, times and decimals,
 # which stay the text MySQL prints (a date of zeros has no other form, and a decimal keeps its digits)
 CONVERSIONS = {
-    key: value for key, value in pymysql.converters.conversions.items()
-    if key not in (FIELD_TYPE.DATE, FIELD_TYPE.TIME, FIELD_TYPE.DATETIME, FIELD_TYPE.TIMESTAMP, FIELD_TYPE.DECIMAL, FIELD_TYPE.NEWDECIMAL)
+    key: value
+    for key, value in pymysql.converters.conversions.items()
+    if key
+    not in (
+        FIELD_TYPE.DATE,
+        FIELD_TYPE.TIME,
+        FIELD_TYPE.DATETIME,
+        FIELD_TYPE.TIMESTAMP,
+        FIELD_TYPE.DECIMAL,
+        FIELD_TYPE.NEWDECIMAL,
+    )
 }
 
 
@@ -84,42 +93,44 @@ class LegacyError(Exception):
 
 
 class Source(Protocol):
-    """ Where the old rows are read from: the MySQL database, or what a test says it has. """
+    """Where the old rows are read from: the MySQL database, or what a test says it has."""
 
     def describe(self) -> str:
-        """ What it is, for the line that says what was read. """
+        """What it is, for the line that says what was read."""
         ...
 
     def tables(self) -> list[str]:
-        """ The names of its tables, in order. """
+        """The names of its tables, in order."""
         ...
 
     def ids(self, table: str) -> list[int]:
-        """ The ids of the rows of a table, in order. """
+        """The ids of the rows of a table, in order."""
         ...
 
     def definition(self, table: str) -> str:
-        """ How a table is defined: its columns and their types, its keys. """
+        """How a table is defined: its columns and their types, its keys."""
         ...
 
     def rows(self, table: str) -> Iterator[dict[str, Any]]:
-        """ The rows of a table, in the order of their ids, each a value for every column: a number, a text, bytes or None. """
+        """The rows of a table, in the order of their ids, each a value for every column: a number, a text, bytes or None."""
         ...
 
 
 def quoted(name: str) -> str:
-    """ A table's or a column's name as MySQL takes it, whatever is in it. """
+    """A table's or a column's name as MySQL takes it, whatever is in it."""
     return "`" + name.replace("`", "``") + "`"
 
 
 class MySQLSource:
-    """ The old database, through the local socket. Only ever reads. """
+    """The old database, through the local socket. Only ever reads."""
 
     def __init__(self, socket: str, user: str, database: str) -> None:
         self.socket = socket
         self.database = database
         try:
-            self.connection = pymysql.connect(unix_socket=socket, user=user, database=database, charset="utf8mb4", conv=CONVERSIONS)
+            self.connection = pymysql.connect(
+                unix_socket=socket, user=user, database=database, charset="utf8mb4", conv=CONVERSIONS
+            )
         except pymysql.MySQLError as e:
             raise LegacyError(f"cannot read the MySQL database {database} at {socket} as {user}: {e}") from e
 
@@ -157,7 +168,7 @@ class MySQLSource:
 
 
 def add_source_arguments(parser: argparse.ArgumentParser) -> None:
-    """ Where the old database is: the same options for every script that reads it. """
+    """Where the old database is: the same options for every script that reads it."""
     parser.add_argument("--mysql-socket", default=SOCKET, help=f"the socket of the MySQL server (default: {SOCKET})")
     parser.add_argument("--mysql-user", default=getpass.getuser(), help="the MySQL user (default: the user running this)")
     parser.add_argument("--mysql-database", default=DATABASE, help=f"the old database (default: {DATABASE})")
@@ -168,7 +179,7 @@ def open_source(args: argparse.Namespace) -> MySQLSource:
 
 
 def find_owner(session: Session, email: str) -> User:
-    """ The account the old rows are of. """
+    """The account the old rows are of."""
     if not inspect(session.get_bind()).has_table(LegacyRow.__tablename__):
         raise LegacyError(f"the database has no {LegacyRow.__tablename__} table: run scripts/migrate.sh first")
     owner = session.scalars(select(User).where(User.email == email)).first()
@@ -179,8 +190,9 @@ def find_owner(session: Session, email: str) -> User:
 
 # ─── a row as it lands ───────────────────────────────────────────────────────
 
+
 def content_type_of(data: bytes, where: str) -> str:
-    """ The type of the image these bytes are, told by how they begin. """
+    """The type of the image these bytes are, told by how they begin."""
     found = next((content_type for magic, content_type in MAGIC if data.startswith(magic)), None)
     if found is None:
         raise LegacyError(f"{where}: {len(data):,} bytes that are not a JPEG, a PNG or a GIF: nowhere to keep them")
@@ -188,7 +200,7 @@ def content_type_of(data: bytes, where: str) -> str:
 
 
 def landed_value(value: object, where: str) -> object:
-    """ A value as it is kept in a landed row: itself, but for bytes, which are told by their hash, size and type. """
+    """A value as it is kept in a landed row: itself, but for bytes, which are told by their hash, size and type."""
     if isinstance(value, bytes):
         return {"sha256": hashlib.sha256(value).hexdigest(), "size": len(value), "content_type": content_type_of(value, where)}
     if value is None or isinstance(value, (int, str)):
@@ -197,12 +209,12 @@ def landed_value(value: object, where: str) -> object:
 
 
 def landed_data(table: str, row: dict[str, Any]) -> dict[str, Any]:
-    """ A row of the source as it is kept: every column. """
+    """A row of the source as it is kept: every column."""
     return {column: landed_value(value, f"{table} {row[ID]}, {column}") for column, value in row.items()}
 
 
 def rows_hash(rows: Iterable[dict[str, Any]]) -> str:
-    """ One hash of landed rows, in the order given: the same rows, value for value, have the same. """
+    """One hash of landed rows, in the order given: the same rows, value for value, have the same."""
     digest = hashlib.sha256()
     for row in rows:
         digest.update(json.dumps(row, sort_keys=True, ensure_ascii=False).encode())
@@ -211,13 +223,13 @@ def rows_hash(rows: Iterable[dict[str, Any]]) -> str:
 
 
 def image_filename(table: str, source_id: int, column: str, content_type: str) -> str:
-    """ What the images row of a blob is called: where the blob was. """
+    """What the images row of a blob is called: where the blob was."""
     return f"{LEGACY_IMAGE_PREFIX}{table}-{source_id}-{column}{storage.EXTENSIONS[content_type]}"
 
 
 @dataclass
 class Run:
-    """ What a stage is given: the session it writes through (it does not commit), whose rows they are, the old database, and whether it is all to be rolled back. """
+    """What a stage is given: the session it writes through (it does not commit), whose rows they are, the old database, and whether it is all to be rolled back."""
 
     session: Session
     owner: User
@@ -264,7 +276,9 @@ def land(run: Run) -> dict[str, int]:
         else:
             session.add(LegacyTable(owner_id=owner.id, name=table, definition=run.source.definition(table), rows=len(ids)))
             counts["tables recorded"] += 1
-        here = set(session.scalars(select(LegacyRow.source_id).where(LegacyRow.owner_id == owner.id, LegacyRow.source_table == table)))
+        here = set(
+            session.scalars(select(LegacyRow.source_id).where(LegacyRow.owner_id == owner.id, LegacyRow.source_table == table))
+        )
         counts["rows already here"] += len(here & set(ids))
         if here >= set(ids):
             continue
@@ -274,7 +288,16 @@ def land(run: Run) -> dict[str, int]:
             if source_id in here:
                 continue
             counts["images kept"] += keep_images(run, table, row, named)
-            batch.append({"owner_id": owner.id, "source_table": table, "source_id": source_id, "data": landed_data(table, row), "state": LEGACY_LANDED, "target_table": ""})
+            batch.append(
+                {
+                    "owner_id": owner.id,
+                    "source_table": table,
+                    "source_id": source_id,
+                    "data": landed_data(table, row),
+                    "state": LEGACY_LANDED,
+                    "target_table": "",
+                }
+            )
             if len(batch) == BATCH:
                 session.execute(insert(LegacyRow).values(batch))
                 batch = []
@@ -303,20 +326,30 @@ WORK_TYPE_TABLES = {
 
 
 def waiting(run: Run, table: str) -> list[LegacyRow]:
-    """ The rows of an old table that are still merely landed, in the order of their ids. """
-    return list(run.session.scalars(
-        select(LegacyRow)
-        .where(LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == table, LegacyRow.state == LEGACY_LANDED)
-        .order_by(LegacyRow.source_id)
-    ))
+    """The rows of an old table that are still merely landed, in the order of their ids."""
+    return list(
+        run.session.scalars(
+            select(LegacyRow)
+            .where(LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == table, LegacyRow.state == LEGACY_LANDED)
+            .order_by(LegacyRow.source_id)
+        )
+    )
 
 
 def settle(row: LegacyRow, state: str, table: str = "", target_id: int | None = None, key: str = "") -> None:
-    """ Say what became of a landed row. """
+    """Say what became of a landed row."""
     row.state, row.target_table, row.target_id, row.target_key = state, table, target_id, key
 
 
-def bring_shared(run: Run, table: str, model: type[Any], keys: tuple[str, ...], values: Callable[[dict[str, Any]], dict[str, str]], what: str, counts: dict[str, int]) -> None:
+def bring_shared(
+    run: Run,
+    table: str,
+    model: type[Any],
+    keys: tuple[str, ...],
+    values: Callable[[dict[str, Any]], dict[str, str]],
+    what: str,
+    counts: dict[str, int],
+) -> None:
     """
     Bring the landed rows of an old table into a shared list of ours. A row
     that is there already (told by the first of keys that finds one: what
@@ -329,7 +362,14 @@ def bring_shared(run: Run, table: str, model: type[Any], keys: tuple[str, ...], 
     counts.setdefault(f"{what} already there", 0)
     for row in waiting(run, table):
         said = values(row.data)
-        found = next((there for key in keys if (there := session.scalars(select(model).where(getattr(model, key) == said[key])).first()) is not None), None)
+        found = next(
+            (
+                there
+                for key in keys
+                if (there := session.scalars(select(model).where(getattr(model, key) == said[key])).first()) is not None
+            ),
+            None,
+        )
         if found is None:
             found = model(**said)
             session.add(found)
@@ -358,17 +398,42 @@ def reference(run: Run) -> dict[str, int]:
     """
     session, owner = run.session, run.owner
     if owner.role != ROLE_ADMIN:
-        raise LegacyError(f"{owner.email} is not an admin: the reference lists are shared by every account, and only an admin brings them")
+        raise LegacyError(
+            f"{owner.email} is not an admin: the reference lists are shared by every account, and only an admin brings them"
+        )
     counts: dict[str, int] = {}
     bring_shared(
-        run, "TbExternalType", ExternalKind, ("name",),
-        lambda data: {"name": data["name"], "label": data["idname"], "template": data["template"], "remark": data["remark"] or ""}, "site kinds", counts,
+        run,
+        "TbExternalType",
+        ExternalKind,
+        ("name",),
+        lambda data: {
+            "name": data["name"],
+            "label": data["idname"],
+            "template": data["template"],
+            "remark": data["remark"] or "",
+        },
+        "site kinds",
+        counts,
     )
     bring_shared(
-        run, "TbWkWorkContribType", CreditRole, ("slug", "name"),
-        lambda data: {"slug": data["slug"], "name": data["name"], "description": data["description"]}, "credit roles", counts,
+        run,
+        "TbWkWorkContribType",
+        CreditRole,
+        ("slug", "name"),
+        lambda data: {"slug": data["slug"], "name": data["name"], "description": data["description"]},
+        "credit roles",
+        counts,
     )
-    bring_shared(run, "TbAuthorization", EvidenceKind, ("name",), lambda data: {"name": data["name"], "description": data["description"]}, "ways of knowing", counts)
+    bring_shared(
+        run,
+        "TbAuthorization",
+        EvidenceKind,
+        ("name",),
+        lambda data: {"name": data["name"], "description": data["description"]},
+        "ways of knowing",
+        counts,
+    )
 
     codes = set(session.scalars(select(Language.code)))
     counts.update({"languages merged": 0, "languages kept as landed": 0})
@@ -385,7 +450,9 @@ def reference(run: Run) -> dict[str, int]:
     for row in waiting(run, "TbRating"):
         value = row.data["value"]
         if not isinstance(value, int) or not RATING_MIN <= value <= RATING_MAX or str(row.data["name"]) != str(value):
-            raise LegacyError(f"TbRating {row.source_id}: {row.data['name']!r} worth {value!r} is not a rating from {RATING_MIN} to {RATING_MAX}")
+            raise LegacyError(
+                f"TbRating {row.source_id}: {row.data['name']!r} worth {value!r} is not a rating from {RATING_MIN} to {RATING_MAX}"
+            )
         settle(row, LEGACY_MERGED, key=f"rating {value}")
         counts["ratings merged"] += 1
 
@@ -397,7 +464,9 @@ def reference(run: Run) -> dict[str, int]:
 
     used = {
         data["typeId"]
-        for data in session.scalars(select(LegacyRow.data).where(LegacyRow.owner_id == owner.id, LegacyRow.source_table == "TbWkWork"))
+        for data in session.scalars(
+            select(LegacyRow.data).where(LegacyRow.owner_id == owner.id, LegacyRow.source_table == "TbWkWork")
+        )
     }
     counts.update({"kinds of work merged": 0, "kinds of work kept as landed": 0, "kinds of work left for the end": 0})
     for row in waiting(run, "TbWkWorkType"):
@@ -416,9 +485,10 @@ def reference(run: Run) -> dict[str, int]:
 
 # ─── what became of the rows ─────────────────────────────────────────────────
 
+
 @dataclass
 class Tally:
-    """ One table of the old database: how many rows it has there, and what became of them here. """
+    """One table of the old database: how many rows it has there, and what became of them here."""
 
     table: str
     source: int = 0
@@ -439,12 +509,18 @@ class Tally:
 
     @property
     def whole(self) -> bool:
-        """ The table is recorded, every row of the source is here as it is there and accounted for, and nothing else is. """
-        return self.recorded and self.missing == 0 and self.unknown == 0 and self.states[LEGACY_LANDED] == 0 and self.same is not False
+        """The table is recorded, every row of the source is here as it is there and accounted for, and nothing else is."""
+        return (
+            self.recorded
+            and self.missing == 0
+            and self.unknown == 0
+            and self.states[LEGACY_LANDED] == 0
+            and self.same is not False
+        )
 
     @property
     def safe(self) -> bool:
-        """ All of it is here, as it is there: what stage 2 of the plan asks. Whether each row is accounted for is another matter. """
+        """All of it is here, as it is there: what stage 2 of the plan asks. Whether each row is accounted for is another matter."""
         return self.recorded and self.missing == 0 and self.unknown == 0 and self.same is not False
 
 
@@ -454,7 +530,9 @@ def tallies(session: Session, owner: User, source: Source, *, compare: bool = Fa
     rows here though the source has no such table. compare reads every row
     of both sides and says whether they are the same.
     """
-    recorded: dict[str, int] = dict(session.execute(select(LegacyTable.name, LegacyTable.rows).where(LegacyTable.owner_id == owner.id)).all())
+    recorded: dict[str, int] = dict(
+        session.execute(select(LegacyTable.name, LegacyTable.rows).where(LegacyTable.owner_id == owner.id)).all()
+    )
     here: dict[str, dict[int, str]] = {}
     for table, source_id, state in session.execute(
         select(LegacyRow.source_table, LegacyRow.source_id, LegacyRow.state).where(LegacyRow.owner_id == owner.id)
@@ -465,12 +543,20 @@ def tallies(session: Session, owner: User, source: Source, *, compare: bool = Fa
     for table in [*names, *sorted(set(here) - set(names))]:
         ids = set(source.ids(table)) if table in names else set()
         rows = here.get(table, {})
-        tally = Tally(table, source=len(ids), missing=len(ids - set(rows)), unknown=len(set(rows) - ids), recorded=recorded.get(table) == len(ids))
+        tally = Tally(
+            table,
+            source=len(ids),
+            missing=len(ids - set(rows)),
+            unknown=len(set(rows) - ids),
+            recorded=recorded.get(table) == len(ids),
+        )
         for state in rows.values():
             tally.states[state] += 1
         if compare and table in names:
             kept = session.scalars(
-                select(LegacyRow.data).where(LegacyRow.owner_id == owner.id, LegacyRow.source_table == table).order_by(LegacyRow.source_id)
+                select(LegacyRow.data)
+                .where(LegacyRow.owner_id == owner.id, LegacyRow.source_table == table)
+                .order_by(LegacyRow.source_id)
             )
             tally.same = rows_hash(kept) == rows_hash(landed_data(table, row) for row in source.rows(table))
         found.append(tally)
@@ -478,7 +564,7 @@ def tallies(session: Session, owner: User, source: Source, *, compare: bool = Fa
 
 
 def total(found: list[Tally]) -> Tally:
-    """ All the tables as one. """
+    """All the tables as one."""
     whole = Tally(f"{len(found)} tables", recorded=all(tally.recorded for tally in found))
     compared = [tally.same for tally in found if tally.same is not None]
     whole.same = all(compared) if compared else None
@@ -492,7 +578,7 @@ def total(found: list[Tally]) -> Tally:
 
 
 def summary(tally: Tally) -> str:
-    """ A tally in a line: "87,744 rows: 0 landed, 0 imported, 0 merged, 0 kept, 87,744 not here yet". """
+    """A tally in a line: "87,744 rows: 0 landed, 0 imported, 0 merged, 0 kept, 87,744 not here yet"."""
     parts = [f"{count:,} {state}" for state, count in tally.states.items()]
     parts.append(f"{tally.missing:,} not here yet")
     if tally.unknown:
@@ -501,7 +587,7 @@ def summary(tally: Tally) -> str:
 
 
 def table_lines(found: list[Tally]) -> list[str]:
-    """ The tallies as a table of text, a line each and the total last. """
+    """The tallies as a table of text, a line each and the total last."""
     header = ["table", "source", *LEGACY_STATES, "missing", "unknown", "recorded", "rows"]
     rows = [
         [
@@ -514,6 +600,9 @@ def table_lines(found: list[Tally]) -> list[str]:
     ]
     widths = [max(len(line[column]) for line in [header, *rows]) for column in range(len(header))]
     return [
-        "  ".join(cell.ljust(width) if column == 0 else cell.rjust(width) for column, (cell, width) in enumerate(zip(line, widths, strict=True))).rstrip()
+        "  ".join(
+            cell.ljust(width) if column == 0 else cell.rjust(width)
+            for column, (cell, width) in enumerate(zip(line, widths, strict=True))
+        ).rstrip()
         for line in [header, *rows]
     ]

@@ -95,7 +95,12 @@ def test_a_game_is_read() -> None:
     assert fields["date_utcz"] == naive_utc(2016, 6, 18, 7, 26, 42)
     assert fields["date_ymd"] is None
     assert (fields["white"], fields["black"], fields["white_elo"], fields["black_elo"]) == ("mark_veltzer", "nfloz84", 1031, 1156)
-    assert (fields["result"], fields["termination"], fields["time_control"], fields["plies"]) == ("0-1", "nfloz84 won by checkmate", "180", 4)
+    assert (fields["result"], fields["termination"], fields["time_control"], fields["plies"]) == (
+        "0-1",
+        "nfloz84 won by checkmate",
+        "180",
+        4,
+    )
     assert (fields["eco"], fields["opening"], fields["site"]) == ("A00", "Barnes Opening Fools Mate", "Chess.com")
     assert fields["pgn"] == LIVE
     old = pgn.fields(pgn.parse(OLD))
@@ -114,13 +119,26 @@ def test_what_old_files_write() -> None:
     assert moves("57. a1 58. dxe8+ 59. b8=3DN 60. h1=R") == ["a1=Q", "dxe8=Q+", "b8=N", "h1=R"]
     assert moves("13. Qd5 =\nf6 14. =\nRxe8+") == ["Qd5", "f6", "Rxe8+"]
     # castling written with zeros, marks, variations and what is said beside a move are not moves
-    assert moves("1. e4! e5?? 2. 0-0 $1 (2. Nf3 Nc6) 2... 0-0-0 {good} ; the rest\n3. Nf3 *") == ["e4", "e5", "O-O", "O-O-O", "Nf3"]
+    assert moves("1. e4! e5?? 2. 0-0 $1 (2. Nf3 Nc6) 2... 0-0-0 {good} ; the rest\n3. Nf3 *") == [
+        "e4",
+        "e5",
+        "O-O",
+        "O-O-O",
+        "Nf3",
+    ]
     # a line for the program that saved the file is not the game's, and neither is the memory it wrote after one
-    said = pgn.parse('[White "a"]\n[Black "b"]\n\n1. e4\n%eboard:clue:x\n{a ran out of time and b has no material to ma\x88\x12} 1/2-1/2')
+    said = pgn.parse(
+        '[White "a"]\n[Black "b"]\n\n1. e4\n%eboard:clue:x\n{a ran out of time and b has no material to ma\x88\x12} 1/2-1/2'
+    )
     assert (said.said, [move.san for move in said.moves]) == ("a ran out of time and b has no material to mate", ["e4"])
     assert pgn.decode(b"1. e4 {\xd8\xef\x00ok}") == "1. e4 {ok}"
     # a date as far as it is known
-    dates: tuple[tuple[str, dict[str, object]], ...] = (("1996.07.??", {"date_my": "07-1996"}), ("1996.??.??", {"date_y": 1996}), ("????.??.??", {}), ("1996.02.30", {}))
+    dates: tuple[tuple[str, dict[str, object]], ...] = (
+        ("1996.07.??", {"date_my": "07-1996"}),
+        ("1996.??.??", {"date_y": 1996}),
+        ("????.??.??", {}),
+        ("1996.02.30", {}),
+    )
     for date, wanted in dates:
         fields = pgn.fields(pgn.parse(f'[White "a"]\n[Date "{date}"]\n\n*'))
         assert {key: value for key, value in fields.items() if key.startswith("date_") and value} == wanted
@@ -129,7 +147,13 @@ def test_what_old_files_write() -> None:
 def test_the_page_of_games(app: webtest.TestApp) -> None:
     sign_in(app)
     added = app.post_json("/api/chess-games", {"pgn": LIVE, "color": "white", "remark": "ouch"}, status=201).json
-    assert (added["name"], added["color"], added["result"], added["plies"], added["remark"]) == ("mark_veltzer vs nfloz84", "white", "0-1", 4, "ouch")
+    assert (added["name"], added["color"], added["result"], added["plies"], added["remark"]) == (
+        "mark_veltzer vs nfloz84",
+        "white",
+        "0-1",
+        4,
+        "ouch",
+    )
     # whom the user played and how it ended for them, read out of its sides
     assert (added["opponent"], added["outcome"]) == ("nfloz84", "lost")
     # the moment it was played, and where its site says it ended
@@ -139,25 +163,48 @@ def test_the_page_of_games(app: webtest.TestApp) -> None:
     one = app.get(f"/api/chess-games/{added['id']}").json
     assert (one["pgn"], one["moves"], one["clocks"][0]) == (LIVE, ["f3", "e5", "g4", "Qh4#"], "0:02:58.4")
     # the same game is not added twice, and many are not added at once
-    assert app.post_json("/api/chess-games", {"pgn": LIVE, "color": "white"}, status=409).json == {"error": "that game is in your list already"}
-    assert "one game at a time" in app.post_json("/api/chess-games", {"pgn": LIVE + OLD, "color": "white"}, status=400).json["error"]
-    assert app.post_json("/api/chess-games", {"pgn": "1. e4 e5", "color": "white"}, status=400).json["error"].startswith("pgn: not a game")
+    assert app.post_json("/api/chess-games", {"pgn": LIVE, "color": "white"}, status=409).json == {
+        "error": "that game is in your list already"
+    }
+    assert (
+        "one game at a time" in app.post_json("/api/chess-games", {"pgn": LIVE + OLD, "color": "white"}, status=400).json["error"]
+    )
+    assert (
+        app.post_json("/api/chess-games", {"pgn": "1. e4 e5", "color": "white"}, status=400)
+        .json["error"]
+        .startswith("pgn: not a game")
+    )
     assert app.post_json("/api/chess-games", {"pgn": OLD, "color": "green"}, status=400).json["error"].startswith("color:")
     assert app.post_json("/api/chess-games", {"pgn": 7, "color": "white"}, status=400).json == {"error": "pgn: expected a string"}
     # a game whose text does not say where it ended has no picture until the page, which plays the moves, says
     old = app.post_json("/api/chess-games", {"pgn": OLD, "color": "white"}, status=201).json
-    assert (old["position"], old["date"], old["date_precision"], old["termination"]) == ("", "2001-03-04", "day", "AreaFiftyOne checkmated")
+    assert (old["position"], old["date"], old["date_precision"], old["termination"]) == (
+        "",
+        "2001-03-04",
+        "day",
+        "AreaFiftyOne checkmated",
+    )
     assert app.get(f"/api/chess-games/{old['id']}").json["clocks"] == []
     app.put_json(f"/api/chess-games/{old['id']}", {"color": "white", "final_position": "pieces"}, status=400)
-    edited = app.put_json(f"/api/chess-games/{old['id']}", {"color": "white", "remark": "quick", "final_position": SCHOLARS_MATE}).json
+    edited = app.put_json(
+        f"/api/chess-games/{old['id']}", {"color": "white", "remark": "quick", "final_position": SCHOLARS_MATE}
+    ).json
     # an edit without the text keeps the game as it is
-    assert (edited["position"], edited["remark"], edited["name"], edited["plies"]) == (SCHOLARS_MATE, "quick", "veltzer vs AreaFiftyOne", 7)
+    assert (edited["position"], edited["remark"], edited["name"], edited["plies"]) == (
+        SCHOLARS_MATE,
+        "quick",
+        "veltzer vs AreaFiftyOne",
+        7,
+    )
     # played as the other side, it is the other way round
     turned = app.put_json(f"/api/chess-games/{old['id']}", {"color": "black", "remark": "quick"}).json
     assert (turned["opponent"], turned["outcome"]) == ("veltzer", "lost")
     app.put_json(f"/api/chess-games/{old['id']}", {"color": "white", "remark": "quick"})
     # a game with its text says both sides: which one the user played is known
-    assert "the game's text says both sides" in app.put_json(f"/api/chess-games/{old['id']}", {"color": ""}, status=400).json["error"]
+    assert (
+        "the game's text says both sides"
+        in app.put_json(f"/api/chess-games/{old['id']}", {"color": ""}, status=400).json["error"]
+    )
     # one with no move has no position to show, and no result is no outcome
     unplayed = app.post_json("/api/chess-games", {"pgn": '[White "a"]\n[Black "b"]\n\n*', "color": "black"}, status=201).json
     assert (unplayed["position"], unplayed["result"], unplayed["outcome"], unplayed["date"]) == ("", "*", "", None)
@@ -167,10 +214,16 @@ def test_the_page_of_games(app: webtest.TestApp) -> None:
     assert "pgn" not in listed[0]
     compact = app.get("/api/chess-games?compact=1").json
     assert "name" not in compact["columns"]
-    assert [dict(zip(compact["columns"], row, strict=True)) for row in compact["rows"]] == [{key: value for key, value in game.items() if key != "name"} for game in listed]
+    assert [dict(zip(compact["columns"], row, strict=True)) for row in compact["rows"]] == [
+        {key: value for key, value in game.items() if key != "name"} for game in listed
+    ]
     stats = app.get("/api/stats").json
     assert stats["chess_games"] == 3
-    assert stats["chess_by_outcome"] == [{"name": "Lost", "count": 1}, {"name": "No result", "count": 1}, {"name": "Won", "count": 1}]
+    assert stats["chess_by_outcome"] == [
+        {"name": "Lost", "count": 1},
+        {"name": "No result", "count": 1},
+        {"name": "Won", "count": 1},
+    ]
     assert stats["chess_by_year"] == [{"year": 2001, "count": 1}, {"year": 2016, "count": 1}]
     # another account sees none of it
     sign_in(app, sub="someone-else")
@@ -196,20 +249,43 @@ def test_the_import(engine: Engine, tmp_path: Path) -> None:
         paths = import_chess.files(tmp_path)
         assert [path.name for path in paths] == ["chesscom.pgn", "games.pgn.gz"]
         counts = import_chess.import_chess(session, me, paths, handles)
-        assert counts == {"games read": 4, "added": 2, "already there": 0, "twice in the files": 1, "not the user's": 1, "with a move that cannot be played": 0}
+        assert counts == {
+            "games read": 4,
+            "added": 2,
+            "already there": 0,
+            "twice in the files": 1,
+            "not the user's": 1,
+            "with a move that cannot be played": 0,
+        }
         games = {game.white: game for game in session.scalars(select(ChessGame).where(ChessGame.owner_id == me.id))}
         # the side the user played, and where the pieces ended: said by the site, or found by playing the moves
-        assert (games["mark_veltzer"].color, games["mark_veltzer"].final_position, games["mark_veltzer"].date_timezone) == ("white", FOOLS_MATE, "UTC")
-        assert (games["veltzer"].color, games["veltzer"].final_position, games["veltzer"].date_timezone) == ("white", SCHOLARS_MATE, "")
+        assert (games["mark_veltzer"].color, games["mark_veltzer"].final_position, games["mark_veltzer"].date_timezone) == (
+            "white",
+            FOOLS_MATE,
+            "UTC",
+        )
+        assert (games["veltzer"].color, games["veltzer"].final_position, games["veltzer"].date_timezone) == (
+            "white",
+            SCHOLARS_MATE,
+            "",
+        )
         assert games["veltzer"].pgn == OLD
-        assert [(g.opponent, g.outcome) for g in (games["mark_veltzer"], games["veltzer"])] == [("nfloz84", "lost"), ("AreaFiftyOne", "won")]
+        assert [(g.opponent, g.outcome) for g in (games["mark_veltzer"], games["veltzer"])] == [
+            ("nfloz84", "lost"),
+            ("AreaFiftyOne", "won"),
+        ]
         # run again, nothing is added, and a remark written since stays
         games["veltzer"].remark = "mine"
         again = import_chess.import_chess(session, me, paths, handles)
         assert (again["added"], again["already there"]) == (0, 2)
         assert session.scalars(select(ChessGame.remark).where(ChessGame.white == "veltzer")).all() == ["mine"]
         # a name is the user's only as it is written
-        assert import_chess.import_chess(session, owner_of(session, "other@example.com"), paths, frozenset({"veltzerdoron", "Veltzer"}))["added"] == 0
+        assert (
+            import_chess.import_chess(
+                session, owner_of(session, "other@example.com"), paths, frozenset({"veltzerdoron", "Veltzer"})
+            )["added"]
+            == 0
+        )
 
 
 def owner_of(session: Session, email: str) -> User:
@@ -246,18 +322,30 @@ def test_the_checks(engine: Engine) -> None:
     with Session(engine) as session:
         me = owner(session)
         good = {"owner_id": me.id, "color": "white", "pgn": OLD, "plies": 7, "date_y": 2001, "final_position": SCHOLARS_MATE}
-        session.add_all([
-            ChessGame(source_key="1", white="veltzer", black="AreaFiftyOne", **good),
-            ChessGame(source_key="2", white="veltzer", black="Undated", **{**good, "date_y": None}),
-            ChessGame(source_key="3", white="veltzer", black="", **good),
-            ChessGame(source_key="4", white="twin", black="twin", **good),
-            ChessGame(source_key="5", white="veltzer", black="Unplayed", **{**good, "final_position": ""}),
-            ChessGame(source_key="6", white="veltzer", black="Odd", **{**good, "final_position": "8/8"}),
-            # recorded without its moves or sides: the opponent is all it names, and it has no position to show
-            ChessGame(source_key="7", owner_id=me.id, color="", white="", black="", opponent="Yaron", outcome="won", pgn="", date_y=2001),
-            # and undated: a game without its text is not asked for a date
-            ChessGame(source_key="8", owner_id=me.id, color="", white="", black="", opponent="", outcome="won", pgn=""),
-        ])
+        session.add_all(
+            [
+                ChessGame(source_key="1", white="veltzer", black="AreaFiftyOne", **good),
+                ChessGame(source_key="2", white="veltzer", black="Undated", **{**good, "date_y": None}),
+                ChessGame(source_key="3", white="veltzer", black="", **good),
+                ChessGame(source_key="4", white="twin", black="twin", **good),
+                ChessGame(source_key="5", white="veltzer", black="Unplayed", **{**good, "final_position": ""}),
+                ChessGame(source_key="6", white="veltzer", black="Odd", **{**good, "final_position": "8/8"}),
+                # recorded without its moves or sides: the opponent is all it names, and it has no position to show
+                ChessGame(
+                    source_key="7",
+                    owner_id=me.id,
+                    color="",
+                    white="",
+                    black="",
+                    opponent="Yaron",
+                    outcome="won",
+                    pgn="",
+                    date_y=2001,
+                ),
+                # and undated: a game without its text is not asked for a date
+                ChessGame(source_key="8", owner_id=me.id, color="", white="", black="", opponent="", outcome="won", pgn=""),
+            ]
+        )
         session.commit()
 
         def found(name: str) -> list[tuple[str, str]]:
@@ -267,9 +355,14 @@ def test_the_checks(engine: Engine) -> None:
 
         assert found("chess-dates") == [("veltzer vs Undated", "has no date")]
         assert found("chess-players") == [
-            ("veltzer vs ", "does not name both players"), ("twin vs twin", "has the same player on both sides"), ("against ", "does not name the opponent"),
+            ("veltzer vs ", "does not name both players"),
+            ("twin vs twin", "has the same player on both sides"),
+            ("against ", "does not name the opponent"),
         ]
-        assert found("chess-positions") == [("veltzer vs Unplayed", "has no final position"), ("veltzer vs Odd", "has the final position '8/8', which is not eight ranks of pieces")]
+        assert found("chess-positions") == [
+            ("veltzer vs Unplayed", "has no final position"),
+            ("veltzer vs Odd", "has the final position '8/8', which is not eight ranks of pieces"),
+        ]
         assert checks.CHECKS["chess-dates"].run(session).problems[0].link == "chess/2"
 
 
@@ -303,26 +396,51 @@ def test_the_games_recorded_without_their_moves(engine: Engine, tmp_path: Path, 
         # games alike in all the file says are each a game: they are told apart by their place in it
         assert counts == {"games read": 6, "added": 6, "already there": 0, "dated only by their year": 0, "with no date": 3}
         games = session.scalars(select(ChessGame).order_by(ChessGame.id)).all()
-        assert [(g.source_key, g.opponent, g.outcome, g.color, g.result, g.plies, g.final_position, g.pgn) for g in games[:2]] == [
-            ("chess.xml:1", "Doron Veltzer", "won", "", "*", 0, "", ""), ("chess.xml:2", "Doron Veltzer", "won", "", "*", 0, "", ""),
+        assert [
+            (g.source_key, g.opponent, g.outcome, g.color, g.result, g.plies, g.final_position, g.pgn) for g in games[:2]
+        ] == [
+            ("chess.xml:1", "Doron Veltzer", "won", "", "*", 0, "", ""),
+            ("chess.xml:2", "Doron Veltzer", "won", "", "*", 0, "", ""),
         ]
         # the day, as either way the file writes it; the time control, else how long it was; a stalemate is a draw
         assert [(g.date_ymd, g.time_control, g.termination, g.remark) for g in games[3:5]] == [
-            (dt.date(1999, 8, 19), "unlimited", "stalemate", "opponent's category: pub"), (dt.date(2002, 12, 13), "", "", "on the beach; opponent's category: pub"),
+            (dt.date(1999, 8, 19), "unlimited", "stalemate", "opponent's category: pub"),
+            (dt.date(2002, 12, 13), "", "", "on the beach; opponent's category: pub"),
         ]
         # what the file says of the opponent besides their name is in the remark; one without a name goes by their description
         # a game the file gives both a time control and a length: the time control is its time control, the length a remark
         assert games[0].remark == "length: unlimited; opponent: brother; opponent's category: family"
-        assert (games[0].date_ymd, games[0].time_control, games[3].opponent, games[4].outcome) == (dt.date(2001, 6, 16), "1:50:1:50", "met in Rosh Pinah", "drawn")
+        assert (games[0].date_ymd, games[0].time_control, games[3].opponent, games[4].outcome) == (
+            dt.date(2001, 6, 16),
+            "1:50:1:50",
+            "met in Rosh Pinah",
+            "drawn",
+        )
         # run again, nothing is added; a game added to the file's end is
         assert import_chess_xml.import_chess_xml(session, me, path)["added"] == 0
-        path.write_text(CHESS_XML.replace("\t</games>", "\t\t<game><opponentid>1</opponentid><result>won</result><date>unknown</date><length>unknown</length><timecontrol>unknown</timecontrol></game>\n\t</games>"), encoding="UTF8")
-        assert import_chess_xml.import_chess_xml(session, me, path) == {"games read": 7, "added": 1, "already there": 6, "dated only by their year": 0, "with no date": 1}
+        path.write_text(
+            CHESS_XML.replace(
+                "\t</games>",
+                "\t\t<game><opponentid>1</opponentid><result>won</result><date>unknown</date><length>unknown</length><timecontrol>unknown</timecontrol></game>\n\t</games>",
+            ),
+            encoding="UTF8",
+        )
+        assert import_chess_xml.import_chess_xml(session, me, path) == {
+            "games read": 7,
+            "added": 1,
+            "already there": 6,
+            "dated only by their year": 0,
+            "with no date": 1,
+        }
         session.commit()
         # a day no calendar has: the year is sure, and the day is kept as the file wrote it
         path.write_text(CHESS_XML.replace("<date>16.6.01</date>", "<date>31.11.01</date>"), encoding="UTF8")
         first = import_chess_xml.games(path)[0]
-        assert (first["date_ymd"], first["date_y"], first["remark"]) == (None, 2001, "dated 31.11.01 in chess.xml, a day its month does not have; length: unlimited; opponent: brother; opponent's category: family")
+        assert (first["date_ymd"], first["date_y"], first["remark"]) == (
+            None,
+            2001,
+            "dated 31.11.01 in chess.xml, a day its month does not have; length: unlimited; opponent: brother; opponent's category: family",
+        )
         # what the import refuses: an opponent it does not have, a result it does not know, a date it cannot read
         for wrong, replaced, error in (
             ("<opponentid>0</opponentid><result>lost", "<opponentid>9</opponentid><result>lost", "no opponent"),
@@ -343,4 +461,8 @@ def test_the_games_recorded_without_their_moves(engine: Engine, tmp_path: Path, 
     # edited, its side may stay not known, and how it ended stays as it was recorded
     edited = app.put_json(f"/api/chess-games/{first['id']}", {"color": "", "remark": "at home"}).json
     assert (edited["color"], edited["outcome"], edited["opponent"], edited["remark"]) == ("", "won", "Doron Veltzer", "at home")
-    assert app.get("/api/stats").json["chess_by_outcome"] == [{"name": "Won", "count": 4}, {"name": "Drawn", "count": 2}, {"name": "Lost", "count": 1}]
+    assert app.get("/api/stats").json["chess_by_outcome"] == [
+        {"name": "Won", "count": 4},
+        {"name": "Drawn", "count": 2},
+        {"name": "Lost", "count": 1},
+    ]

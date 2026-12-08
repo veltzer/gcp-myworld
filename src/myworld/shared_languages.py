@@ -29,6 +29,7 @@ from myworld.models import (
 
 bp = flask.Blueprint("languages", __name__)
 
+
 def _language_uses(code: str, owner_id: int | None = None) -> int:
     """
     How much is said in a language, counting every column that points at
@@ -50,11 +51,16 @@ def _language_uses(code: str, owner_id: int | None = None) -> int:
 
 def language_json(language: Language) -> dict[str, Any]:
     return {
-        "id": language.position, "code": language.code, "name": language.name, "script": language.script, "native": language.native,
+        "id": language.position,
+        "code": language.code,
+        "name": language.name,
+        "script": language.script,
+        "native": language.native,
         # its picture: its own name in its own script, drawn (the address changes with what it shows)
         "image": f"/api/languages/{language.position}/picture.svg?v={hashlib.sha256(_language_picture(language).encode()).hexdigest()[:12]}",
         # how much the signed-in account says in it: what the others say is theirs
-        "description": f"{language.code}, written in {language.script} letters", "count": _language_uses(language.code, flask.g.user.id),
+        "description": f"{language.code}, written in {language.script} letters",
+        "count": _language_uses(language.code, flask.g.user.id),
     }
 
 
@@ -75,7 +81,9 @@ def _apply_language(language: Language, body: dict[str, Any]) -> None:
         raise ApiError(409, f"{name} is already one of the languages")
     script = text(body, "script", required=True).title()
     if script not in languages.scripts():
-        raise ApiError(400, f"script: {script} is not a script letters are written in (Latin, Hebrew, Cyrillic, Arabic, Greek, ...)")
+        raise ApiError(
+            400, f"script: {script} is not a script letters are written in (Latin, Hebrew, Cyrillic, Arabic, Greek, ...)"
+        )
     native = text(body, "native")
     if languages.script_of(native) not in ("", script):
         raise ApiError(400, f"native: {native} is not written in {script} letters: it is what the language is called in itself")
@@ -87,7 +95,7 @@ PICTURE_GROUND = "#1d4ed8"
 
 
 def _language_picture(language: Language) -> str:
-    """ The picture of a language, as SVG: what it is called in itself, in its own script, on the ground every language has. """
+    """The picture of a language, as SVG: what it is called in itself, in its own script, on the ground every language has."""
     shown = language.native or language.name
     size = max(34, min(96, 560 // max(len(shown), 1)))
     return (
@@ -113,7 +121,7 @@ def api_language_picture(row_id: int) -> flask.Response:
 @bp.route("/api/languages", methods=["GET"])
 @auth.login_required
 def api_languages() -> flask.Response:
-    """ The languages, in the order the forms list them, each with how much is said in it. """
+    """The languages, in the order the forms list them, each with how much is said in it."""
     return flask.jsonify([language_json(language) for language in languages.known(flask.g.db).values()])
 
 
@@ -150,14 +158,17 @@ def api_languages_update(row_id: int) -> flask.Response:
 @bp.route("/api/languages/<int:row_id>", methods=["DELETE"])
 @auth.login_required
 def api_languages_delete(row_id: int) -> flask.Response:
-    """ Only a language nothing is said in, and never the one everything starts in. """
+    """Only a language nothing is said in, and never the one everything starts in."""
     _admin_only()
     language = _language(row_id)
     if language.code == DEFAULT_LANGUAGE:
         raise ApiError(409, f"{language.name} is the language everything starts in: it stays")
     used = _language_uses(language.code)
     if used:
-        raise ApiError(409, f"{used} title{'s, names or readings are' if used > 1 else ', name or reading is'} in {language.name}: change them first")
+        raise ApiError(
+            409,
+            f"{used} title{'s, names or readings are' if used > 1 else ', name or reading is'} in {language.name}: change them first",
+        )
     flask.g.db.delete(language)
     flask.g.db.commit()
     return flask.Response(status=204)

@@ -60,8 +60,8 @@ def test_a_check_is_registered_once_for_a_page_there_is(monkeypatch: pytest.Monk
     monkeypatch.setattr(core, "CHECKS", dict(core.CHECKS))
 
     def run(_session: Session) -> core.Result:
-        """  Says   what it
-        looks at.  """
+        """Says   what it
+        looks at."""
         return core.Result(checked=0, problems=[])
 
     with pytest.raises(ValueError, match="no dataset called 'unicorns'"):
@@ -80,7 +80,15 @@ def test_every_module_registered_its_checks() -> None:
     for dataset in checks.DATASETS:
         assert any(c.dataset == dataset for c in checks.CHECKS.values()), dataset
     # the ones made by a function, once for each page
-    for name in ("places-credits", "people-credits", "place-near-city", "group-websites", "device-duplicates", "book-covers", "relation-type-used"):
+    for name in (
+        "places-credits",
+        "people-credits",
+        "place-near-city",
+        "group-websites",
+        "device-duplicates",
+        "book-covers",
+        "relation-type-used",
+    ):
         assert name in checks.CHECKS, name
     assert all(c.description and c.title and c.noun for c in checks.CHECKS.values())
 
@@ -88,16 +96,29 @@ def test_every_module_registered_its_checks() -> None:
 def test_result_json_sends_only_so_many_problems() -> None:
     chosen = checks.CHECKS["concert-dates"]
     none = checks.result_json(chosen, checks.Result(checked=3, problems=[]))
-    assert none == {"name": "concert-dates", "title": chosen.title, "noun": "concerts", "dataset": "concerts", "checked": 3, "ok": True, "problem_count": 0, "problems": []}
+    assert none == {
+        "name": "concert-dates",
+        "title": chosen.title,
+        "noun": "concerts",
+        "dataset": "concerts",
+        "checked": 3,
+        "ok": True,
+        "problem_count": 0,
+        "problems": [],
+    }
     many = [checks.Problem(f"Concert {n}", "has no date", f"concerts/{n}", 1) for n in range(checks.PROBLEMS_SHOWN + 20)]
     sent = checks.result_json(chosen, checks.Result(checked=len(many), problems=many))
-    assert (sent["ok"], sent["problem_count"], len(sent["problems"])) == (False, checks.PROBLEMS_SHOWN + 20, checks.PROBLEMS_SHOWN)
+    assert (sent["ok"], sent["problem_count"], len(sent["problems"])) == (
+        False,
+        checks.PROBLEMS_SHOWN + 20,
+        checks.PROBLEMS_SHOWN,
+    )
     assert sent["problems"][0] == {"subject": "Concert 0", "message": "has no date", "link": "concerts/0", "owner": 1}
 
 
 @pytest.fixture(name="world")
 def fixture_world(engine: Engine) -> Any:
-    """ One row of every kind a problem can be about, of two accounts. """
+    """One row of every kind a problem can be about, of two accounts."""
     with Session(engine) as session:
         alice, bob = User(email="alice@example.com"), User(email="bob@example.com")
         session.add_all([alice, bob])
@@ -107,15 +128,27 @@ def fixture_world(engine: Engine) -> Any:
         paris = City(name="Paris", country=france)
         nowhere = City(name="Nowhere")
         book = Work(owner_id=alice.id, kind="book", title="Dune", creator="Frank Herbert")
-        session.add_all([
-            france, paris, nowhere, book,
-            Place(name="Olympia", city=paris), Place(name="A field"),
-            Concert(owner_id=alice.id, name="Jarrett"), AudioCourse(owner_id=alice.id, name="Logic"), YouTubeVideo(owner_id=alice.id, youtube_id="dQw4w9WgXcQ", name="A song"),
-            Person(owner_id=alice.id, first_name="Dana", surname="Levi"), Person(owner_id=alice.id, first_name="Avi", surname="Cohen"),
-            Person(owner_id=bob.id, first_name="Zed"), Person(owner_id=alice.id, first_name="Avi", surname="Adler"),
-            Organization(owner_id=alice.id, name="ACME"), Group(owner_id=alice.id, name="Trio"),
-            Device(owner_id=alice.id, name="Phone"), PersonType(owner_id=alice.id, name="Pianist"),
-        ])
+        session.add_all(
+            [
+                france,
+                paris,
+                nowhere,
+                book,
+                Place(name="Olympia", city=paris),
+                Place(name="A field"),
+                Concert(owner_id=alice.id, name="Jarrett"),
+                AudioCourse(owner_id=alice.id, name="Logic"),
+                YouTubeVideo(owner_id=alice.id, youtube_id="dQw4w9WgXcQ", name="A song"),
+                Person(owner_id=alice.id, first_name="Dana", surname="Levi"),
+                Person(owner_id=alice.id, first_name="Avi", surname="Cohen"),
+                Person(owner_id=bob.id, first_name="Zed"),
+                Person(owner_id=alice.id, first_name="Avi", surname="Adler"),
+                Organization(owner_id=alice.id, name="ACME"),
+                Group(owner_id=alice.id, name="Trio"),
+                Device(owner_id=alice.id, name="Phone"),
+                PersonType(owner_id=alice.id, name="Pianist"),
+            ]
+        )
         session.flush()
         # a museum (a shared place of the kind Museum) and alice's visit to it
         museum = session.scalars(select(PlaceKind).where(PlaceKind.name == MUSEUM_KIND)).one()
@@ -128,23 +161,28 @@ def fixture_world(engine: Engine) -> Any:
         yield session
 
 
-@pytest.mark.parametrize(("model", "subject", "link"), [
-    (Concert, "Jarrett (concert 1, account 1)", "concerts/1"),
-    (Visit, "Louvre (museum visit 1, account 1)", "museums/3"),
-    (AudioCourse, "Logic (audio course 1, account 1)", "audio-courses/1"),
-    (YouTubeVideo, "A song (YouTube video 1, account 1)", "youtube/1"),
-    (Organization, "ACME (organization 1, account 1)", "organizations/1"),
-    (Group, "Trio (group 1, account 1)", "groups/1"),
-    (Device, "Phone (device 1, account 1)", "devices/1"),
-    (PersonType, "Pianist (profession 1, account 1)", "person-types/1"),
-])
+@pytest.mark.parametrize(
+    ("model", "subject", "link"),
+    [
+        (Concert, "Jarrett (concert 1, account 1)", "concerts/1"),
+        (Visit, "Louvre (museum visit 1, account 1)", "museums/3"),
+        (AudioCourse, "Logic (audio course 1, account 1)", "audio-courses/1"),
+        (YouTubeVideo, "A song (YouTube video 1, account 1)", "youtube/1"),
+        (Organization, "ACME (organization 1, account 1)", "organizations/1"),
+        (Group, "Trio (group 1, account 1)", "groups/1"),
+        (Device, "Phone (device 1, account 1)", "devices/1"),
+        (PersonType, "Pianist (profession 1, account 1)", "person-types/1"),
+    ],
+)
 def test_a_problem_says_what_it_is_about(world: Session, model: Any, subject: str, link: str) -> None:
     row = world.get(model, 1)
     assert core.problem(row, "is wrong") == core.Problem(subject, "is wrong", link, 1)
 
 
 def test_a_problem_with_a_shared_row_is_no_accounts(world: Session) -> None:
-    assert core.problem(world.get(Country, 1), "is wrong") == core.Problem("France (country 1, shared)", "is wrong", "countries/1", None)
+    assert core.problem(world.get(Country, 1), "is wrong") == core.Problem(
+        "France (country 1, shared)", "is wrong", "countries/1", None
+    )
 
 
 def test_a_problem_tells_a_place_with_its_city(world: Session) -> None:
@@ -158,7 +196,12 @@ def test_a_problem_tells_a_place_with_its_city(world: Session) -> None:
 
 
 def test_rows_are_by_account_then_by_name(world: Session) -> None:
-    assert [(p.owner_id, p.name) for p in core.rows(world, Person)] == [(1, "Avi Adler"), (1, "Avi Cohen"), (1, "Dana Levi"), (2, "Zed")]
+    assert [(p.owner_id, p.name) for p in core.rows(world, Person)] == [
+        (1, "Avi Adler"),
+        (1, "Avi Cohen"),
+        (1, "Dana Levi"),
+        (2, "Zed"),
+    ]
     assert [c.name for c in core.rows(world, City)] == ["Nowhere", "Paris"]
     assert core.rows(world, Group)[0].name == "Trio"
 
@@ -168,12 +211,15 @@ def test_twice(world: Session) -> None:
     assert core.twice(people, lambda p: p.id, "name") == []
     found = core.twice(people, lambda p: (p.owner_id, p.first_name), "first name")
     assert [(p.subject.split(" (")[0], p.message) for p in found] == [
-        ("Avi Adler", "has the same first name as 1 other of the account"), ("Avi Cohen", "has the same first name as 1 other of the account"),
+        ("Avi Adler", "has the same first name as 1 other of the account"),
+        ("Avi Cohen", "has the same first name as 1 other of the account"),
     ]
     # told with what the rows are called, one or several
     found = core.twice(people, lambda p: p.owner_id, "account", "person")
     assert [p.message for p in found] == ["has the same account as 2 other persons of the account"] * 3
-    assert [p.message for p in core.twice(people[:2], lambda p: p.owner_id, "account", "person")] == ["has the same account as 1 other person of the account"] * 2
+    assert [p.message for p in core.twice(people[:2], lambda p: p.owner_id, "account", "person")] == [
+        "has the same account as 1 other person of the account"
+    ] * 2
 
 
 def test_ids_and_dated(world: Session) -> None:
@@ -183,7 +229,12 @@ def test_ids_and_dated(world: Session) -> None:
     concert = world.get(Concert, 1)
     assert concert is not None
     assert not core.dated(concert)
-    for field, value in (("date_y", 2003), ("date_my", "07-2003"), ("date_ymd", dt.date(2003, 7, 14)), ("date_utcz", naive_utc(2003, 7, 14, 20, 0))):
+    for field, value in (
+        ("date_y", 2003),
+        ("date_my", "07-2003"),
+        ("date_ymd", dt.date(2003, 7, 14)),
+        ("date_utcz", naive_utc(2003, 7, 14, 20, 0)),
+    ):
         setattr(concert, field, value)
         assert core.dated(concert), field
         setattr(concert, field, "" if field == "date_my" else None)
@@ -197,16 +248,19 @@ def test_one_of() -> None:
     assert core.one_of("relation-types") == "organization relation type"
 
 
-@pytest.mark.parametrize(("credit", "gaps"), [
-    (("", "", ""), []),
-    (("  ", "\t", ""), []),
-    (("https://example.com/a", "CC0", "Ann"), []),
-    (("https://example.com/a", "", ""), ["license"]),
-    (("", "CC0", ""), ["source"]),
-    (("", "", "Ann"), ["source", "license"]),
-    # who made it is not asked for
-    (("https://example.com/a", "CC0", " "), []),
-])
+@pytest.mark.parametrize(
+    ("credit", "gaps"),
+    [
+        (("", "", ""), []),
+        (("  ", "\t", ""), []),
+        (("https://example.com/a", "CC0", "Ann"), []),
+        (("https://example.com/a", "", ""), ["license"]),
+        (("", "CC0", ""), ["source"]),
+        (("", "", "Ann"), ["source", "license"]),
+        # who made it is not asked for
+        (("https://example.com/a", "CC0", " "), []),
+    ],
+)
 def test_a_credit_says_its_source_and_license_or_is_absent(credit: tuple[str, str, str], gaps: list[str]) -> None:
     assert common.credit_gaps(*credit) == gaps
 
@@ -224,17 +278,35 @@ def test_km() -> None:
     assert km(tel_aviv, jerusalem) > common.NEAR_KM > km(tel_aviv, (32.07288, 34.78746))
 
 
-@pytest.mark.parametrize("address", [
-    "https://veltzer.org", "http://example.com/", "https://www.example.co.il/a/b?c=d#e", "https://mod.gov.il/%D7%90%D7%92%D7%A4%D7%99%D7%9D",
-    "https://sub.domain.example.org/path.html",
-])
+@pytest.mark.parametrize(
+    "address",
+    [
+        "https://veltzer.org",
+        "http://example.com/",
+        "https://www.example.co.il/a/b?c=d#e",
+        "https://mod.gov.il/%D7%90%D7%92%D7%A4%D7%99%D7%9D",
+        "https://sub.domain.example.org/path.html",
+    ],
+)
 def test_a_website_is_an_address(address: str) -> None:
     assert common.WEBSITE.fullmatch(address)
 
 
-@pytest.mark.parametrize("address", [
-    "", "example.com", "www.example.com", "ftp://example.com", "https://localhost", "https://example", "https://example.com/a b", "https:// example.com",
-    "see https://example.com", "https://.com", "mailto:someone@example.com",
-])
+@pytest.mark.parametrize(
+    "address",
+    [
+        "",
+        "example.com",
+        "www.example.com",
+        "ftp://example.com",
+        "https://localhost",
+        "https://example",
+        "https://example.com/a b",
+        "https:// example.com",
+        "see https://example.com",
+        "https://.com",
+        "mailto:someone@example.com",
+    ],
+)
 def test_what_is_no_address(address: str) -> None:
     assert not common.WEBSITE.fullmatch(address)

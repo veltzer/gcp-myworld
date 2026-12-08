@@ -37,7 +37,7 @@ os.chdir(ROOT)
 
 
 def fix(session: Session) -> tuple[int, int]:
-    """ Set the languages in the session (not committed), printing each; how many changed and how many were left. """
+    """Set the languages in the session (not committed), printing each; how many changed and how many were left."""
     changed = left = 0
     by_code = languages.known(session)
     for work in session.scalars(select(Work).order_by(Work.id)):
@@ -49,7 +49,9 @@ def fix(session: Session) -> tuple[int, int]:
                 work.title_language = language
             else:
                 left += 1
-                print(f"{work.kind} {work.id}: {work.title!r} is not {work.title_language}: left (the work has another title in {language or 'no language known here'})")
+                print(
+                    f"{work.kind} {work.id}: {work.title!r} is not {work.title_language}: left (the work has another title in {language or 'no language known here'})"
+                )
     for title in session.scalars(select(WorkTitle).order_by(WorkTitle.id)):
         if not languages.fits(by_code[title.language], title.title):
             language = languages.language_of(by_code, title.title)
@@ -61,7 +63,9 @@ def fix(session: Session) -> tuple[int, int]:
                 title.language = language
             else:
                 left += 1
-                print(f"{work.kind} {work.id}, other title {title.title!r} is not {title.language}: left (the work has a title in {language or 'no language known here'})")
+                print(
+                    f"{work.kind} {work.id}, other title {title.title!r} is not {title.language}: left (the work has a title in {language or 'no language known here'})"
+                )
     for name in session.scalars(select(PersonName).order_by(PersonName.id)):
         if not languages.fits(by_code[name.language], name.name):
             language = languages.language_of(by_code, name.name)

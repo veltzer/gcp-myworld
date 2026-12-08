@@ -22,7 +22,12 @@ def upgrade() -> None:
             sa.Column("id", sa.Integer(), primary_key=True),
             sa.Column("owner_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
             sa.Column("name", sa.String(length=300), nullable=False),
-            sa.Column("person_id", sa.Integer(), sa.ForeignKey("people.id", ondelete="SET NULL", name="fk_loans_person_id"), nullable=True),
+            sa.Column(
+                "person_id",
+                sa.Integer(),
+                sa.ForeignKey("people.id", ondelete="SET NULL", name="fk_loans_person_id"),
+                nullable=True,
+            ),
             sa.Column("returned", sa.Boolean(), nullable=False, server_default=sa.false()),
             sa.Column("remark", sa.Text(), nullable=False, server_default=""),
             sa.Column("date_utcz", sa.DateTime(), nullable=True),

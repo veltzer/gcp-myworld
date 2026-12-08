@@ -16,9 +16,31 @@ branch_labels = None
 depends_on = None
 
 GONE = (
-    "owner_id", "source", "source_id", "narrators", "genres", "minutes", "finished", "percent_heard", "source_rating", "source_ratings",
-    "added_utcz", "purchased_utcz", "cover_url", "released", "rating", "review", "started_utcz", "progress", "listened_at", "device_id",
-    "date_utcz", "date_ymd", "date_my", "date_y", "date_timezone",
+    "owner_id",
+    "source",
+    "source_id",
+    "narrators",
+    "genres",
+    "minutes",
+    "finished",
+    "percent_heard",
+    "source_rating",
+    "source_ratings",
+    "added_utcz",
+    "purchased_utcz",
+    "cover_url",
+    "released",
+    "rating",
+    "review",
+    "started_utcz",
+    "progress",
+    "listened_at",
+    "device_id",
+    "date_utcz",
+    "date_ymd",
+    "date_my",
+    "date_y",
+    "date_timezone",
 )
 
 
@@ -31,7 +53,11 @@ def upgrade() -> None:
         # shared already
         return
     indexes = {index["name"] for index in inspector.get_indexes("audio_books")}
-    keys = [key["name"] for key in inspector.get_foreign_keys("audio_books") if key["name"] and set(key["constrained_columns"]) & set(GONE)]
+    keys = [
+        key["name"]
+        for key in inspector.get_foreign_keys("audio_books")
+        if key["name"] and set(key["constrained_columns"]) & set(GONE)
+    ]
     checks = {check["name"] for check in inspector.get_check_constraints("audio_books")}
     uniques = {unique["name"] for unique in inspector.get_unique_constraints("audio_books")}
     with op.batch_alter_table("audio_books") as batch:

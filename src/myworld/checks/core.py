@@ -72,6 +72,7 @@ class Problem:
     there: "<view>/<id>" ("organizations/121"), opened as /library#<link>
     by the account that owns it.
     """
+
     subject: str
     message: str
     link: str = ""
@@ -159,15 +160,17 @@ CHECKS: dict[str, Check] = {}
 
 
 def check(name: str, title: str, noun: str, dataset: str) -> Callable[[Callable[[Session], Result]], Callable[[Session], Result]]:
-    """ Register a check of a dataset; its docstring is the description shown with it. """
+    """Register a check of a dataset; its docstring is the description shown with it."""
     if dataset not in DATASETS:
         raise ValueError(f"check {name!r}: no dataset called {dataset!r}")
+
     def register(function: Callable[[Session], Result]) -> Callable[[Session], Result]:
         if name in CHECKS:
             raise ValueError(f"check {name!r} is registered twice")
         description = " ".join((function.__doc__ or "").split())
         CHECKS[name] = Check(name=name, title=title, description=description, noun=noun, dataset=dataset, run=function)
         return function
+
     return register
 
 
@@ -191,8 +194,9 @@ def result_json(chosen: Check, result: Result) -> dict[str, Any]:
 
 # ─── what the checks share ──────────────────────────────────────────────────
 
+
 def one_of(dataset: str) -> str:
-    """ What one row of a small list is called: "profession", "organization relation type". """
+    """What one row of a small list is called: "profession", "organization relation type"."""
     return DATASETS[dataset].lower().removesuffix("s").replace("org ", "organization ")
 
 
@@ -243,7 +247,7 @@ SUBJECTS: dict[type, tuple[str, str]] = {
 
 
 def rows[T](session: Session, model: type[T]) -> list[T]:
-    """ Every row of a model, of every account: by account (a shared model has none), then by name, then as added. """
+    """Every row of a model, of every account: by account (a shared model has none), then by name, then as added."""
     table: Any = model
     name = (table.first_name, table.surname) if model is Person else (table.name,)
     owner = () if is_shared(model) else (table.owner_id,)
@@ -251,15 +255,25 @@ def rows[T](session: Session, model: type[T]) -> list[T]:
 
 
 def problem(row: Any, message: str) -> Problem:
-    """ What is wrong with a row, told as every check tells it: "Barby, Tel Aviv (place 12, account 1)", and where the row is in the app. """
+    """What is wrong with a row, told as every check tells it: "Barby, Tel Aviv (place 12, account 1)", and where the row is in the app."""
     if isinstance(row, Visit):
         # a visit is found at its museum (a place), on the account's Museum visits page
         place = row.place
         name = place.name if place else "No place"
-        return Problem(f"{name} ({row.type.name.lower()} {row.id}, account {row.owner_id})", message, f"museums/{place.id}" if place else "", row.owner_id)
+        return Problem(
+            f"{name} ({row.type.name.lower()} {row.id}, account {row.owner_id})",
+            message,
+            f"museums/{place.id}" if place else "",
+            row.owner_id,
+        )
     if isinstance(row, UserWork):
         kind = row.work.kind
-        return Problem(f"{row.work.title} ({KINDS[kind][0].lower()} {row.work_id}, account {row.owner_id})", message, f"{kind}/{row.work_id}", row.owner_id)
+        return Problem(
+            f"{row.work.title} ({KINDS[kind][0].lower()} {row.work_id}, account {row.owner_id})",
+            message,
+            f"{kind}/{row.work_id}",
+            row.owner_id,
+        )
     noun, view = SUBJECTS[type(row)]
     # a series is a film of another kind, on pages of its own
     series = (isinstance(row, Film) and row.kind == "series") or (isinstance(row, FilmWatch) and row.film.kind == "series")
@@ -292,7 +306,7 @@ def problem(row: Any, message: str) -> Problem:
 
 
 def same[T](found: list[T], key: Callable[[T], Any]) -> list[list[T]]:
-    """ The rows that have the same key as another, together: every list is of two or more. """
+    """The rows that have the same key as another, together: every list is of two or more."""
     seen: dict[Any, list[T]] = {}
     for row in found:
         seen.setdefault(key(row), []).append(row)
@@ -300,26 +314,29 @@ def same[T](found: list[T], key: Callable[[T], Any]) -> list[list[T]]:
 
 
 def twice(found: list[Any], key: Callable[[Any], Any], what: str, noun: str = "") -> list[Problem]:
-    """ A problem for every row that has the same key as another: "has the same name as 1 other museum of the account". """
+    """A problem for every row that has the same key as another: "has the same name as 1 other museum of the account"."""
     return [
-        problem(row, f"has the same {what} as {len(group) - 1} other{' ' + noun if noun else ''}{'s' if len(group) > 2 else ''} of the account")
+        problem(
+            row,
+            f"has the same {what} as {len(group) - 1} other{' ' + noun if noun else ''}{'s' if len(group) > 2 else ''} of the account",
+        )
         for group in same(found, key)
         for row in group
     ]
 
 
 def squashed(name: str) -> str:
-    """ A name as it is compared: whatever its case, and however it is spaced. """
+    """A name as it is compared: whatever its case, and however it is spaced."""
     return " ".join(name.casefold().split())
 
 
 def dated(course: AudioCourse | EpisodeHeard | FilmWatch | YouTubeVideo | Concert) -> bool:
-    """ Whether it has a date, at any precision: the day it was finished. """
+    """Whether it has a date, at any precision: the day it was finished."""
     return course.date_utcz is not None or course.date_ymd is not None or bool(course.date_my) or course.date_y is not None
 
 
 def ids(session: Session, *columns: Any) -> set[int]:
-    """ The non-null values of the given id columns, together. """
+    """The non-null values of the given id columns, together."""
     found: set[int] = set()
     for column in columns:
         found |= {value for value in session.scalars(select(column)) if value is not None}
@@ -327,6 +344,6 @@ def ids(session: Session, *columns: Any) -> set[int]:
 
 
 def entries_of(session: Session, kind: str) -> list[UserWork]:
-    """ Every account's library entries of a kind, with their works. """
+    """Every account's library entries of a kind, with their works."""
     query = select(UserWork).join(Work).where(Work.kind == kind).order_by(UserWork.owner_id, Work.title, Work.id)
     return list(session.scalars(query))

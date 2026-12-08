@@ -45,7 +45,7 @@ if TYPE_CHECKING:
 
 
 def check(engine: Engine, source: legacy.Source, email: str, *, safe: bool = False) -> int:
-    """ Print the tallies of the account of email; 0 when the import is whole (safe: when all of the source is here as it is there), else 1. """
+    """Print the tallies of the account of email; 0 when the import is whole (safe: when all of the source is here as it is there), else 1."""
     with Session(engine) as session:
         try:
             owner = legacy.find_owner(session, email)
@@ -60,11 +60,15 @@ def check(engine: Engine, source: legacy.Source, email: str, *, safe: bool = Fal
     unsafe = [tally.table for tally in found if not tally.safe]
     unfinished = [tally.table for tally in found if not tally.whole]
     if unsafe:
-        print(f"not safe here: {len(unsafe)} of {len(found)} tables are not recorded, or have rows that are missing, unknown or not as they are there")
+        print(
+            f"not safe here: {len(unsafe)} of {len(found)} tables are not recorded, or have rows that are missing, unknown or not as they are there"
+        )
     else:
         print(f"safe here: the {len(found)} tables are recorded, and every row of theirs is here as it is there")
     if unfinished:
-        print(f"not whole: {len(unfinished)} of {len(found)} tables have rows that are not here as they are there or are merely landed")
+        print(
+            f"not whole: {len(unfinished)} of {len(found)} tables have rows that are not here as they are there or are merely landed"
+        )
     else:
         print(f"whole: every row of the {len(found)} tables is here and accounted for")
     return 1 if (unsafe if safe else unfinished) else 0
@@ -73,7 +77,11 @@ def check(engine: Engine, source: legacy.Source, email: str, *, safe: bool = Fal
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0].strip() if __doc__ else None)
     parser.add_argument("--email", required=True, help="email of the account the old database is of")
-    parser.add_argument("--safe", action="store_true", help="end with 0 when all of the old database is here as it is there, though rows are still merely landed")
+    parser.add_argument(
+        "--safe",
+        action="store_true",
+        help="end with 0 when all of the old database is here as it is there, though rows are still merely landed",
+    )
     legacy.add_source_arguments(parser)
     args = parser.parse_args()
     try:

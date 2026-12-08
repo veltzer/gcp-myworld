@@ -25,23 +25,33 @@ RUNS_SHOWN = 20
 
 
 def _limit_json() -> dict[str, Any]:
-    """ How many runs the user started this month, and may: allowed is None for no limit. """
+    """How many runs the user started this month, and may: allowed is None for no limit."""
     return {"used": importers.runs_used(flask.g.db, flask.g.user), "allowed": importers.runs_allowed(flask.g.user)}
 
 
 def _last_params(importer: importers.Importer) -> dict[str, Any]:
-    """ The parameters of the user's last run of importer (dry or not): what the page starts from. """
+    """The parameters of the user's last run of importer (dry or not): what the page starts from."""
     last = flask.g.db.scalars(
-        select(ImportRun).where(ImportRun.owner_id == flask.g.user.id, ImportRun.importer == importer.name).order_by(ImportRun.id.desc()).limit(1)
+        select(ImportRun)
+        .where(ImportRun.owner_id == flask.g.user.id, ImportRun.importer == importer.name)
+        .order_by(ImportRun.id.desc())
+        .limit(1)
     ).first()
     return last.params if last is not None and isinstance(last.params, dict) else {}
 
 
 def _param_json(param: importers.Param, unavailable: str, last: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {
-        "name": param.name, "title": param.title, "kind": param.kind,
-        "description": param.description, "required": param.required,
-        "single": param.single, "accept": param.accept, "choices": [], "chosen": [], "error": "",
+        "name": param.name,
+        "title": param.title,
+        "kind": param.kind,
+        "description": param.description,
+        "required": param.required,
+        "single": param.single,
+        "accept": param.accept,
+        "choices": [],
+        "chosen": [],
+        "error": "",
     }
     # the choices are asked of the source only when the importer can run
     if param.choices is not None and not unavailable:
@@ -65,23 +75,31 @@ def api_importers() -> flask.Response:
         if not importers.visible(importer, flask.g.user):
             continue
         unavailable = importer.unavailable(flask.g.db, flask.g.user)
-        out.append({
-            "name": importer.name,
-            "title": importer.title,
-            "description": importer.description,
-            "dataset": importer.dataset,
-            "dataset_name": DATASETS[importer.dataset] if importer.dataset else "",
-            "admin_only": importer.admin_only,
-            # it writes the shared data, everyone's (only admins see it)
-            "shared": importer.shared,
-            # the page lists it with the admins' importers
-            "for_admins": importers.for_admins(importer),
-            "unavailable": unavailable,
-            "params": [_param_json(param, unavailable, _last_params(importer)) for param in importer.params],
-        })
-    return flask.jsonify({"importers": out, "youtube": youtube.status_json(flask.g.db, flask.g.user),
-                          "audible": audible.status_json(flask.g.db, flask.g.user),
-                          "calendar": gcalendar.status_json(flask.g.db, flask.g.user), "limit": _limit_json()})
+        out.append(
+            {
+                "name": importer.name,
+                "title": importer.title,
+                "description": importer.description,
+                "dataset": importer.dataset,
+                "dataset_name": DATASETS[importer.dataset] if importer.dataset else "",
+                "admin_only": importer.admin_only,
+                # it writes the shared data, everyone's (only admins see it)
+                "shared": importer.shared,
+                # the page lists it with the admins' importers
+                "for_admins": importers.for_admins(importer),
+                "unavailable": unavailable,
+                "params": [_param_json(param, unavailable, _last_params(importer)) for param in importer.params],
+            }
+        )
+    return flask.jsonify(
+        {
+            "importers": out,
+            "youtube": youtube.status_json(flask.g.db, flask.g.user),
+            "audible": audible.status_json(flask.g.db, flask.g.user),
+            "calendar": gcalendar.status_json(flask.g.db, flask.g.user),
+            "limit": _limit_json(),
+        }
+    )
 
 
 @bp.route("/api/importers/<name>/runs", methods=["POST"])
@@ -181,11 +199,15 @@ def api_runs() -> flask.Response:
         query = query.where(ImportRun.owner_id == flask.g.user.id)
     going = flask.g.db.execute(query.where(ImportRun.status.not_in(IMPORT_ENDED))).all()
     ended = flask.g.db.execute(query.where(ImportRun.status.in_(IMPORT_ENDED)).limit(RUNS_SHOWN)).all()
+
     def shown(record: ImportRun, owner: User) -> dict[str, Any]:
         return importers.run_json(record, owner if admin else None)
-    return flask.jsonify({
-        "running": [shown(record, owner) for record, owner in going],
-        "ended": [shown(record, owner) for record, owner in ended],
-        "everyone": admin,
-        "limit": _limit_json(),
-    })
+
+    return flask.jsonify(
+        {
+            "running": [shown(record, owner) for record, owner in going],
+            "ended": [shown(record, owner) for record, owner in ended],
+            "everyone": admin,
+            "limit": _limit_json(),
+        }
+    )

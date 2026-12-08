@@ -74,23 +74,32 @@ def image_url(image_id: int | None) -> str | None:
 
 
 def picture_json(row: Pictured) -> dict[str, Any]:
-    return {"image": image_url(row.image_id), "image_source": row.image_source, "image_license": row.image_license, "image_author": row.image_author}
+    return {
+        "image": image_url(row.image_id),
+        "image_source": row.image_source,
+        "image_license": row.image_license,
+        "image_author": row.image_author,
+    }
 
 
 def _shared_images() -> Any:
-    """ The images shared rows show (a place's photo, a podcast's or audio book's cover, a film's poster, a city's, a country's flag): everyone sees them, whoever uploaded them. """
-    return select(Place.image_id).where(Place.image_id.is_not(None)).union(
-        select(Podcast.image_id).where(Podcast.image_id.is_not(None)),
-        select(AudioBookVersion.image_id).where(AudioBookVersion.image_id.is_not(None)),
-        select(Film.image_id).where(Film.image_id.is_not(None)),
-        select(City.image_id).where(City.image_id.is_not(None)),
-        select(CityPhoto.image_id),
-        select(Country.image_id).where(Country.image_id.is_not(None)),
+    """The images shared rows show (a place's photo, a podcast's or audio book's cover, a film's poster, a city's, a country's flag): everyone sees them, whoever uploaded them."""
+    return (
+        select(Place.image_id)
+        .where(Place.image_id.is_not(None))
+        .union(
+            select(Podcast.image_id).where(Podcast.image_id.is_not(None)),
+            select(AudioBookVersion.image_id).where(AudioBookVersion.image_id.is_not(None)),
+            select(Film.image_id).where(Film.image_id.is_not(None)),
+            select(City.image_id).where(City.image_id.is_not(None)),
+            select(CityPhoto.image_id),
+            select(Country.image_id).where(Country.image_id.is_not(None)),
+        )
     )
 
 
 def _may_see(image: Image | None) -> bool:
-    """ The user's own image, or one a shared row shows. """
+    """The user's own image, or one a shared row shows."""
     if image is None:
         return False
     return image.owner_id == flask.g.user.id or image.id in set(flask.g.db.scalars(_shared_images()))
@@ -98,7 +107,7 @@ def _may_see(image: Image | None) -> bool:
 
 @bp.route(storage.LOCAL_ADDRESS + "<name>", methods=["GET"])
 def local_image(name: str) -> werkzeug.Response:
-    """ An image of the directory development keeps them in, served the way the bucket serves its own: to anyone, by its name. """
+    """An image of the directory development keeps them in, served the way the bucket serves its own: to anyone, by its name."""
     store = storage.current()
     if not isinstance(store, storage.Directory) or not storage.NAME.fullmatch(name):
         return flask.Response(status=404)
@@ -129,11 +138,13 @@ def owned_image(body: dict[str, Any]) -> int | None:
 
 
 def owned_images(key: str, values: list[Any]) -> list[int]:
-    """ Ids of the user's own images, as sent in a list (key names it in the error), each once and in the order sent. """
+    """Ids of the user's own images, as sent in a list (key names it in the error), each once and in the order sent."""
     ids = [value for value in values if isinstance(value, int) and not isinstance(value, bool)]
     if len(ids) != len(values) or len(set(ids)) != len(ids):
         raise ApiError(400, f"{key}: expected a list of image ids, each once")
-    found = set(flask.g.db.scalars(select(Image.id).where(Image.owner_id == flask.g.user.id, Image.id.in_(ids)))) if ids else set()
+    found = (
+        set(flask.g.db.scalars(select(Image.id).where(Image.owner_id == flask.g.user.id, Image.id.in_(ids)))) if ids else set()
+    )
     found |= set(ids) & set(flask.g.db.scalars(_shared_images()))
     if len(found) != len(ids):
         raise ApiError(400, f"{key}: unknown image")
@@ -159,13 +170,19 @@ def apply_picture(row: Pictured, body: dict[str, Any]) -> None:
 
 
 def _credit(item: dict[str, Any]) -> tuple[str, str, str]:
-    """ The credit a license asks for, as sent: where the picture is from, its license and who made it. """
+    """The credit a license asks for, as sent: where the picture is from, its license and who made it."""
     return text(item, "image_source"), text(item, "image_license"), text(item, "image_author")
 
 
 def photo_json(photo: Pictured | CityPhoto | PersonPhoto) -> dict[str, Any]:
-    """ One of the photos of a row that has several: its image and its credit. """
-    return {"id": photo.image_id, "image": image_url(photo.image_id), "image_source": photo.image_source, "image_license": photo.image_license, "image_author": photo.image_author}
+    """One of the photos of a row that has several: its image and its credit."""
+    return {
+        "id": photo.image_id,
+        "image": image_url(photo.image_id),
+        "image_source": photo.image_source,
+        "image_license": photo.image_license,
+        "image_author": photo.image_author,
+    }
 
 
 def sent_photos(value: Any) -> list[tuple[int, tuple[str, str, str]]]:
@@ -180,8 +197,10 @@ def sent_photos(value: Any) -> list[tuple[int, tuple[str, str, str]]]:
     return list(zip(ids, (_credit(item) for item in value), strict=True))
 
 
-def photo_rows[T: (CityPhoto, PersonPhoto)](had: list[T], model: type[T], photos: list[tuple[int, tuple[str, str, str]]]) -> list[T]:
-    """ The rows of photos: the row a photo already had is kept (with the credit now sent), a new photo gets a new one, and the rows not named are gone. """
+def photo_rows[T: (CityPhoto, PersonPhoto)](
+    had: list[T], model: type[T], photos: list[tuple[int, tuple[str, str, str]]]
+) -> list[T]:
+    """The rows of photos: the row a photo already had is kept (with the credit now sent), a new photo gets a new one, and the rows not named are gone."""
     kept = {photo.image_id: photo for photo in had}
     rows = []
     for image_id, credit in photos:
@@ -198,24 +217,30 @@ def drop_unused_images() -> None:
     and they are the bytes of its blobs (plan.md).
     """
     db = flask.g.db
-    used = select(Concert.image_id).where(Concert.image_id.is_not(None)).union(
-        select(Organization.image_id).where(Organization.image_id.is_not(None)),
-        select(AudioCourse.image_id).where(AudioCourse.image_id.is_not(None)),
-        select(AudioBookVersion.image_id).where(AudioBookVersion.image_id.is_not(None)),
-        select(Podcast.image_id).where(Podcast.image_id.is_not(None)),
-        select(Film.image_id).where(Film.image_id.is_not(None)),
-        select(UserWork.image_id).where(UserWork.image_id.is_not(None)),
-        select(Cover.image_id),
-        select(City.image_id).where(City.image_id.is_not(None)),
-        select(CityPhoto.image_id),
-        select(Country.image_id).where(Country.image_id.is_not(None)),
-        select(Group.image_id).where(Group.image_id.is_not(None)),
-        select(Place.image_id).where(Place.image_id.is_not(None)),
-        select(Device.image_id).where(Device.image_id.is_not(None)),
-        select(PersonType.image_id).where(PersonType.image_id.is_not(None)),
-        select(PersonPhoto.image_id),
+    used = (
+        select(Concert.image_id)
+        .where(Concert.image_id.is_not(None))
+        .union(
+            select(Organization.image_id).where(Organization.image_id.is_not(None)),
+            select(AudioCourse.image_id).where(AudioCourse.image_id.is_not(None)),
+            select(AudioBookVersion.image_id).where(AudioBookVersion.image_id.is_not(None)),
+            select(Podcast.image_id).where(Podcast.image_id.is_not(None)),
+            select(Film.image_id).where(Film.image_id.is_not(None)),
+            select(UserWork.image_id).where(UserWork.image_id.is_not(None)),
+            select(Cover.image_id),
+            select(City.image_id).where(City.image_id.is_not(None)),
+            select(CityPhoto.image_id),
+            select(Country.image_id).where(Country.image_id.is_not(None)),
+            select(Group.image_id).where(Group.image_id.is_not(None)),
+            select(Place.image_id).where(Place.image_id.is_not(None)),
+            select(Device.image_id).where(Device.image_id.is_not(None)),
+            select(PersonType.image_id).where(PersonType.image_id.is_not(None)),
+            select(PersonPhoto.image_id),
+        )
     )
-    unused = select(Image).where(Image.owner_id == flask.g.user.id, Image.id.not_in(used), ~Image.filename.startswith(LEGACY_IMAGE_PREFIX, autoescape=True))
+    unused = select(Image).where(
+        Image.owner_id == flask.g.user.id, Image.id.not_in(used), ~Image.filename.startswith(LEGACY_IMAGE_PREFIX, autoescape=True)
+    )
     for image in db.execute(unused).scalars():
         db.delete(image)
 
@@ -223,7 +248,7 @@ def drop_unused_images() -> None:
 @bp.route("/api/images", methods=["POST"])
 @auth.login_required
 def api_images_add() -> tuple[flask.Response, int]:
-    """ Upload a photo (multipart, field "file"); the answer's id goes into image_id. """
+    """Upload a photo (multipart, field "file"); the answer's id goes into image_id."""
     upload = flask.request.files.get("file")
     if upload is None:
         raise ApiError(400, "file: required")

@@ -60,7 +60,9 @@ def credit_gaps(source: str, license_: str, author: str) -> list[str]:
 def _credit_checks(dataset: str, model: Any, what: str) -> None:
     page = DATASETS[dataset].lower()
 
-    @check(f"{dataset}-credits", f"Every credited {what} of {page} says its source and license", f"{what}s with a credit", dataset)
+    @check(
+        f"{dataset}-credits", f"Every credited {what} of {page} says its source and license", f"{what}s with a credit", dataset
+    )
     def run(session: Session) -> Result:
         owner = () if is_shared(model) else (model.owner_id,)
         rows = session.scalars(select(model).where(model.image_id.is_not(None)).order_by(*owner, model.name, model.id)).all()
@@ -68,13 +70,16 @@ def _credit_checks(dataset: str, model: Any, what: str) -> None:
         if model is City:
             # a city's further photos, each with its own credit
             cities = {city.id: city for city in session.scalars(select(City))}
-            pictures += [(cities[photo.city_id], photo.image_source, photo.image_license, photo.image_author) for photo in session.scalars(select(CityPhoto).order_by(CityPhoto.id))]
-        credited = [(row, credit_gaps(source, license_, author)) for row, source, license_, author in pictures if source.strip() or license_.strip() or author.strip()]
-        problems = [
-            problem(row, f"has a {what} credited with no {' and no '.join(gaps)}")
-            for row, gaps in credited
-            if gaps
+            pictures += [
+                (cities[photo.city_id], photo.image_source, photo.image_license, photo.image_author)
+                for photo in session.scalars(select(CityPhoto).order_by(CityPhoto.id))
+            ]
+        credited = [
+            (row, credit_gaps(source, license_, author))
+            for row, source, license_, author in pictures
+            if source.strip() or license_.strip() or author.strip()
         ]
+        problems = [problem(row, f"has a {what} credited with no {' and no '.join(gaps)}") for row, gaps in credited if gaps]
         return Result(checked=len(credited), problems=problems)
 
     run.__doc__ = (
@@ -96,7 +101,11 @@ def check_people_credits(session: Session) -> Result:
     says the page it comes from and its license; its author only when one is known.
     """
     people = {person.id: person for person in rows(session, Person)}
-    photos = [photo for photo in session.scalars(select(PersonPhoto).order_by(PersonPhoto.person_id, PersonPhoto.position)) if photo.image_source.strip() or photo.image_license.strip() or photo.image_author.strip()]
+    photos = [
+        photo
+        for photo in session.scalars(select(PersonPhoto).order_by(PersonPhoto.person_id, PersonPhoto.position))
+        if photo.image_source.strip() or photo.image_license.strip() or photo.image_author.strip()
+    ]
     problems = []
     for photo in photos:
         gaps = credit_gaps(photo.image_source, photo.image_license, photo.image_author)
@@ -110,7 +119,7 @@ NEAR_KM = 50
 
 
 def km(a: tuple[float, float], b: tuple[float, float]) -> float:
-    """ The distance between two (latitude, longitude) points on the globe, in kilometers. """
+    """The distance between two (latitude, longitude) points on the globe, in kilometers."""
     lat1, lon1, lat2, lon2 = (math.radians(value) for value in (*a, *b))
     h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
     return 6371 * 2 * math.asin(math.sqrt(h))
@@ -122,8 +131,13 @@ def _near_city_check(dataset: str, model: Any, noun: str) -> None:
     @check(f"{noun}-near-city", f"Every {noun} is where its city is", f"{page} on the map in a city on the map", dataset)
     def run(session: Session) -> Result:
         placed = [
-            row for row in rows(session, model)
-            if row.latitude is not None and row.longitude is not None and row.city is not None and row.city.latitude is not None and row.city.longitude is not None
+            row
+            for row in rows(session, model)
+            if row.latitude is not None
+            and row.longitude is not None
+            and row.city is not None
+            and row.city.latitude is not None
+            and row.city.longitude is not None
         ]
         problems = []
         for row in placed:
@@ -132,10 +146,13 @@ def _near_city_check(dataset: str, model: Any, noun: str) -> None:
                 problems.append(problem(row, f"is {far:.0f} km from {row.city.name}, the city it is in"))
         return Result(checked=len(placed), problems=problems)
 
-    CHECKS[f"{noun}-near-city"] = dataclasses.replace(CHECKS[f"{noun}-near-city"], description=(
-        f"Every one of the {page}, of every account, that is on the map and in a city that is on the map is within {NEAR_KM} km of its city:"
-        " farther, its pin or its city is wrong."
-    ))
+    CHECKS[f"{noun}-near-city"] = dataclasses.replace(
+        CHECKS[f"{noun}-near-city"],
+        description=(
+            f"Every one of the {page}, of every account, that is on the map and in a city that is on the map is within {NEAR_KM} km of its city:"
+            " farther, its pin or its city is wrong."
+        ),
+    )
 
 
 _near_city_check("places", Place, "place")
@@ -160,9 +177,12 @@ def _website_check(dataset: str, model: Any, noun: str, column: str) -> None:
         ]
         return Result(checked=len(linked), problems=problems)
 
-    CHECKS[f"{noun}-websites"] = dataclasses.replace(CHECKS[f"{noun}-websites"], description=(
-        f"Every website of the {page}, of every account, is a web address: http:// or https://, a host with a dot in it, and no spaces."
-    ))
+    CHECKS[f"{noun}-websites"] = dataclasses.replace(
+        CHECKS[f"{noun}-websites"],
+        description=(
+            f"Every website of the {page}, of every account, is a web address: http:// or https://, a host with a dot in it, and no spaces."
+        ),
+    )
 
 
 _website_check("places", Place, "place", "website")

@@ -26,9 +26,17 @@ def upgrade() -> None:
         return
     books = bind.execute(sa.text("SELECT id, image_id FROM audio_books WHERE image_id IS NOT NULL")).all()
     for book, image in books:
-        kinds = {kind for (kind,) in bind.execute(sa.text("SELECT kind FROM audio_book_versions WHERE book_id = :book"), {"book": book}).all()}
+        kinds = {
+            kind
+            for (kind,) in bind.execute(
+                sa.text("SELECT kind FROM audio_book_versions WHERE book_id = :book"), {"book": book}
+            ).all()
+        }
         only = " AND kind = 'audible'" if "audible" in kinds else ""
-        bind.execute(sa.text(f"UPDATE audio_book_versions SET image_id = :image WHERE book_id = :book AND image_id IS NULL{only}"), {"image": image, "book": book})
+        bind.execute(
+            sa.text(f"UPDATE audio_book_versions SET image_id = :image WHERE book_id = :book AND image_id IS NULL{only}"),
+            {"image": image, "book": book},
+        )
 
 
 def downgrade() -> None:

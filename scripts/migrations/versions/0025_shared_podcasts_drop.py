@@ -17,7 +17,16 @@ depends_on = None
 GONE = {
     "podcasts": ("owner_id", "rating", "review"),
     "podcast_episodes": (
-        "owner_id", "rating", "review", "listened_at", "device_id", "date_utcz", "date_ymd", "date_my", "date_y", "date_timezone",
+        "owner_id",
+        "rating",
+        "review",
+        "listened_at",
+        "device_id",
+        "date_utcz",
+        "date_ymd",
+        "date_my",
+        "date_y",
+        "date_timezone",
     ),
 }
 CHECKS = {"podcasts": "ck_podcast_rating_range", "podcast_episodes": "ck_podcast_episode_rating_range"}
@@ -32,7 +41,11 @@ def upgrade() -> None:
             # shared already
             continue
         indexes = {index["name"] for index in inspector.get_indexes(table)}
-        keys = [key["name"] for key in inspector.get_foreign_keys(table) if key["name"] and set(key["constrained_columns"]) & set(gone)]
+        keys = [
+            key["name"]
+            for key in inspector.get_foreign_keys(table)
+            if key["name"] and set(key["constrained_columns"]) & set(gone)
+        ]
         checks = {check["name"] for check in inspector.get_check_constraints(table)}
         uniques = {unique["name"]: unique["column_names"] for unique in inspector.get_unique_constraints(table)}
         with op.batch_alter_table(table) as batch:

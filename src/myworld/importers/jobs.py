@@ -41,7 +41,7 @@ def access_token() -> str:
 
 
 def run_job(job: str, run_id: int) -> str:
-    """ Start an execution of job for run_id; the execution's name. """
+    """Start an execution of job for run_id; the execution's name."""
     response = requests.post(
         f"{RUN_API}/{job}:run",
         headers={"Authorization": f"Bearer {access_token()}"},
@@ -58,11 +58,12 @@ def in_thread(engine: Engine) -> Callable[[int], str]:
     def dispatch(run_id: int) -> str:
         threading.Thread(target=execute, args=(engine, run_id), name=f"import-run-{run_id}", daemon=True).start()
         return ""
+
     return dispatch
 
 
 def dispatcher(engine: Engine) -> Callable[[int], str]:
-    """ How runs are started here: a Cloud Run Jobs execution when IMPORT_JOB is set, else a thread. """
+    """How runs are started here: a Cloud Run Jobs execution when IMPORT_JOB is set, else a thread."""
     job = os.environ.get("IMPORT_JOB", "")
     if job:
         return lambda run_id: run_job(job, run_id)

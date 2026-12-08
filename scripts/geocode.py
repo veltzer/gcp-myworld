@@ -87,7 +87,7 @@ def lookup(query: str) -> dict[str, Any] | None:
 
 
 def address_parts(address: str) -> list[str]:
-    """ The parts of an address a map can find: no (remarks), postcodes, floors or suites. """
+    """The parts of an address a map can find: no (remarks), postcodes, floors or suites."""
     address = re.sub(r"\([^)]*\)", "", address)
     parts = [" ".join(POSTCODE.sub("", part).split()) for part in address.split(",")]
     return [part for part in parts if part and not UNMAPPED.match(part)]
@@ -95,9 +95,34 @@ def address_parts(address: str) -> list[str]:
 
 # words that say what a place is, not which one: "Tel Aviv Museum" is not "Eretz Israel Museum"
 GENERIC = {
-    "the", "and", "museum", "museums", "gallery", "art", "arts", "national", "university", "school", "center", "centre", "ltd", "inc", "group",
+    "the",
+    "and",
+    "museum",
+    "museums",
+    "gallery",
+    "art",
+    "arts",
+    "national",
+    "university",
+    "school",
+    "center",
+    "centre",
+    "ltd",
+    "inc",
+    "group",
     # what a concert place is, not which one
-    "pub", "club", "bar", "cafe", "hall", "big", "small", "lawn", "port", "street", "house", "near",
+    "pub",
+    "club",
+    "bar",
+    "cafe",
+    "hall",
+    "big",
+    "small",
+    "lawn",
+    "port",
+    "street",
+    "house",
+    "near",
 }
 
 
@@ -150,7 +175,7 @@ def geocode(name: str, address: str) -> tuple[float, float, str, str] | None:
 
 
 def place_query_city(city: str, country: str) -> str:
-    """ The city and country as a map knows them ("Tel-Aviv" is "Tel Aviv"). """
+    """The city and country as a map knows them ("Tel-Aviv" is "Tel Aviv")."""
     return ", ".join(part for part in (city.replace("-", " "), country) if part)
 
 
@@ -159,7 +184,7 @@ SPELLINGS = [("Theater", "Theatre"), ("theater", "theatre"), ("amphitheatre", "a
 
 
 def spellings(name: str) -> list[str]:
-    """ name, and name in the other spellings of its words. """
+    """name, and name in the other spellings of its words."""
     out = [name]
     for one, other in SPELLINGS:
         for known in list(out):
@@ -185,16 +210,28 @@ def geocode_place(name: str, city: str, country: str) -> tuple[float, float, str
     for query_name in dict.fromkeys([*spellings(name), *spellings(parts[0])]):
         found = lookup(f"{query_name}, {where}" if where else query_name)
         if found is not None and found["category"] not in AREAS and named(found, query_name, city):
-            return float(found["lat"]), float(found["lon"]), f"name {query_name!r} in {where!r}", found["display_name"], found.get("address", {})
+            return (
+                float(found["lat"]),
+                float(found["lon"]),
+                f"name {query_name!r} in {where!r}",
+                found["display_name"],
+                found.get("address", {}),
+            )
     for part in parts[1:]:
         found = lookup(f"{part}, {where}" if where else part)
         if found is not None and found["category"] in AREAS | ROADS and named(found, part, city):
-            return float(found["lat"]), float(found["lon"]), f"roughly, area {part!r} in {where!r}", found["display_name"], found.get("address", {})
+            return (
+                float(found["lat"]),
+                float(found["lon"]),
+                f"roughly, area {part!r} in {where!r}",
+                found["display_name"],
+                found.get("address", {}),
+            )
     return None
 
 
 def geocode_places(session: Session, *, every: bool) -> int:
-    """ Look up the places without coordinates (all of them with every); how many were not found. """
+    """Look up the places without coordinates (all of them with every); how many were not found."""
     missed = 0
     for place in session.scalars(select(Place).order_by(Place.id)):
         if place.latitude is not None and not every:
@@ -231,7 +268,9 @@ def lookup_city(name: str, region: str, country: str) -> dict[str, Any] | None:
         params["state"] = region
     if country:
         params["country"] = country
-    request = urllib.request.Request(f"{NOMINATIM}?{urllib.parse.urlencode(params)}", headers={"User-Agent": USER_AGENT, "Accept-Language": "en"})
+    request = urllib.request.Request(
+        f"{NOMINATIM}?{urllib.parse.urlencode(params)}", headers={"User-Agent": USER_AGENT, "Accept-Language": "en"}
+    )
     time.sleep(PAUSE)
     with urllib.request.urlopen(request, timeout=30) as response:
         found = json.load(response)
@@ -245,7 +284,10 @@ def geocode_cities(session: Session, *, every: bool) -> int:
     the match is the town or the country itself. How many were not found.
     """
     missed = 0
-    rows: list[Country | City] = [*session.scalars(select(Country).order_by(Country.id)), *session.scalars(select(City).order_by(City.id))]
+    rows: list[Country | City] = [
+        *session.scalars(select(Country).order_by(Country.id)),
+        *session.scalars(select(City).order_by(City.id)),
+    ]
     for row in rows:
         if row.latitude is not None and not every:
             continue
@@ -277,7 +319,10 @@ def main() -> int:
     with Session(engine) as session:
         # the museums (places of the kind Museum) and organizations, by their street addresses
         museums = select(Place).where(Place.kinds.any(PlaceKind.name == MUSEUM_KIND)).order_by(Place.id)
-        rows: list[Place | Organization] = [*session.scalars(museums), *session.scalars(select(Organization).order_by(Organization.id))]
+        rows: list[Place | Organization] = [
+            *session.scalars(museums),
+            *session.scalars(select(Organization).order_by(Organization.id)),
+        ]
         cache: dict[str, tuple[float, float, str, str] | None] = {}
         for row in rows:
             what = f"{type(row).__name__.lower()} {row.id}, {row.name}"

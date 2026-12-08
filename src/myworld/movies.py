@@ -42,11 +42,11 @@ def configured() -> bool:
 
 
 class MovieLookupError(Exception):
-    """ TMDB or Wikidata did not answer usefully. """
+    """TMDB or Wikidata did not answer usefully."""
 
 
 def tmdb_get(path: str, **params: str) -> dict[str, Any]:
-    """ One TMDB call; the tests replace this. """
+    """One TMDB call; the tests replace this."""
     response = requests.get(
         f"{TMDB_API}{path}",
         params={"api_key": api_key(), **params},
@@ -62,7 +62,7 @@ def tmdb_get(path: str, **params: str) -> dict[str, Any]:
 
 
 def wikidata_entity(qid: str) -> dict[str, Any]:
-    """ The claims of one Wikidata item; the tests replace this. """
+    """The claims of one Wikidata item; the tests replace this."""
     response = requests.get(
         f"{WIKIDATA_ENTITY}/{qid}.json",
         headers={"User-Agent": USER_AGENT},
@@ -85,7 +85,7 @@ def _poster(path: str | None) -> str:
 
 
 def search(query: str) -> list[dict[str, Any]]:
-    """ Candidate films for a title, most relevant first, enough to pick the right one. """
+    """Candidate films for a title, most relevant first, enough to pick the right one."""
     data = tmdb_get("/search/movie", query=query, include_adult="false")
     return [
         {
@@ -101,21 +101,21 @@ def search(query: str) -> list[dict[str, Any]]:
 
 
 def rotten_tomatoes_id(wikidata_id: str) -> str:
-    """ The Rotten Tomatoes id (like "m/dune_2021") of a Wikidata item, or "" if it has none. """
+    """The Rotten Tomatoes id (like "m/dune_2021") of a Wikidata item, or "" if it has none."""
     try:
         claims = wikidata_entity(wikidata_id).get("claims", {})
         for claim in claims.get(ROTTEN_TOMATOES_PROPERTY, []):
             value = claim.get("mainsnak", {}).get("datavalue", {}).get("value")
             if isinstance(value, str) and value:
                 return value
-    except (MovieLookupError, requests.RequestException, ValueError):
+    except MovieLookupError, requests.RequestException, ValueError:
         # best effort: a film without a Rotten Tomatoes id is still a film
         pass
     return ""
 
 
 def details(tmdb_id: int) -> dict[str, Any]:
-    """ Everything the add form needs for one film. """
+    """Everything the add form needs for one film."""
     movie = tmdb_get(f"/movie/{tmdb_id}", append_to_response="credits,external_ids")
     directors = [c.get("name", "") for c in movie.get("credits", {}).get("crew", []) if c.get("job") == "Director"]
     external = movie.get("external_ids", {})
@@ -156,9 +156,12 @@ FILMS_PER_QUERY = 100
 
 
 def sparql(query: str) -> list[dict[str, str]]:
-    """ The rows a Wikidata query answers, each its variables' values; the tests replace this. """
+    """The rows a Wikidata query answers, each its variables' values; the tests replace this."""
     response = requests.get(
-        WIKIDATA_SPARQL, params={"query": query, "format": "json"}, headers={"User-Agent": USER_AGENT}, timeout=HTTP_TIMEOUT * 3,
+        WIKIDATA_SPARQL,
+        params={"query": query, "format": "json"},
+        headers={"User-Agent": USER_AGENT},
+        timeout=HTTP_TIMEOUT * 3,
     )
     if not response.ok:
         raise MovieLookupError(f"Wikidata answered {response.status_code}")
@@ -177,19 +180,22 @@ def wikidata_films(imdb_ids: list[str]) -> dict[str, dict[str, Any]]:
             raise MovieLookupError(f"{imdb!r} is not an IMDb id")
     found: dict[str, dict[str, Any]] = {}
     for start in range(0, len(wanted), FILMS_PER_QUERY):
-        values = " ".join(f'"{imdb}"' for imdb in wanted[start:start + FILMS_PER_QUERY])
+        values = " ".join(f'"{imdb}"' for imdb in wanted[start : start + FILMS_PER_QUERY])
         for row in sparql(FILMS_QUERY % values):
             qid = row["item"].rsplit("/", 1)[-1]
             # an item with no English title is labelled by its id: no title then
             title = row.get("itemLabel", "")
             year = row.get("year", "")
             # two items with one IMDb id (rare): the first is kept
-            found.setdefault(row["imdb"], {
-                "wikidata_id": qid,
-                "title": "" if title == qid else title,
-                "year": int(year) if year.isdigit() else None,
-                "directors": ", ".join(d for d in row.get("directors", "").split(", ") if d and not re.fullmatch(r"Q\d+", d)),
-            })
+            found.setdefault(
+                row["imdb"],
+                {
+                    "wikidata_id": qid,
+                    "title": "" if title == qid else title,
+                    "year": int(year) if year.isdigit() else None,
+                    "directors": ", ".join(d for d in row.get("directors", "").split(", ") if d and not re.fullmatch(r"Q\d+", d)),
+                },
+            )
     return found
 
 
@@ -217,7 +223,7 @@ def tmdb_find(imdb: str) -> dict[str, Any] | None:
 
 
 def poster_bytes(url: str) -> bytes:
-    """ A poster's image (JPEG); the tests replace this. """
+    """A poster's image (JPEG); the tests replace this."""
     response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=HTTP_TIMEOUT)
     if not response.ok:
         raise MovieLookupError(f"TMDB's images answered {response.status_code}")

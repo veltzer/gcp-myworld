@@ -37,10 +37,18 @@ def test_only_an_admin_downloads_the_database(app: webtest.TestApp, engine: Engi
 
 def test_pg_dump_connects_as_the_app_does() -> None:
     # Cloud Run: the Cloud SQL socket, and the password in the environment, never on the command line
-    command, env = dump.pg_dump_command(make_url("postgresql+pg8000://me:secret@/myworld?unix_sock=/cloudsql/p:r:i/.s.PGSQL.5432"))
+    command, env = dump.pg_dump_command(
+        make_url("postgresql+pg8000://me:secret@/myworld?unix_sock=/cloudsql/p:r:i/.s.PGSQL.5432")
+    )
     assert command == ["pg_dump", "--no-owner", "--no-privileges", "--compress=6"]
     assert "secret" not in " ".join(command)
-    assert (env["PGHOST"], env["PGPORT"], env["PGUSER"], env["PGPASSWORD"], env["PGDATABASE"]) == ("/cloudsql/p:r:i", "5432", "me", "secret", "myworld")
+    assert (env["PGHOST"], env["PGPORT"], env["PGUSER"], env["PGPASSWORD"], env["PGDATABASE"]) == (
+        "/cloudsql/p:r:i",
+        "5432",
+        "me",
+        "secret",
+        "myworld",
+    )
     # elsewhere: a host and a port
     _command, env = dump.pg_dump_command(make_url("postgresql+pg8000://postgres@127.0.0.1:54329/myworld"))
     assert (env["PGHOST"], env["PGPORT"], env["PGUSER"], env["PGDATABASE"]) == ("127.0.0.1", "54329", "postgres", "myworld")

@@ -47,7 +47,12 @@ def _people(table: str, column: str, row: str) -> None:
 def _rated(name: str) -> list[sa.Column[Any] | sa.CheckConstraint]:
     return [
         sa.Column("location", sa.String(length=300), nullable=False, server_default=""),
-        sa.Column("country_id", sa.Integer(), sa.ForeignKey("countries.id", ondelete="SET NULL", name=f"fk_{name}_country_id"), nullable=True),
+        sa.Column(
+            "country_id",
+            sa.Integer(),
+            sa.ForeignKey("countries.id", ondelete="SET NULL", name=f"fk_{name}_country_id"),
+            nullable=True,
+        ),
         sa.Column("rating", sa.Integer(), nullable=True),
         sa.Column("review", sa.Text(), nullable=False, server_default=""),
         sa.Column("remark", sa.Text(), nullable=False, server_default=""),
@@ -101,5 +106,14 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    for table in ("rally_companions", "rallies", "lecture_lecturers", "lecture_companions", "lectures", "trip_countries", "trip_companions", "trips"):
+    for table in (
+        "rally_companions",
+        "rallies",
+        "lecture_lecturers",
+        "lecture_companions",
+        "lectures",
+        "trip_countries",
+        "trip_companions",
+        "trips",
+    ):
         op.drop_table(table)

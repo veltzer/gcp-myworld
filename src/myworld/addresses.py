@@ -12,8 +12,19 @@ from myworld.cities import REGIONED, city_key, country_name
 
 # where a house number comes before the street ("88 7th Avenue South"); elsewhere after it ("Ibn Gabirol 30")
 NUMBER_FIRST = {
-    "United States of America", "United Kingdom", "Canada", "Australia", "New Zealand", "Ireland", "France",
-    "Gibraltar", "Cyprus", "Singapore", "Hong Kong", "India", "South Africa",
+    "United States of America",
+    "United Kingdom",
+    "Canada",
+    "Australia",
+    "New Zealand",
+    "Ireland",
+    "France",
+    "Gibraltar",
+    "Cyprus",
+    "Singapore",
+    "Hong Kong",
+    "India",
+    "South Africa",
 }
 # postcodes as addresses write them: 5-7 digits (US ZIP+4 too), or British/Canadian letters and digits
 POSTCODE = re.compile(r"\b(\d{5,7}(?:-\d{4})?|[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}|[A-Z]\d[A-Z] ?\d[A-Z]\d)\b")
@@ -24,7 +35,7 @@ PLACE_KEYS = ("road", "pedestrian", "footway", "square", "place")
 
 
 def street_line(road: str, number: str, country: str) -> str:
-    """ A street and its house number, in the country's order. """
+    """A street and its house number, in the country's order."""
     if not number:
         return road
     if not road:
@@ -33,7 +44,7 @@ def street_line(road: str, number: str, country: str) -> str:
 
 
 def from_osm(parts: dict[str, str], country: str) -> tuple[str, str, str]:
-    """ (street, neighbourhood, postcode) from OpenStreetMap's address parts (Nominatim addressdetails). """
+    """(street, neighbourhood, postcode) from OpenStreetMap's address parts (Nominatim addressdetails)."""
     road = next((parts[key] for key in PLACE_KEYS if parts.get(key)), "")
     street = street_line(road, parts.get("house_number", ""), country)
     neighbourhood = next((parts[key] for key in NEIGHBOURHOOD_KEYS if parts.get(key)), "")
@@ -64,7 +75,7 @@ def parse_address(text: str, cities: set[str] | frozenset[str] = frozenset(), co
     found = POSTCODE.search(text)
     if found:
         postcode = found.group(1)
-        text = text[:found.start()] + text[found.end():]
+        text = text[: found.start()] + text[found.end() :]
     parts = [" ".join(part.split()) for part in text.split(",")]
     parts = [part for part in parts if part]
     country = country_name(parts.pop()) if len(parts) > 1 else country_name(country_hint)
@@ -103,14 +114,19 @@ def parse_address(text: str, cities: set[str] | frozenset[str] = frozenset(), co
     if len(rest) > 1:
         whole = False
     return {
-        "street": street, "neighbourhood": rest[0] if rest else "", "postcode": postcode,
-        "city": city, "region": region, "country": country, "whole": whole,
+        "street": street,
+        "neighbourhood": rest[0] if rest else "",
+        "postcode": postcode,
+        "city": city,
+        "region": region,
+        "country": country,
+        "whole": whole,
     }
 
 
 def _within(short: list[str], long: list[str]) -> bool:
-    """ Whether the words short are a run of the words long. """
-    return any(long[i:i + len(short)] == short for i in range(len(long) - len(short) + 1))
+    """Whether the words short are a run of the words long."""
+    return any(long[i : i + len(short)] == short for i in range(len(long) - len(short) + 1))
 
 
 def split_text(text: str, city: str, country: str) -> tuple[str, str, str, bool]:
@@ -124,6 +140,6 @@ def split_text(text: str, city: str, country: str) -> tuple[str, str, str, bool]
 
 
 def compose(street: str, neighbourhood: str, city: str, postcode: str, country: str) -> str:
-    """ The address in one line, the same order everywhere: "Ibn Gabirol 30, Sarona, Tel Aviv 6473424, Israel". """
+    """The address in one line, the same order everywhere: "Ibn Gabirol 30, Sarona, Tel Aviv 6473424, Israel"."""
     town = " ".join(part for part in (city, postcode) if part)
     return ", ".join(part for part in (street, neighbourhood, town, country) if part)

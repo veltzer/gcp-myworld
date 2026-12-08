@@ -24,24 +24,30 @@ LOGO = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect/></sv
 WEBP = b"RIFF\x24\x00\x00\x00WEBPVP8 " + b"0" * 24
 
 
-@pytest.mark.parametrize(("data", "content_type"), [
-    (JPEG, "image/jpeg"),
-    (PNG, "image/png"),
-    (GIF, "image/gif"),
-    (b"GIF87a" + b"0" * 8, "image/gif"),
-    (WEBP, "image/webp"),
-    (b"", None),
-    (b"not an image", None),
-    # a sound in the same wrapper as WebP is not a picture
-    (b"RIFF\x24\x00\x00\x00WAVEfmt ", None),
-    (b"<svg xmlns='http://www.w3.org/2000/svg'/>", None),
-    (b"%PDF-1.7", None),
-])
+@pytest.mark.parametrize(
+    ("data", "content_type"),
+    [
+        (JPEG, "image/jpeg"),
+        (PNG, "image/png"),
+        (GIF, "image/gif"),
+        (b"GIF87a" + b"0" * 8, "image/gif"),
+        (WEBP, "image/webp"),
+        (b"", None),
+        (b"not an image", None),
+        # a sound in the same wrapper as WebP is not a picture
+        (b"RIFF\x24\x00\x00\x00WAVEfmt ", None),
+        (b"<svg xmlns='http://www.w3.org/2000/svg'/>", None),
+        (b"%PDF-1.7", None),
+    ],
+)
 def test_an_image_is_told_by_its_first_bytes(data: bytes, content_type: str | None) -> None:
     assert pictures.sniff(data) == content_type
 
 
-@pytest.mark.parametrize(("data", "extension", "content_type"), [(JPEG, ".jpg", "image/jpeg"), (PNG, ".png", "image/png"), (GIF, ".gif", "image/gif"), (WEBP, ".webp", "image/webp")])
+@pytest.mark.parametrize(
+    ("data", "extension", "content_type"),
+    [(JPEG, ".jpg", "image/jpeg"), (PNG, ".png", "image/png"), (GIF, ".gif", "image/gif"), (WEBP, ".webp", "image/webp")],
+)
 def test_upload(app: webtest.TestApp, store: storage.Directory, data: bytes, extension: str, content_type: str) -> None:
     sign_in(app)
     # the name and the type the browser claims count for nothing
@@ -64,10 +70,14 @@ def test_upload_refuses(app: webtest.TestApp, monkeypatch: pytest.MonkeyPatch) -
     assert app.post("/api/images", status=400).json == {"error": "file: required"}
     assert app.post("/api/images", upload_files=[("other", "x.jpg", JPEG)], status=400).json == {"error": "file: required"}
     for data in (b"", b"plain text", b"<html/>"):
-        assert app.post("/api/images", upload_files=[("file", "x.jpg", data)], status=400).json == {"error": "file: not a JPEG, PNG, GIF, WebP or SVG image"}
+        assert app.post("/api/images", upload_files=[("file", "x.jpg", data)], status=400).json == {
+            "error": "file: not a JPEG, PNG, GIF, WebP or SVG image"
+        }
     monkeypatch.setattr(pictures, "IMAGE_MAX_BYTES", 2 * 1024 * 1024)
     big = JPEG + b"0" * (2 * 1024 * 1024)
-    assert app.post("/api/images", upload_files=[("file", "big.jpg", big)], status=413).json == {"error": "file: larger than 2 MB"}
+    assert app.post("/api/images", upload_files=[("file", "big.jpg", big)], status=413).json == {
+        "error": "file: larger than 2 MB"
+    }
 
 
 def test_the_same_picture_is_kept_once(app: webtest.TestApp, store: storage.Directory) -> None:
@@ -103,8 +113,12 @@ def test_a_picture_is_the_users_own(app: webtest.TestApp, engine: Engine) -> Non
     theirs = app.post("/api/images", upload_files=[("file", "a.jpg", JPEG)], status=201).json["id"]
     sign_in_admin(app, engine)
     mine = app.post("/api/images", upload_files=[("file", "a.jpg", JPEG)], status=201).json["id"]
-    assert app.post_json("/api/places", {"name": "Barby", "image_id": theirs}, status=400).json == {"error": "image_id: unknown image"}
-    assert app.post_json("/api/places", {"name": "Barby", "image_id": "one"}, status=400).json == {"error": "image_id: expected a number"}
+    assert app.post_json("/api/places", {"name": "Barby", "image_id": theirs}, status=400).json == {
+        "error": "image_id: unknown image"
+    }
+    assert app.post_json("/api/places", {"name": "Barby", "image_id": "one"}, status=400).json == {
+        "error": "image_id: expected a number"
+    }
     cases: tuple[tuple[object, str], ...] = (
         ("mine", "photos: expected a list of {image_id, image_source, image_license, image_author}"),
         ([mine], "photos: expected a list of {image_id, image_source, image_license, image_author}"),
@@ -130,25 +144,40 @@ def test_a_shared_rows_picture_is_seen_by_everyone(app: webtest.TestApp, engine:
     assert app.get("/api/places").json[0]["image"] == image_address(app, photo)
     app.post_json("/api/groups", {"name": "Duo", "image_id": photo}, status=201)
     # the admin's own group's is theirs
-    assert app.post_json("/api/groups", {"name": "Solo", "image_id": logo}, status=400).json == {"error": "image_id: unknown image"}
+    assert app.post_json("/api/groups", {"name": "Solo", "image_id": logo}, status=400).json == {
+        "error": "image_id: unknown image"
+    }
 
 
 @pytest.mark.parametrize("path", ["cities", "people"])
-def test_photos_keep_their_order_and_their_credit(app: webtest.TestApp, engine: Engine, store: storage.Directory, path: str) -> None:
+def test_photos_keep_their_order_and_their_credit(
+    app: webtest.TestApp, engine: Engine, store: storage.Directory, path: str
+) -> None:
     sign_in_admin(app, engine)
-    one, two, three = (app.post("/api/images", upload_files=[("file", f"{n}.jpg", JPEG + bytes([n]))]).json["id"] for n in range(3))
+    one, two, three = (
+        app.post("/api/images", upload_files=[("file", f"{n}.jpg", JPEG + bytes([n]))]).json["id"] for n in range(3)
+    )
     name = {"name": "Haifa"} if path == "cities" else {"first_name": "Dana"}
 
     def photo(image_id: int, author: str) -> dict[str, object]:
-        return {"image_id": image_id, "image_source": f"https://example.com/{image_id}", "image_license": "CC0", "image_author": author}
+        return {
+            "image_id": image_id,
+            "image_source": f"https://example.com/{image_id}",
+            "image_license": "CC0",
+            "image_author": author,
+        }
 
     row = app.post_json(f"/api/{path}", {**name, "photos": [photo(one, "Ann"), photo(two, "Ben")]}, status=201).json
     assert [(p["id"], p["image_author"]) for p in row["photos"]] == [(one, "Ann"), (two, "Ben")]
     assert row["image"] == image_address(app, one)
     # turned around, with a third and a credit put right: each photo keeps what is sent for it
-    row = app.put_json(f"/api/{path}/{row['id']}", {**name, "photos": [photo(three, "Cy"), photo(two, "Benjamin"), photo(one, "Ann")]}).json
+    row = app.put_json(
+        f"/api/{path}/{row['id']}", {**name, "photos": [photo(three, "Cy"), photo(two, "Benjamin"), photo(one, "Ann")]}
+    ).json
     assert [(p["id"], p["image_author"], p["image_source"]) for p in row["photos"]] == [
-        (three, "Cy", f"https://example.com/{three}"), (two, "Benjamin", f"https://example.com/{two}"), (one, "Ann", f"https://example.com/{one}"),
+        (three, "Cy", f"https://example.com/{three}"),
+        (two, "Benjamin", f"https://example.com/{two}"),
+        (one, "Ann", f"https://example.com/{one}"),
     ]
     assert row["image"] == image_address(app, three)
     # not sent, the photos stay; sent empty, they go, and their images with them
@@ -158,11 +187,20 @@ def test_photos_keep_their_order_and_their_credit(app: webtest.TestApp, engine: 
     assert store.names() == set()
 
 
-@pytest.mark.parametrize(("path", "body"), [
-    ("places", {"name": "Barby"}), ("groups", {"name": "Trio"}), ("countries", {"name": "Israel"}), ("concert-visits", {"name": "Jarrett"}),
-    ("organizations", {"name": "ACME"}), ("audio-courses", {"name": "Logic"}),
-])
-def test_one_picture_replaced_or_taken_away(app: webtest.TestApp, engine: Engine, store: storage.Directory, path: str, body: dict[str, str]) -> None:
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("places", {"name": "Barby"}),
+        ("groups", {"name": "Trio"}),
+        ("countries", {"name": "Israel"}),
+        ("concert-visits", {"name": "Jarrett"}),
+        ("organizations", {"name": "ACME"}),
+        ("audio-courses", {"name": "Logic"}),
+    ],
+)
+def test_one_picture_replaced_or_taken_away(
+    app: webtest.TestApp, engine: Engine, store: storage.Directory, path: str, body: dict[str, str]
+) -> None:
     sign_in_admin(app, engine)
     # an organization's picture is its logo, an SVG
     first, second = (LOGO, LOGO.replace(b"<rect/>", b"<circle/>")) if path == "organizations" else (JPEG, JPEG + b"1")
@@ -214,12 +252,21 @@ def test_the_bytes_two_accounts_have_go_with_the_last_of_them(app: webtest.TestA
 SVG_HEAD = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"'
 
 
-@pytest.mark.parametrize(("data", "canvas"), [
-    # the shorter side widened, the artwork centered: only the root element changes
-    (f'{SVG_HEAD} viewBox="0 0 200 100"><rect width="200" height="100"/></svg>', 'width="1000" height="1000" viewBox="0 -50 200 200"'),
-    (f'{SVG_HEAD} width="40px" height="80px"><rect/></svg>', 'width="1000" height="1000" viewBox="-20 0 80 80"'),
-    (f'<?xml version="1.0"?>\n<!-- made by hand -->\n{SVG_HEAD} width="1000" height="1000" viewBox="0 0 10 10"><rect/></svg>', 'width="1000" height="1000" viewBox="0 0 10 10"'),
-])
+@pytest.mark.parametrize(
+    ("data", "canvas"),
+    [
+        # the shorter side widened, the artwork centered: only the root element changes
+        (
+            f'{SVG_HEAD} viewBox="0 0 200 100"><rect width="200" height="100"/></svg>',
+            'width="1000" height="1000" viewBox="0 -50 200 200"',
+        ),
+        (f'{SVG_HEAD} width="40px" height="80px"><rect/></svg>', 'width="1000" height="1000" viewBox="-20 0 80 80"'),
+        (
+            f'<?xml version="1.0"?>\n<!-- made by hand -->\n{SVG_HEAD} width="1000" height="1000" viewBox="0 0 10 10"><rect/></svg>',
+            'width="1000" height="1000" viewBox="0 0 10 10"',
+        ),
+    ],
+)
 def test_upload_svg(app: webtest.TestApp, data: str, canvas: str) -> None:
     sign_in(app)
     upload = app.post("/api/images", upload_files=[("file", "logo.txt", data.encode())], status=201).json
@@ -230,15 +277,21 @@ def test_upload_svg(app: webtest.TestApp, data: str, canvas: str) -> None:
     assert not logo_problems(served.body)
 
 
-@pytest.mark.parametrize(("data", "wanted"), [
-    (f'{SVG_HEAD} viewBox="0 0 10 10"><script>alert(1)</script></svg>', "has a <script> element"),
-    (f'{SVG_HEAD} viewBox="0 0 10 10"><image href="https://example.com/x.png"/></svg>', "has a <image> element"),
-    (f'{SVG_HEAD} viewBox="0 0 10 10"><rect onload="x()"/></svg>', "event handler"),
-    ('<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "aaaa">]><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">&a;</svg>', "document type declaration"),
-    (f'{SVG_HEAD} width="100%" height="100%"><rect/></svg>', "no viewBox"),
-    (f'{SVG_HEAD} viewBox="0 0 10"><rect/></svg>', "not four numbers"),
-    ("<svg", "not well-formed XML"),
-])
+@pytest.mark.parametrize(
+    ("data", "wanted"),
+    [
+        (f'{SVG_HEAD} viewBox="0 0 10 10"><script>alert(1)</script></svg>', "has a <script> element"),
+        (f'{SVG_HEAD} viewBox="0 0 10 10"><image href="https://example.com/x.png"/></svg>', "has a <image> element"),
+        (f'{SVG_HEAD} viewBox="0 0 10 10"><rect onload="x()"/></svg>', "event handler"),
+        (
+            '<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "aaaa">]><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">&a;</svg>',
+            "document type declaration",
+        ),
+        (f'{SVG_HEAD} width="100%" height="100%"><rect/></svg>', "no viewBox"),
+        (f'{SVG_HEAD} viewBox="0 0 10"><rect/></svg>', "not four numbers"),
+        ("<svg", "not well-formed XML"),
+    ],
+)
 def test_upload_svg_refuses(app: webtest.TestApp, data: str, wanted: str) -> None:
     sign_in(app)
     error = app.post("/api/images", upload_files=[("file", "logo.svg", data.encode())], status=400).json["error"]

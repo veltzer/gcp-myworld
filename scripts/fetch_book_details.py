@@ -57,7 +57,7 @@ last_request: dict[str, float] = {}
 
 
 def get(url: str) -> str | None:
-    """ The page at url, waiting PAUSE since the last request to its site; None when it is not there. """
+    """The page at url, waiting PAUSE since the last request to its site; None when it is not there."""
     site = urllib.parse.urlsplit(url).netloc
     wait = last_request.get(site, 0) + PAUSE - time.monotonic()
     if wait > 0:
@@ -80,7 +80,7 @@ def get(url: str) -> str | None:
 
 
 def goodreads(goodreads_id: str) -> dict[str, Any]:
-    """ The year first published and the ISBN, from the Goodreads page of an edition. """
+    """The year first published and the ISBN, from the Goodreads page of an edition."""
     page = get(f"https://www.goodreads.com/book/show/{urllib.parse.quote(goodreads_id)}")
     if page is None:
         return {}
@@ -101,7 +101,7 @@ def goodreads(goodreads_id: str) -> dict[str, Any]:
 
 
 def simania(simania_id: str) -> dict[str, Any]:
-    """ The year its edition came out and its ISBN, from the Simania page of a book. """
+    """The year its edition came out and its ISBN, from the Simania page of a book."""
     page = get(f"https://simania.co.il/bookdetails.php?item_id={urllib.parse.quote(simania_id)}")
     if page is None:
         return {}
@@ -123,16 +123,17 @@ def openlibrary_search(**query: str) -> list[dict[str, Any]]:
 
 
 def plain(title: str) -> str:
-    """ A title to compare: its main part (before a colon), letters and digits only, any case. """
+    """A title to compare: its main part (before a colon), letters and digits only, any case."""
     return re.sub(r"\W+", " ", title.split(":", maxsplit=1)[0]).casefold().strip()
 
 
 def openlibrary(work: Work, isbn: str) -> dict[str, Any] | None:
-    """ The Open Library work of a book: by its Goodreads edition, else its ISBN, else its title and author. """
+    """The Open Library work of a book: by its Goodreads edition, else its ISBN, else its title and author."""
     wanted = plain(work.title)
     docs = openlibrary_search(q=f"id_goodreads:{work.goodreads_id}") if work.goodreads_id else []
     if not docs and isbn:
         docs = openlibrary_search(q=f"isbn:{isbn}")
+
     # One Goodreads edition can be listed under several works: a story of a collection, a translation
     # made a work of its own, a reprint someone entered again. The book is the work with most editions,
     # named in the original language as often as not ("Žert"), one of its own title counting twice; a
@@ -155,16 +156,29 @@ def main() -> int:
     print(engine.url.render_as_string(hide_password=True))
     counts = {"years": 0, "isbns": 0, "open library works": 0, "books with no year found": 0}
     with Session(engine) as session:
-        works = session.scalars(select(Work).where(
-            Work.kind == "book", or_(Work.year.is_(None), Work.isbn == "", Work.openlibrary_id == ""),
-        ).order_by(Work.id)).all()
+        works = session.scalars(
+            select(Work)
+            .where(
+                Work.kind == "book",
+                or_(Work.year.is_(None), Work.isbn == "", Work.openlibrary_id == ""),
+            )
+            .order_by(Work.id)
+        ).all()
         for work in works:
             found = goodreads(work.goodreads_id) if work.goodreads_id else {}
             edition = simania(work.simania_id) if work.simania_id and not ("year" in found and "isbn" in found) else {}
             isbn = work.isbn or found.get("isbn") or edition.get("isbn", "")
             library = openlibrary(work, isbn) if not work.openlibrary_id or (work.year is None and "year" not in found) else None
             year = found.get("year") or (library or {}).get("first_publish_year") or edition.get("year")
-            source = "Goodreads" if found.get("year") else "Open Library" if (library or {}).get("first_publish_year") else "Simania" if year else ""
+            source = (
+                "Goodreads"
+                if found.get("year")
+                else "Open Library"
+                if (library or {}).get("first_publish_year")
+                else "Simania"
+                if year
+                else ""
+            )
             took = []
             if work.year is None and year is not None:
                 work.year = year

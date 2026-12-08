@@ -119,7 +119,8 @@ MUSIC = re.compile(
 )
 # what an article about someone who performs, writes or lectures says they are
 PUBLIC = re.compile(
-    MUSIC.pattern + r"|\b(actor|actress|comedian|dancer|conductor|performer|entertainer|writer|author|novelist|poet|playwright|journalist|essayist"
+    MUSIC.pattern
+    + r"|\b(actor|actress|comedian|dancer|conductor|performer|entertainer|writer|author|novelist|poet|playwright|journalist|essayist"
     r"|scientist|physicist|mathematician|philosopher|biologist|psychologist|economist|historian|professor|lecturer|scholar|academic|musicologist"
     r"|programmer|engineer|chess|cartoonist|critic|educator)\b|סופר|משורר|שחקן|פרופסור|מדען|עיתונאי|פסנתרן|גיטריסט|יוצר|קומיקאי|רקדן|מלחין|מרצה|חוקר",
     re.IGNORECASE,
@@ -137,7 +138,10 @@ VENUE = re.compile(
 )
 # the short description of an article about a role a person has: "Person who writes computer software",
 # "Officer in charge of technical operations", "An occupation"
-ROLE = re.compile(r"^(an? )?(person|people|someone|one|individual|professional|practitioner|worker|officer)\b|\b(officer|occupation|profession|job)$", re.IGNORECASE)
+ROLE = re.compile(
+    r"^(an? )?(person|people|someone|one|individual|professional|practitioner|worker|officer)\b|\b(officer|occupation|profession|job)$",
+    re.IGNORECASE,
+)
 # the words a group named after its leader ends with: "Mads Vinding Trio"
 ENSEMBLE = re.compile(r"\s+(trio|quartet|quintet|sextet|band|orchestra|ensemble|group)$", re.IGNORECASE)
 WIDTH = 800
@@ -186,10 +190,17 @@ def plain(html: str) -> str:
 
 
 def file_info(name: str, lang: str = "en") -> dict[str, str] | None:
-    """ The file's thumbnail URL (WIDTH wide), its page, license and author. """
-    query = urllib.parse.urlencode({
-        "action": "query", "titles": f"File:{name}", "prop": "imageinfo", "iiprop": "url|extmetadata", "iiurlwidth": WIDTH, "format": "json",
-    })
+    """The file's thumbnail URL (WIDTH wide), its page, license and author."""
+    query = urllib.parse.urlencode(
+        {
+            "action": "query",
+            "titles": f"File:{name}",
+            "prop": "imageinfo",
+            "iiprop": "url|extmetadata",
+            "iiurlwidth": WIDTH,
+            "format": "json",
+        }
+    )
     pages = json.loads(get(f"{API.format(lang=lang)}?{query}"))["query"]["pages"]
     info = next(iter(pages.values())).get("imageinfo")
     if not info:
@@ -210,7 +221,7 @@ def wikidata_entity(item: str) -> dict[str, Any]:
 
 
 def wikidata_file(item: str, prop: str) -> str | None:
-    """ The string value of a Wikidata item's property (P18 image, P41 flag: a Commons file; P856 official website: a URL), or None. """
+    """The string value of a Wikidata item's property (P18 image, P41 flag: a Commons file; P856 official website: a URL), or None."""
     claims = wikidata_entity(item).get("claims", {}).get(prop, [])
     for claim in claims:
         value = claim.get("mainsnak", {}).get("datavalue", {}).get("value")
@@ -220,7 +231,7 @@ def wikidata_file(item: str, prop: str) -> str | None:
 
 
 def picture(found: dict[str, Any], *, is_country: bool) -> str | None:
-    """ The Commons file to show for an article: a country's flag, a city's image, else its lead photo (not a drawing). """
+    """The Commons file to show for an article: a country's flag, a city's image, else its lead photo (not a drawing)."""
     item = found.get("wikibase_item")
     chosen = wikidata_file(item, "P41" if is_country else "P18") if item else None
     if chosen is None and not is_country and "originalimage" in found:
@@ -252,7 +263,7 @@ NON_FREE = re.compile(r"fair use|non-free", re.IGNORECASE)
 
 
 def free(found: dict[str, Any] | None, chosen: str | None) -> bool:
-    """ Whether the file is there and free to reuse (not a fair-use file of one Wikipedia). """
+    """Whether the file is there and free to reuse (not a fair-use file of one Wikipedia)."""
     if found is None or chosen is None:
         return False
     info = file_info(chosen, found.get("lang", "en"))
@@ -260,7 +271,7 @@ def free(found: dict[str, Any] | None, chosen: str | None) -> bool:
 
 
 def musical(title: str, lang: str = "en") -> dict[str, Any] | None:
-    """ The article of that title when it is about music (a band, a musician), else None. """
+    """The article of that title when it is about music (a band, a musician), else None."""
     found = summary(title, lang)
     if found is None or found.get("type") != "standard":
         return None
@@ -268,7 +279,7 @@ def musical(title: str, lang: str = "en") -> dict[str, Any] | None:
 
 
 def named(overrides: dict[str, tuple[str, str]], kind: str, name: str) -> dict[str, Any] | None:
-    """ The article --title points kind:name at, if any. """
+    """The article --title points kind:name at, if any."""
     if f"{kind}:{name}" not in overrides:
         return None
     lang, title = overrides[f"{kind}:{name}"]
@@ -317,13 +328,21 @@ def place_articles(place: Place, overrides: dict[str, tuple[str, str]]) -> Itera
         text = found.get("description", "") + " " + found.get("extract", "")
         # the article is about this place: it shares a word of its name, is somewhere, and in its city
         words = [word for word in re.findall(r"\w{4,}", head.lower()) if word not in place.city.name.lower()]
-        if not VENUE.search(text[:400]) or place.city.name not in text or not any(word in found["title"].lower() for word in words):
+        if (
+            not VENUE.search(text[:400])
+            or place.city.name not in text
+            or not any(word in found["title"].lower() for word in words)
+        ):
             continue
         seen.add(found.get("wikibase_item", ""))
         yield found
     # then Wikidata's items of that name with no English article: one that shares a word of its name
     # and is on the map near it (within NEAR_KM of the place, or else of its city)
-    latitude, longitude = (place.latitude, place.longitude) if place.latitude is not None and place.longitude is not None else (place.city.latitude, place.city.longitude)
+    latitude, longitude = (
+        (place.latitude, place.longitude)
+        if place.latitude is not None and place.longitude is not None
+        else (place.city.latitude, place.city.longitude)
+    )
     if latitude is None or longitude is None:
         return
     here = (latitude, longitude)
@@ -332,7 +351,10 @@ def place_articles(place: Place, overrides: dict[str, tuple[str, str]]) -> Itera
         if item in seen:
             continue
         entity = wikidata_entity(item)
-        names = [entity.get("labels", {}).get("en", {}).get("value", ""), *(alias["value"] for alias in entity.get("aliases", {}).get("en", []))]
+        names = [
+            entity.get("labels", {}).get("en", {}).get("value", ""),
+            *(alias["value"] for alias in entity.get("aliases", {}).get("en", [])),
+        ]
         where = wikidata_coordinates(entity)
         if not any(word in name.lower() for name in names for word in words) or where is None or km(here, where) > NEAR_KM:
             continue
@@ -342,13 +364,15 @@ def place_articles(place: Place, overrides: dict[str, tuple[str, str]]) -> Itera
 
 @functools.cache
 def wikidata_search(query: str, limit: int = 5) -> list[str]:
-    """ The Wikidata items whose English label or alias matches query, best first. """
-    params = urllib.parse.urlencode({"action": "wbsearchentities", "search": query, "language": "en", "type": "item", "limit": limit, "format": "json"})
+    """The Wikidata items whose English label or alias matches query, best first."""
+    params = urllib.parse.urlencode(
+        {"action": "wbsearchentities", "search": query, "language": "en", "type": "item", "limit": limit, "format": "json"}
+    )
     return [hit["id"] for hit in json.loads(get(f"{WIKIDATA_API}?{params}")).get("search", [])]
 
 
 def wikidata_coordinates(entity: dict[str, Any]) -> tuple[float, float] | None:
-    """ Where a Wikidata item is (P625), or None. """
+    """Where a Wikidata item is (P625), or None."""
     for claim in entity.get("claims", {}).get("P625", []):
         value = claim.get("mainsnak", {}).get("datavalue", {}).get("value")
         if isinstance(value, dict) and "latitude" in value:
@@ -357,7 +381,7 @@ def wikidata_coordinates(entity: dict[str, Any]) -> tuple[float, float] | None:
 
 
 def km(a: tuple[float, float], b: tuple[float, float]) -> float:
-    """ How far apart two points on Earth are, in kilometres. """
+    """How far apart two points on Earth are, in kilometres."""
     lat1, lon1, lat2, lon2 = map(math.radians, (*a, *b))
     h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
     return 2 * 6371 * math.asin(math.sqrt(h))
@@ -373,19 +397,25 @@ def place_picture(place: Place, overrides: dict[str, tuple[str, str]]) -> tuple[
         if chosen and free(found, chosen):
             return found, chosen
         item = found.get("wikibase_item")
-        hebrew = wikidata_entity(item).get("sitelinks", {}).get("hewiki", {}).get("title") if item and "originalimage" not in found else None
+        hebrew = (
+            wikidata_entity(item).get("sitelinks", {}).get("hewiki", {}).get("title")
+            if item and "originalimage" not in found
+            else None
+        )
         lead = summary(hebrew, "he") if hebrew else None
         chosen = picture(lead, is_country=False) if lead else None
         # a lead photo may be any picture of the kind (a jazz club's article, a photo of some jazz):
         # taken only when its file names the place, in English or in Hebrew
-        names = list(re.findall(r"\w{4,}", place.name.split(",")[0].lower())) + ([hebrew.replace(" ", "_").lower()] if hebrew else [])
+        names = list(re.findall(r"\w{4,}", place.name.split(",")[0].lower())) + (
+            [hebrew.replace(" ", "_").lower()] if hebrew else []
+        )
         if lead and chosen and any(name in chosen.lower().replace(" ", "_") for name in names) and free(lead, chosen):
             return lead, chosen
     return None
 
 
 def place_website(place: Place, overrides: dict[str, tuple[str, str]]) -> tuple[dict[str, Any], str] | None:
-    """ (article, URL) for a place: the official website (Wikidata's P856) of the first of its articles that has one. """
+    """(article, URL) for a place: the official website (Wikidata's P856) of the first of its articles that has one."""
     for found in place_articles(place, overrides):
         item = found.get("wikibase_item")
         url = wikidata_file(item, "P856") if item else None
@@ -396,13 +426,13 @@ def place_website(place: Place, overrides: dict[str, tuple[str, str]]) -> tuple[
 
 @functools.cache
 def search(query: str, lang: str = "en", limit: int = 5) -> list[str]:
-    """ The titles Wikipedia's search finds for query, best first. """
+    """The titles Wikipedia's search finds for query, best first."""
     params = urllib.parse.urlencode({"action": "query", "list": "search", "srsearch": query, "srlimit": limit, "format": "json"})
     return [hit["title"] for hit in json.loads(get(f"{API.format(lang=lang)}?{params}"))["query"]["search"]]
 
 
 def device_picture(device: Device, overrides: dict[str, tuple[str, str]]) -> tuple[dict[str, Any], str] | None:
-    """ (article, file) for a device: --title's article, else the first about a device its name is or search finds, with a free photo. """
+    """(article, file) for a device: --title's article, else the first about a device its name is or search finds, with a free photo."""
     pointed = named(overrides, "device", device.name)
     if pointed is not None:
         chosen = picture(pointed, is_country=False)
@@ -445,7 +475,7 @@ def profession_picture(kind: PersonType, overrides: dict[str, tuple[str, str]]) 
 
 
 def is_human(item: str) -> bool:
-    """ Whether a Wikidata item is a human being (instance of Q5), not a band, a character or a list of namesakes. """
+    """Whether a Wikidata item is a human being (instance of Q5), not a band, a character or a list of namesakes."""
     entity = json.loads(get(f"{WIKIDATA}{item}.json"))["entities"][item]
     kinds = [claim.get("mainsnak", {}).get("datavalue", {}).get("value", {}) for claim in entity.get("claims", {}).get("P31", [])]
     return any(isinstance(kind, dict) and kind.get("id") == "Q5" for kind in kinds)
@@ -471,7 +501,9 @@ def person_picture(person: Person, overrides: dict[str, tuple[str, str]]) -> tup
         found = summary(title, lang)
         if found is None or found.get("type") != "standard" or not found.get("wikibase_item"):
             continue
-        if not PUBLIC.search(found.get("description", "") + " " + found.get("extract", "")[:400]) or not is_human(found["wikibase_item"]):
+        if not PUBLIC.search(found.get("description", "") + " " + found.get("extract", "")[:400]) or not is_human(
+            found["wikibase_item"]
+        ):
             continue
         chosen = picture(found, is_country=False)
         if chosen and free(found, chosen):
@@ -480,7 +512,7 @@ def person_picture(person: Person, overrides: dict[str, tuple[str, str]]) -> tup
 
 
 def kind_of(row: Country | City | Group | Device | PersonType | Person | Place) -> str:
-    """ What --title and --file call a row's kind: "city", "device", "profession". """
+    """What --title and --file call a row's kind: "city", "device", "profession"."""
     return "profession" if isinstance(row, PersonType) else type(row).__name__.lower()
 
 
@@ -494,11 +526,23 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1] if __doc__ else None)
     parser.add_argument("--dry-run", action="store_true", help="only print what it would take")
     parser.add_argument("--all", action="store_true", help="replace the pictures there are too")
-    parser.add_argument("--only", choices=["countries", "cities", "groups", "devices", "professions", "people", "places"], help="only these")
-    parser.add_argument("--title", action="append", default=[], metavar="KIND:NAME=LANG:TITLE",
-                        help='the article for a group, a person, a device or a profession, e.g. "group:The Witches=he:המכשפות"')
-    parser.add_argument("--file", action="append", default=[], metavar="KIND:NAME=FILE",
-                        help='the Commons file to take, e.g. "device:Sansa Clip 2=Sansa clip plus 8gb black.jpg"')
+    parser.add_argument(
+        "--only", choices=["countries", "cities", "groups", "devices", "professions", "people", "places"], help="only these"
+    )
+    parser.add_argument(
+        "--title",
+        action="append",
+        default=[],
+        metavar="KIND:NAME=LANG:TITLE",
+        help='the article for a group, a person, a device or a profession, e.g. "group:The Witches=he:המכשפות"',
+    )
+    parser.add_argument(
+        "--file",
+        action="append",
+        default=[],
+        metavar="KIND:NAME=FILE",
+        help='the Commons file to take, e.g. "device:Sansa Clip 2=Sansa clip plus 8gb black.jpg"',
+    )
     args = parser.parse_args()
     files: dict[str, str] = {}
     for item in args.file:
@@ -519,13 +563,29 @@ def main() -> int:
     with Session(engine) as session:
         rows: list[Country | City | Group | Device | PersonType | Person | Place] = [
             *(session.scalars(select(Country).order_by(Country.id)) if args.only in (None, "countries") else []),
-            *(session.scalars(select(City).order_by(City.id).options(selectinload(City.country))) if args.only in (None, "cities") else []),
-            *(session.scalars(select(Group).order_by(Group.id).options(selectinload(Group.members))) if args.only in (None, "groups") else []),
+            *(
+                session.scalars(select(City).order_by(City.id).options(selectinload(City.country)))
+                if args.only in (None, "cities")
+                else []
+            ),
+            *(
+                session.scalars(select(Group).order_by(Group.id).options(selectinload(Group.members)))
+                if args.only in (None, "groups")
+                else []
+            ),
             *(session.scalars(select(Device).order_by(Device.id)) if args.only in (None, "devices") else []),
             *(session.scalars(select(PersonType).order_by(PersonType.id)) if args.only in (None, "professions") else []),
             # only those with a profession: a friend or a relative is not looked up
-            *(session.scalars(select(Person).where(Person.types.any()).order_by(Person.id).options(selectinload(Person.names))) if args.only in (None, "people") else []),
-            *(session.scalars(select(Place).order_by(Place.id).options(selectinload(Place.city))) if args.only in (None, "places") else []),
+            *(
+                session.scalars(select(Person).where(Person.types.any()).order_by(Person.id).options(selectinload(Person.names)))
+                if args.only in (None, "people")
+                else []
+            ),
+            *(
+                session.scalars(select(Place).order_by(Place.id).options(selectinload(Place.city)))
+                if args.only in (None, "places")
+                else []
+            ),
         ]
         admin = session.scalar(select(User.id).where(User.role == ROLE_ADMIN).order_by(User.id).limit(1))
         for row in rows:
@@ -558,7 +618,11 @@ def main() -> int:
             elif isinstance(row, Place):
                 found, chosen = place_picture(row, overrides) or (None, None)
             else:
-                found = article(city_titles(row), row.country.name if row.country else "", row.region) if isinstance(row, City) else article([row.name], "")
+                found = (
+                    article(city_titles(row), row.country.name if row.country else "", row.region)
+                    if isinstance(row, City)
+                    else article([row.name], "")
+                )
                 chosen = picture(found, is_country=isinstance(row, Country)) if found else None
             info = file_info(chosen, found.get("lang", "en")) if found and chosen else None
             if info is not None and NON_FREE.search(info["license"]):
@@ -567,11 +631,15 @@ def main() -> int:
                 missed += 1
                 print(f"MISS  {what}: {'no article' if found is None else 'no picture for ' + found['title']}")
                 continue
-            print(f"ok    {what}: {found['title']}{' (a member)' if whose else ''} -> {chosen} ({info['license'] or 'no license given'}; {info['author'][:60]})")
+            print(
+                f"ok    {what}: {found['title']}{' (a member)' if whose else ''} -> {chosen} ({info['license'] or 'no license given'}; {info['author'][:60]})"
+            )
             if args.dry_run:
                 continue
             data = get(info["thumb"])
-            content_type = "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg" if data[:3] == b"\xff\xd8\xff" else ""
+            content_type = (
+                "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg" if data[:3] == b"\xff\xd8\xff" else ""
+            )
             if content_type not in EXTENSIONS:
                 missed += 1
                 print(f"MISS  {what}: {info['thumb']} is not a JPEG or PNG")
@@ -590,7 +658,9 @@ def main() -> int:
             if isinstance(row, Person):
                 # their first photo, the default one: those they had follow it
                 rest = [photo for photo in row.photos if photo.image_id != image.id]
-                first = PersonPhoto(image_id=image.id, image_source=info["page"], image_license=info["license"], image_author=info["author"][:300])
+                first = PersonPhoto(
+                    image_id=image.id, image_source=info["page"], image_license=info["license"], image_author=info["author"][:300]
+                )
                 row.photos = [first, *rest]
                 for position, photo in enumerate(row.photos):
                     photo.position = position

@@ -38,11 +38,13 @@ COUNTED = {"openlibrary_id": "Open Library ids added", "goodreads_id": "Goodread
 
 
 class OpenLibraryError(Exception):
-    """ Open Library could not be asked. """
+    """Open Library could not be asked."""
 
 
 def _missing(session: Session) -> list[AudioBook]:
-    return list(session.scalars(select(AudioBook).where(or_(*(getattr(AudioBook, key) == "" for key in IDS))).order_by(AudioBook.name)))
+    return list(
+        session.scalars(select(AudioBook).where(or_(*(getattr(AudioBook, key) == "" for key in IDS))).order_by(AudioBook.name))
+    )
 
 
 def unavailable(session: Session, _owner: User) -> str:
@@ -50,17 +52,19 @@ def unavailable(session: Session, _owner: User) -> str:
 
 
 def query_words(text: str) -> str:
-    """ text as words Open Library's search takes: its search reads a "-" as "not" ("Twenty-First" found nothing), so a hyphen is a space. """
+    """text as words Open Library's search takes: its search reads a "-" as "not" ("Twenty-First" found nothing), so a hyphen is a space."""
     return " ".join(text.replace("-", " ").split())
 
 
 def search(title: str, author: str) -> list[dict[str, Any]]:
-    """ Open Library's search for title by author: its works, the best match first. """
+    """Open Library's search for title by author: its works, the best match first."""
     params = {"title": query_words(title), "fields": SEARCH_FIELDS, "limit": "10"}
     if author:
         params["author"] = query_words(author)
     try:
-        response = requests.get(SEARCH_URL, params=params, timeout=HTTP_TIMEOUT, headers={"User-Agent": "My World audio book ids"})
+        response = requests.get(
+            SEARCH_URL, params=params, timeout=HTTP_TIMEOUT, headers={"User-Agent": "My World audio book ids"}
+        )
         if not response.ok:
             raise OpenLibraryError(f"Open Library answered {response.status_code}: {response.reason}")
         return list(response.json().get("docs", []))
@@ -69,18 +73,18 @@ def search(title: str, author: str) -> list[dict[str, Any]]:
 
 
 def _key(text: str) -> str:
-    """ What two titles or names are compared by: letters and digits only, lowercase, without accents. """
+    """What two titles or names are compared by: letters and digits only, lowercase, without accents."""
     text = unicodedata.normalize("NFKD", text)
     return re.sub(r"[^a-z0-9]+", "", "".join(c for c in text if not unicodedata.combining(c)).lower())
 
 
 def _title(book: AudioBook) -> str:
-    """ The title Open Library knows a book by: without a subtitle the title itself says after a colon. """
+    """The title Open Library knows a book by: without a subtitle the title itself says after a colon."""
     return book.name.split(":")[0].strip()
 
 
 def same_book(book: AudioBook, doc: dict[str, Any]) -> bool:
-    """ Whether doc (a work of Open Library's search) is book: the same title, and one of its authors' surnames among the work's authors. """
+    """Whether doc (a work of Open Library's search) is book: the same title, and one of its authors' surnames among the work's authors."""
     if _key(str(doc.get("title", "")).split(":")[0]) != _key(_title(book)):
         return False
     surnames = {_key(name.split()[-1]) for name in book.authors.split(",") if name.strip() and " - " not in name}
@@ -89,7 +93,7 @@ def same_book(book: AudioBook, doc: dict[str, Any]) -> bool:
 
 
 def ids_of(doc: dict[str, Any]) -> dict[str, str]:
-    """ The ids a work of the search says: its own key, the first Goodreads book and Wikidata item of its editions. """
+    """The ids a work of the search says: its own key, the first Goodreads book and Wikidata item of its editions."""
     goodreads = [str(g) for g in doc.get("id_goodreads", []) if str(g).isdigit()]
     wikidata = [str(w) for w in doc.get("id_wikidata", []) if re.fullmatch(r"Q\d+", str(w))]
     return {
@@ -100,7 +104,7 @@ def ids_of(doc: dict[str, Any]) -> dict[str, str]:
 
 
 def fill(book: AudioBook, found: dict[str, str]) -> list[str]:
-    """ book given the ids of found it has none of; the ids given. """
+    """book given the ids of found it has none of; the ids given."""
     given = [key for key in IDS if not getattr(book, key) and found.get(key)]
     for key in given:
         setattr(book, key, found[key])
@@ -131,16 +135,18 @@ def run(session: Session, owner: User, params: dict[str, Any], report: Report) -
     session.flush()
 
 
-IMPORTER = register(Importer(
-    name="audio-book-ids",
-    title="Audio book ids",
-    description=(
-        "Looks up the audio books missing an id in Open Library's search, by title and author, and gives each what it lacks: "
-        "its Open Library work, a Goodreads book of it and its Wikidata item. Only fills what is empty: safe to run again."
-    ),
-    dataset="audio-books",
-    shared=True,
-    params=(),
-    run=run,
-    unavailable=unavailable,
-))
+IMPORTER = register(
+    Importer(
+        name="audio-book-ids",
+        title="Audio book ids",
+        description=(
+            "Looks up the audio books missing an id in Open Library's search, by title and author, and gives each what it lacks: "
+            "its Open Library work, a Goodreads book of it and its Wikidata item. Only fills what is empty: safe to run again."
+        ),
+        dataset="audio-books",
+        shared=True,
+        params=(),
+        run=run,
+        unavailable=unavailable,
+    )
+)

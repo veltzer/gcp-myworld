@@ -29,7 +29,11 @@ def upgrade() -> None:
     for table in SHARED:
         columns = {column["name"] for column in sa.inspect(bind).get_columns(table)}
         indexes = {index["name"] for index in sa.inspect(bind).get_indexes(table)}
-        keys = [key["name"] for key in sa.inspect(bind).get_foreign_keys(table) if key["constrained_columns"] == ["owner_id"] and key["name"]]
+        keys = [
+            key["name"]
+            for key in sa.inspect(bind).get_foreign_keys(table)
+            if key["constrained_columns"] == ["owner_id"] and key["name"]
+        ]
         with op.batch_alter_table(table) as batch:
             if f"ix_{table}_owner_id" in indexes:
                 batch.drop_index(f"ix_{table}_owner_id")

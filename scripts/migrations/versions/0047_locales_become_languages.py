@@ -49,7 +49,7 @@ CHECKS = (("locale-scripts", "language-scripts"), ("locale-native-names", "langu
 
 
 def _swapped(rows: tuple[tuple[str, ...], ...], *, back: bool) -> list[tuple[str, str, str]]:
-    """ (table, from, to) of each row, the other way round when going back. """
+    """(table, from, to) of each row, the other way round when going back."""
     return [(row[0], row[2], row[1]) if back else (row[0], row[1], row[2]) for row in rows]
 
 

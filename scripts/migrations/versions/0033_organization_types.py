@@ -21,16 +21,20 @@ def upgrade() -> None:
         op.create_table(
             "organization_type_links",
             sa.Column("organization_id", sa.Integer(), sa.ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True),
-            sa.Column("organization_type_id", sa.Integer(), sa.ForeignKey("organization_types.id", ondelete="CASCADE"), primary_key=True),
+            sa.Column(
+                "organization_type_id", sa.Integer(), sa.ForeignKey("organization_types.id", ondelete="CASCADE"), primary_key=True
+            ),
         )
     if "type_id" not in {column["name"] for column in inspector.get_columns("organizations")}:
         # moved already
         return
-    bind.execute(sa.text(
-        "INSERT INTO organization_type_links (organization_id, organization_type_id)"
-        " SELECT o.id, o.type_id FROM organizations o WHERE o.type_id IS NOT NULL AND NOT EXISTS"
-        " (SELECT 1 FROM organization_type_links l WHERE l.organization_id = o.id AND l.organization_type_id = o.type_id)"
-    ))
+    bind.execute(
+        sa.text(
+            "INSERT INTO organization_type_links (organization_id, organization_type_id)"
+            " SELECT o.id, o.type_id FROM organizations o WHERE o.type_id IS NOT NULL AND NOT EXISTS"
+            " (SELECT 1 FROM organization_type_links l WHERE l.organization_id = o.id AND l.organization_type_id = o.type_id)"
+        )
+    )
 
 
 def downgrade() -> None:

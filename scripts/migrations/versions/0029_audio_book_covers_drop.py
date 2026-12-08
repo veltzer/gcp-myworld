@@ -17,7 +17,11 @@ def upgrade() -> None:
     if "image_id" not in {column["name"] for column in inspector.get_columns("audio_books")}:
         # gone already
         return
-    keys = [key["name"] for key in inspector.get_foreign_keys("audio_books") if key["name"] and key["constrained_columns"] == ["image_id"]]
+    keys = [
+        key["name"]
+        for key in inspector.get_foreign_keys("audio_books")
+        if key["name"] and key["constrained_columns"] == ["image_id"]
+    ]
     with op.batch_alter_table("audio_books") as batch:
         for key in keys:
             batch.drop_constraint(key, type_="foreignkey")

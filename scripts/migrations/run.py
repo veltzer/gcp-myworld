@@ -70,7 +70,9 @@ def state() -> str:
 def upgrade(target: str = "head") -> None:
     before = state()
     if before == "legacy":
-        sys.exit("run.py upgrade: this database is from before the migrations kept count: scripts/migrate.sh brings it up to date first")
+        sys.exit(
+            "run.py upgrade: this database is from before the migrations kept count: scripts/migrate.sh brings it up to date first"
+        )
     command.upgrade(config(), target)
     after = state()
     if before != "empty" and before < IMAGES_GONE <= after:
@@ -96,7 +98,7 @@ def reclaim() -> None:
 
 
 def first_admin() -> int | None:
-    """ When there are accounts and none is an admin, the oldest becomes one: there is always someone to delegate from. """
+    """When there are accounts and none is an admin, the oldest becomes one: there is always someone to delegate from."""
     engine = create_engine(database_url())
     try:
         with Session(engine) as session:

@@ -3,7 +3,6 @@ Each user's theme (Settings): "system" (the device's) to start with, or
 "light" or "dark", kept with their account so every device shows it.
 """
 
-
 from typing import TYPE_CHECKING
 
 from tests.conftest import sign_in

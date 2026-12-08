@@ -8,7 +8,7 @@ import datetime as dt
 
 
 def naive_utc(year: int, month: int = 1, day: int = 1, hour: int = 0, minute: int = 0, second: int = 0) -> dt.datetime:
-    """ A UTC moment, without tzinfo, as the *_utcz columns hold it. """
+    """A UTC moment, without tzinfo, as the *_utcz columns hold it."""
     return dt.datetime(year, month, day, hour, minute, second, tzinfo=dt.UTC).replace(tzinfo=None)
 
 

@@ -25,18 +25,21 @@ JPEG = b"\xff\xd8cover"
 
 @pytest.fixture(autouse=True)
 def fixture_inline_jobs(monkeypatch: pytest.MonkeyPatch) -> None:
-    """ A run's job is done right away, inside the request that starts it (as tests/audio_book_ids_test.py does). """
+    """A run's job is done right away, inside the request that starts it (as tests/audio_book_ids_test.py does)."""
+
     def dispatcher(engine: Engine) -> Any:
         def dispatch(run_id: int) -> str:
             core.execute(engine, run_id)
             return f"projects/p/locations/r/jobs/myworld-import/executions/run-{run_id}"
+
         return dispatch
+
     monkeypatch.setattr(jobs, "dispatcher", dispatcher)
 
 
 @pytest.fixture(name="asked")
 def fixture_asked(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """ Audible gives a cover for B1 only; TMDB knows tt0816692 only, with a poster. """
+    """Audible gives a cover for B1 only; TMDB knows tt0816692 only, with a poster."""
     asked: list[str] = []
 
     def fetch_cover(url: str) -> bytes | None:
@@ -52,6 +55,7 @@ def fixture_asked(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setattr(audible, "fetch_cover", fetch_cover)
     monkeypatch.setattr(movies, "configured", lambda: True)
     monkeypatch.setattr(movies, "tmdb_get", tmdb_get)
+
     def poster_of(url: str) -> bytes:
         return JPEG + url.encode()
 
@@ -70,23 +74,46 @@ def test_what_has_no_cover_is_given_one(app: webtest.TestApp, engine: Engine, as
     with Session(engine) as session:
         kept = storage.image(owner_id=1, filename="mine.jpg", content_type="image/jpeg", data=JPEG + b"mine")
         book = AudioBook(name="Letter", authors="Sam Harris")
-        session.add_all([
-            AudioBookVersion(book=book, kind="audible", asin="B1", genres=[], cover_url="https://m.media-amazon.com/images/I/B1.jpg"),
-            AudioBookVersion(book=book, kind="audible", asin="B2", genres=[], cover_url="https://m.media-amazon.com/images/I/B2.jpg"),
-            # one with a cover keeps it, and MP3 files are not Audible's to give one
-            AudioBookVersion(book=AudioBook(name="Kept", authors="Someone"), kind="audible", asin="B3", genres=[], cover_url="https://x/B3.jpg", image=kept),
-            AudioBookVersion(book=AudioBook(name="Files", authors="Someone"), kind="mp3", genres=[]),
-            Film(name="Interstellar", imdb_id="tt0816692", genres=[]),
-            Film(kind="series", name="Unknown", imdb_id="tt0000001", genres=[]),
-        ])
+        session.add_all(
+            [
+                AudioBookVersion(
+                    book=book, kind="audible", asin="B1", genres=[], cover_url="https://m.media-amazon.com/images/I/B1.jpg"
+                ),
+                AudioBookVersion(
+                    book=book, kind="audible", asin="B2", genres=[], cover_url="https://m.media-amazon.com/images/I/B2.jpg"
+                ),
+                # one with a cover keeps it, and MP3 files are not Audible's to give one
+                AudioBookVersion(
+                    book=AudioBook(name="Kept", authors="Someone"),
+                    kind="audible",
+                    asin="B3",
+                    genres=[],
+                    cover_url="https://x/B3.jpg",
+                    image=kept,
+                ),
+                AudioBookVersion(book=AudioBook(name="Files", authors="Someone"), kind="mp3", genres=[]),
+                Film(name="Interstellar", imdb_id="tt0816692", genres=[]),
+                Film(kind="series", name="Unknown", imdb_id="tt0000001", genres=[]),
+            ]
+        )
         session.commit()
     # an admin's: another user does not see it
     sign_in(app, sub="someone-else")
     assert "missing-covers" not in [i["name"] for i in app.get("/api/importers").json["importers"]]
     sign_in_admin(app, engine)
     record = run(app)
-    assert record["counts"] == {"audio book covers added": 1, "audio book covers not found": 1, "posters added": 1, "posters not found": 1}
-    assert sorted(asked) == ["https://m.media-amazon.com/images/I/B1.jpg", "https://m.media-amazon.com/images/I/B2.jpg", "tt0000001", "tt0816692"]
+    assert record["counts"] == {
+        "audio book covers added": 1,
+        "audio book covers not found": 1,
+        "posters added": 1,
+        "posters not found": 1,
+    }
+    assert sorted(asked) == [
+        "https://m.media-amazon.com/images/I/B1.jpg",
+        "https://m.media-amazon.com/images/I/B2.jpg",
+        "tt0000001",
+        "tt0816692",
+    ]
     with Session(engine) as session:
         versions = {v.asin: v for v in session.scalars(select(AudioBookVersion))}
         films = {f.name: f for f in session.scalars(select(Film))}

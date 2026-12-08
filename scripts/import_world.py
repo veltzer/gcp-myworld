@@ -270,17 +270,45 @@ TEXT_BOOK_FIELDS = {"name", "authors", "review", "rating"}
 # company: the name, or a list of names, of the organizations the person is at
 PERSON_FIELDS = {"name", "company", "description"}
 CONCERT_FIELDS = DATE_FIELDS | {
-    "name", "performers", "event", "genre", "venue", "city", "country", "with", "tickets",
-    "broadcast", "review", "remark", "image", "image_source", "image_license", "image_author",
+    "name",
+    "performers",
+    "event",
+    "genre",
+    "venue",
+    "city",
+    "country",
+    "with",
+    "tickets",
+    "broadcast",
+    "review",
+    "remark",
+    "image",
+    "image_source",
+    "image_license",
+    "image_author",
 }
 # organization fields that have a column of their own (functions: the relation
 # types); logo names the logo file
 ORGANIZATION_COLUMNS = {"name", "type", "functions", "status", "website", "location", "address", "what_happened", "remark"}
 # kept as they are in organizations.details
 ORGANIZATION_DETAILS = {
-    "id", "slug", "logo_kind", "logo_source", "logo_license", "logo_note", "old_url", "location_geo",
-    "israel_office", "israel_office_geo", "former_website", "former_location", "former_location_geo",
-    "address_source", "geo", "sources", "from_date",
+    "id",
+    "slug",
+    "logo_kind",
+    "logo_source",
+    "logo_license",
+    "logo_note",
+    "old_url",
+    "location_geo",
+    "israel_office",
+    "israel_office_geo",
+    "former_website",
+    "former_location",
+    "former_location_geo",
+    "address_source",
+    "geo",
+    "sources",
+    "from_date",
 }
 # the organization types every import starts the user with; more are added on
 # the Org types page, or by a type the YAML names
@@ -381,8 +409,19 @@ ORGANIZATION_TYPE_BY_NAME = {
 ORGANIZATION_FIELDS = ORGANIZATION_COLUMNS | ORGANIZATION_DETAILS | {"logo"}
 # internal_id only names the image file; it is not stored
 AUDIO_COURSE_FIELDS = DATE_FIELDS | {
-    "name", "lecturers", "rating", "review", "device", "location", "date_started_utcz", "date_ended_utcz", "progress",
-    "great_courses_id", "great_courses_slug", "audible_asin", "internal_id",
+    "name",
+    "lecturers",
+    "rating",
+    "review",
+    "device",
+    "location",
+    "date_started_utcz",
+    "date_ended_utcz",
+    "progress",
+    "great_courses_id",
+    "great_courses_slug",
+    "audible_asin",
+    "internal_id",
 }
 # audio_books.yaml: an audio book heard, not from a source's library, said as an audio course is
 AUDIO_BOOK_FIELDS = DATE_FIELDS | {"name", "authors", "date_started_utcz", "location", "device", "progress"}
@@ -390,7 +429,19 @@ AUDIO_BOOK_FIELDS = DATE_FIELDS | {"name", "authors", "date_started_utcz", "loca
 # internal_id only names the podcast's cover (static/images/podcast-<internal_id>.jpg)
 PODCAST_FIELDS = {"name", "url", "rss_feed", "rating", "review", "internal_id", "chapters"}
 PODCAST_EPISODE_FIELDS = DATE_FIELDS | {
-    "title", "description", "pubDate", "episode", "duration", "episodeType", "explicit", "enclosure_url", "image", "author", "guid", "location", "device",
+    "title",
+    "description",
+    "pubDate",
+    "episode",
+    "duration",
+    "episodeType",
+    "explicit",
+    "enclosure_url",
+    "image",
+    "author",
+    "guid",
+    "location",
+    "device",
 }
 # certifications.yaml: a certification held, its issuer by its id in organizations.yaml, and the day it was given (YYYY-MM-DD)
 CERTIFICATION_FIELDS = {"id", "name", "organization", "kind", "date", "remark"}
@@ -410,19 +461,58 @@ LECTURE_FIELDS = DATE_FIELDS | {"name", "description", "lecturers", "location", 
 RALLY_FIELDS = DATE_FIELDS | {"description", "location", "country", "review", "with"}
 YOUTUBE_FIELDS = DATE_FIELDS | {"id", "name", "rating", "review", "device", "location"}
 # video_features.yaml: a time a film was watched; the ids are its IMDb number ("0816692"), Wikidata item and Rotten Tomatoes page
-FILM_FIELDS = DATE_FIELDS | {"name", "imdb_id", "wikidata_id", "rotten_tomatoes_id", "location", "device", "rating", "review", "with"}
+FILM_FIELDS = DATE_FIELDS | {
+    "name",
+    "imdb_id",
+    "wikidata_id",
+    "rotten_tomatoes_id",
+    "location",
+    "device",
+    "rating",
+    "review",
+    "with",
+}
 # movies_to_see.json: a film to see, by its IMDb number, who recommended it and its genre
 FILM_TO_SEE_FIELDS = {"imdb_id", "recommended_by", "genre"}
 # video_series.yaml: a series watched, as a film is, with the seasons seen and those not
-SERIES_FIELDS = DATE_FIELDS | {"name", "imdb_id", "wikidata_id", "rotten_tomatoes_id", "location", "device", "rating", "review", "seasons_seen", "seasons_not_seen"}
+SERIES_FIELDS = DATE_FIELDS | {
+    "name",
+    "imdb_id",
+    "wikidata_id",
+    "rotten_tomatoes_id",
+    "location",
+    "device",
+    "rating",
+    "review",
+    "seasons_seen",
+    "seasons_not_seen",
+}
 # the watch history: yt-dlp's names; status "missing" (with video_id) is a video YouTube no longer has
-YOUTUBE_HISTORY_FIELDS = {"title", "webpage_url", "channel", "categories", "duration", "upload_date", "view_count", "status", "video_id"}
+YOUTUBE_HISTORY_FIELDS = {
+    "title",
+    "webpage_url",
+    "channel",
+    "categories",
+    "duration",
+    "upload_date",
+    "view_count",
+    "status",
+    "video_id",
+}
 # rows per multi-row INSERT: 18 columns each stays well under PostgreSQL's 65,535 parameters
 INSERT_CHUNK = 2000
 YOUTUBE_WATCH = re.compile(r"https://www\.youtube\.com/watch\?v=([A-Za-z0-9_-]{11})")
 # internal_id only names the image file; it is not stored
 MUSEUM_FIELDS = DATE_FIELDS | {
-    "name", "city", "rating", "review", "remark", "url", "tickets", "with", "internal_id",
+    "name",
+    "city",
+    "rating",
+    "review",
+    "remark",
+    "url",
+    "tickets",
+    "with",
+    "internal_id",
 }
 
 
@@ -442,7 +532,7 @@ def _items(source: Path, name: str, fields: set[str]) -> list[dict[str, Any]]:
 
 
 def _optional_items(source: Path, name: str, fields: set[str]) -> list[dict[str, Any]]:
-    """ The items of data/yaml/<name>.yaml, or none when the source no longer has the file. """
+    """The items of data/yaml/<name>.yaml, or none when the source no longer has the file."""
     return _items(source, name, fields) if (source / "data" / "yaml" / f"{name}.yaml").exists() else []
 
 
@@ -465,7 +555,7 @@ def _dates(item: dict[str, Any]) -> dict[str, Any]:
 
 
 def _person_organizations(item: dict[str, Any]) -> list[str]:
-    """ company in people.yaml: one organization name, or a list of them. """
+    """company in people.yaml: one organization name, or a list of them."""
     value = item.get("company", [])
     names = [value] if isinstance(value, str) else list(value)
     if len(set(names)) != len(names):
@@ -474,7 +564,7 @@ def _person_organizations(item: dict[str, Any]) -> list[str]:
 
 
 def _json_safe(value: Any) -> Any:
-    """ YAML may hand over dates; JSON columns want strings. """
+    """YAML may hand over dates; JSON columns want strings."""
     if isinstance(value, dt.date):
         return value.isoformat()
     if isinstance(value, dict):
@@ -501,7 +591,7 @@ def types_for(name: str, functions: list[str] | None = None) -> list[str]:
 
 
 def _yaml_types(item: dict[str, Any]) -> list[str]:
-    """ The type field of an organization of organizations.yaml: a type name or a list of them, each once. """
+    """The type field of an organization of organizations.yaml: a type name or a list of them, each once."""
     value = item.get("type") or []
     return list(dict.fromkeys([value] if isinstance(value, str) else value))
 
@@ -517,7 +607,7 @@ def split_name(name: str) -> tuple[str, str, str, str]:
 
 
 def profession(person: Person) -> str | None:
-    """ A first guess at a person's profession, from what the data says; None when nothing does. """
+    """A first guess at a person's profession, from what the data says; None when nothing does."""
     if person.performed:
         return "Performer"
     if person.lectured or person.lectures_given or person.courses_given:
@@ -528,7 +618,7 @@ def profession(person: Person) -> str | None:
 
 
 def relation_to_user(person: Person) -> str | None:
-    """ A first guess at how a person is related to the user (a person relation type); None when nothing says. """
+    """A first guess at how a person is related to the user (a person relation type); None when nothing says."""
     if person.name.endswith(f" {FAMILY_NAME}") or FAMILY_DESCRIPTION.match(person.description):
         return "Relative of"
     if GIRLFRIEND_DESCRIPTION.match(person.description):
@@ -546,22 +636,36 @@ def self_person(session: Session, owner: User) -> Person:
     me = session.scalars(select(Person).where(Person.owner_id == owner.id, Person.is_self)).first()
     if me is not None:
         return me
-    named = [p for p in session.scalars(select(Person).where(Person.owner_id == owner.id)) if owner.name and naming.key(p.name) == naming.key(owner.name)]
+    named = [
+        p
+        for p in session.scalars(select(Person).where(Person.owner_id == owner.id))
+        if owner.name and naming.key(p.name) == naming.key(owner.name)
+    ]
     if len(named) == 1:
         named[0].is_self = True
         return named[0]
     honorific, first_name, middle_name, surname = split_name(owner.name or owner.email)
-    me = Person(owner_id=owner.id, honorific=honorific, first_name=first_name, middle_name=middle_name, surname=surname,
-                description="Me", is_self=True)
+    me = Person(
+        owner_id=owner.id,
+        honorific=honorific,
+        first_name=first_name,
+        middle_name=middle_name,
+        surname=surname,
+        description="Me",
+        is_self=True,
+    )
     session.add(me)
     session.flush()
     return me
 
 
 def _starting_types[T: (OrganizationType, PersonType, RelationType, PersonOrganizationType)](
-    session: Session, owner: User, model: type[T], starting: dict[str, str],
+    session: Session,
+    owner: User,
+    model: type[T],
+    starting: dict[str, str],
 ) -> tuple[dict[str, T], int]:
-    """ owner's types of model by name, after adding those of starting they lack, and how many were added. """
+    """owner's types of model by name, after adding those of starting they lack, and how many were added."""
     types = {t.name: t for t in session.scalars(select(model).where(model.owner_id == owner.id))}
     added = 0
     for name, description in starting.items():
@@ -587,7 +691,9 @@ def give_types(session: Session, owner: User) -> dict[str, int]:
     professions, person_added = _starting_types(session, owner, PersonType, PERSON_TYPES)
     _, relation_added = _starting_types(session, owner, RelationType, dict(RELATION_TYPES.values()))
     _, link_added = _starting_types(session, owner, PersonOrganizationType, PERSON_ORGANIZATION_TYPES)
-    relation_types = {t.name: t for t in session.scalars(select(PersonRelationType).where(PersonRelationType.owner_id == owner.id))}
+    relation_types = {
+        t.name: t for t in session.scalars(select(PersonRelationType).where(PersonRelationType.owner_id == owner.id))
+    }
     person_relation_added = 0
     for name, (inverse, description) in PERSON_RELATION_TYPES.items():
         if name not in relation_types:
@@ -601,8 +707,13 @@ def give_types(session: Session, owner: User) -> dict[str, int]:
         select(Person)
         .where(Person.owner_id == owner.id)
         .options(
-            selectinload(Person.types), selectinload(Person.relations), selectinload(Person.related), selectinload(Person.organizations),
-            selectinload(Person.performed), selectinload(Person.lectured), selectinload(Person.wrote),
+            selectinload(Person.types),
+            selectinload(Person.relations),
+            selectinload(Person.related),
+            selectinload(Person.organizations),
+            selectinload(Person.performed),
+            selectinload(Person.lectured),
+            selectinload(Person.wrote),
         )
     ).all()
 
@@ -625,7 +736,10 @@ def give_types(session: Session, owner: User) -> dict[str, int]:
         session.delete(kind)
     typed = 0
     for organization in session.scalars(select(Organization).where(Organization.owner_id == owner.id, ~Organization.types.any())):
-        organization.types = [org_types[name] for name in types_for(organization.name, [relation.name.lower() for relation in organization.relations])]
+        organization.types = [
+            org_types[name]
+            for name in types_for(organization.name, [relation.name.lower() for relation in organization.relations])
+        ]
         typed += 1
     given_profession = given_relation = 0
     for person in people:
@@ -640,8 +754,11 @@ def give_types(session: Session, owner: User) -> dict[str, int]:
             given_relation += relate(person, relation)
     session.flush()
     return {
-        "types added": added, "organizations given a type": typed, "people given a profession": given_profession,
-        "people given a relation": given_relation, "person types made relations": made_relations,
+        "types added": added,
+        "organizations given a type": typed,
+        "people given a profession": given_profession,
+        "people given a relation": given_relation,
+        "person types made relations": made_relations,
     }
 
 
@@ -660,13 +777,41 @@ def find_owner(session: Session, email: str, subject: str | None) -> User:
 # what the full import deletes and makes again, so what an account must not have unless it is replaced on purpose;
 # the shared rows (countries, cities, places) are everyone's: never deleted, found again or added
 REPLACED_MODELS = (
-    AudioCourse, AudioBookListen, AudioBookHeard, EpisodeHeard, PodcastHeard, FilmWatch, YouTubeVideo, Device, Concert, Visit, Certification, Course, Job, Degree, SpokenLanguage, Skill, Loan, Website, Trip, Lecture, Rally, Group, Person, Organization,
-    OrganizationType, PersonType, RelationType, PersonRelationType, PersonOrganizationType, Image,
+    AudioCourse,
+    AudioBookListen,
+    AudioBookHeard,
+    EpisodeHeard,
+    PodcastHeard,
+    FilmWatch,
+    YouTubeVideo,
+    Device,
+    Concert,
+    Visit,
+    Certification,
+    Course,
+    Job,
+    Degree,
+    SpokenLanguage,
+    Skill,
+    Loan,
+    Website,
+    Trip,
+    Lecture,
+    Rally,
+    Group,
+    Person,
+    Organization,
+    OrganizationType,
+    PersonType,
+    RelationType,
+    PersonRelationType,
+    PersonOrganizationType,
+    Image,
 )
 
 
 def _shared_image_ids(session: Session) -> set[int]:
-    """ The images shared rows show: kept whoever uploaded them (a full import replaces only an account's own). """
+    """The images shared rows show: kept whoever uploaded them (a full import replaces only an account's own)."""
     found: set[int] = set()
     for model in (Place, Podcast, AudioBookVersion, Film, City, Country):
         found |= {image_id for image_id in session.scalars(select(model.image_id)) if image_id is not None}
@@ -674,19 +819,27 @@ def _shared_image_ids(session: Session) -> set[int]:
 
 
 def existing_rows(session: Session, owner: User) -> dict[str, int]:
-    """ How many rows of each table the full import would replace owner has, the empty ones left out. """
+    """How many rows of each table the full import would replace owner has, the empty ones left out."""
     counts = {
         model.__tablename__: session.scalar(select(func.count()).select_from(model).where(model.owner_id == owner.id)) or 0
         for model in REPLACED_MODELS
     }
-    counts["books"] = session.scalar(select(func.count()).select_from(UserWork).where(
-        UserWork.owner_id == owner.id, UserWork.work_id.in_(select(Work.id).where(Work.kind == "book")),
-    )) or 0
+    counts["books"] = (
+        session.scalar(
+            select(func.count())
+            .select_from(UserWork)
+            .where(
+                UserWork.owner_id == owner.id,
+                UserWork.work_id.in_(select(Work.id).where(Work.kind == "book")),
+            )
+        )
+        or 0
+    )
     return {table: count for table, count in counts.items() if count}
 
 
 def import_world(session: Session, owner: User, source: Path, *, replace: bool = False) -> dict[str, int]:
-    """ Replace owner's concerts, museums, people, organizations and images with those under source. Does not commit.
+    """Replace owner's concerts, museums, people, organizations and images with those under source. Does not commit.
 
     Stops when owner has any of these rows already, unless replace: the rows may hold edits made in the app.
     """
@@ -710,29 +863,61 @@ def import_world(session: Session, owner: User, source: Path, *, replace: bool =
     session.execute(delete(concert_performers).where(concert_performers.c.concert_id.in_(concerts_of_owner)))
     session.execute(delete(concert_groups).where(concert_groups.c.concert_id.in_(concerts_of_owner)))
     session.execute(delete(group_members).where(group_members.c.group_id.in_(select(Group.id).where(Group.owner_id == owner.id))))
-    session.execute(delete(visit_companions).where(visit_companions.c.visit_id.in_(select(Visit.id).where(Visit.owner_id == owner.id))))
-    session.execute(delete(course_lecturers).where(course_lecturers.c.course_id.in_(select(Course.id).where(Course.owner_id == owner.id))))
+    session.execute(
+        delete(visit_companions).where(visit_companions.c.visit_id.in_(select(Visit.id).where(Visit.owner_id == owner.id)))
+    )
+    session.execute(
+        delete(course_lecturers).where(course_lecturers.c.course_id.in_(select(Course.id).where(Course.owner_id == owner.id)))
+    )
     session.execute(delete(trip_countries).where(trip_countries.c.trip_id.in_(select(Trip.id).where(Trip.owner_id == owner.id))))
-    session.execute(delete(trip_companions).where(trip_companions.c.trip_id.in_(select(Trip.id).where(Trip.owner_id == owner.id))))
-    session.execute(delete(lecture_companions).where(lecture_companions.c.lecture_id.in_(select(Lecture.id).where(Lecture.owner_id == owner.id))))
-    session.execute(delete(lecture_lecturers).where(lecture_lecturers.c.lecture_id.in_(select(Lecture.id).where(Lecture.owner_id == owner.id))))
-    session.execute(delete(rally_companions).where(rally_companions.c.rally_id.in_(select(Rally.id).where(Rally.owner_id == owner.id))))
-    session.execute(delete(film_watch_companions).where(
-        film_watch_companions.c.film_watch_id.in_(select(FilmWatch.id).where(FilmWatch.owner_id == owner.id)),
-    ))
-    session.execute(delete(audio_course_lecturers).where(
-        audio_course_lecturers.c.audio_course_id.in_(select(AudioCourse.id).where(AudioCourse.owner_id == owner.id)),
-    ))
-    session.execute(delete(PersonRelation).where(PersonRelation.person_id.in_(select(Person.id).where(Person.owner_id == owner.id))))
+    session.execute(
+        delete(trip_companions).where(trip_companions.c.trip_id.in_(select(Trip.id).where(Trip.owner_id == owner.id)))
+    )
+    session.execute(
+        delete(lecture_companions).where(
+            lecture_companions.c.lecture_id.in_(select(Lecture.id).where(Lecture.owner_id == owner.id))
+        )
+    )
+    session.execute(
+        delete(lecture_lecturers).where(
+            lecture_lecturers.c.lecture_id.in_(select(Lecture.id).where(Lecture.owner_id == owner.id))
+        )
+    )
+    session.execute(
+        delete(rally_companions).where(rally_companions.c.rally_id.in_(select(Rally.id).where(Rally.owner_id == owner.id)))
+    )
+    session.execute(
+        delete(film_watch_companions).where(
+            film_watch_companions.c.film_watch_id.in_(select(FilmWatch.id).where(FilmWatch.owner_id == owner.id)),
+        )
+    )
+    session.execute(
+        delete(audio_course_lecturers).where(
+            audio_course_lecturers.c.audio_course_id.in_(select(AudioCourse.id).where(AudioCourse.owner_id == owner.id)),
+        )
+    )
+    session.execute(
+        delete(PersonRelation).where(PersonRelation.person_id.in_(select(Person.id).where(Person.owner_id == owner.id)))
+    )
     session.execute(delete(PersonName).where(PersonName.person_id.in_(select(Person.id).where(Person.owner_id == owner.id))))
-    session.execute(delete(person_type_links).where(person_type_links.c.person_id.in_(select(Person.id).where(Person.owner_id == owner.id))))
-    session.execute(delete(person_organizations).where(person_organizations.c.person_id.in_(select(Person.id).where(Person.owner_id == owner.id))))
-    session.execute(delete(organization_relation_types).where(
-        organization_relation_types.c.organization_id.in_(select(Organization.id).where(Organization.owner_id == owner.id)),
-    ))
-    session.execute(delete(organization_type_links).where(
-        organization_type_links.c.organization_id.in_(select(Organization.id).where(Organization.owner_id == owner.id)),
-    ))
+    session.execute(
+        delete(person_type_links).where(person_type_links.c.person_id.in_(select(Person.id).where(Person.owner_id == owner.id)))
+    )
+    session.execute(
+        delete(person_organizations).where(
+            person_organizations.c.person_id.in_(select(Person.id).where(Person.owner_id == owner.id))
+        )
+    )
+    session.execute(
+        delete(organization_relation_types).where(
+            organization_relation_types.c.organization_id.in_(select(Organization.id).where(Organization.owner_id == owner.id)),
+        )
+    )
+    session.execute(
+        delete(organization_type_links).where(
+            organization_type_links.c.organization_id.in_(select(Organization.id).where(Organization.owner_id == owner.id)),
+        )
+    )
     # every person goes, so every author link of owner's library entries does too
     session.execute(delete(library_entry_authors).where(library_entry_authors.c.owner_id == owner.id))
     # the books are added again below, and what hangs on them goes with them (said here, as not
@@ -740,9 +925,12 @@ def import_world(session: Session, owner: User, source: Path, *, replace: bool =
     books = select(Work.id).where(Work.kind == "book")
     for model in (Read, Cover, Owning):
         session.execute(delete(model).where(model.owner_id == owner.id, model.work_id.in_(books)))
-    session.execute(delete(UserWork).where(
-        UserWork.owner_id == owner.id, UserWork.work_id.in_(select(Work.id).where(Work.kind == "book")),
-    ))
+    session.execute(
+        delete(UserWork).where(
+            UserWork.owner_id == owner.id,
+            UserWork.work_id.in_(select(Work.id).where(Work.kind == "book")),
+        )
+    )
     for entry in session.scalars(select(UserWork).where(UserWork.owner_id == owner.id, UserWork.image_id.is_not(None))):
         entry.image_id = None
     session.flush()
@@ -784,7 +972,7 @@ def import_world(session: Session, owner: User, source: Path, *, replace: bool =
     relation_types: dict[str, RelationType] = {}
 
     def relation_type(word: str) -> RelationType:
-        """ The relation type for a word of the functions field; one not in RELATION_TYPES is named after the word. """
+        """The relation type for a word of the functions field; one not in RELATION_TYPES is named after the word."""
         name, description = RELATION_TYPES.get(word, (word.replace("-", " ").capitalize(), ""))
         if name not in relation_types:
             relation_types[name] = RelationType(owner_id=owner.id, name=name, description=description)
@@ -804,7 +992,10 @@ def import_world(session: Session, owner: User, source: Path, *, replace: bool =
             name=item["name"],
             types=[organization_type(name) for name in _yaml_types(item) or types_for(item["name"], item.get("functions"))],
             relations=[relation_type(word) for word in dict.fromkeys(item.get("functions", []))],
-            **{key: item.get(key, "") for key in sorted(ORGANIZATION_COLUMNS - {"name", "type", "functions", "address", "remark"})},
+            **{
+                key: item.get(key, "")
+                for key in sorted(ORGANIZATION_COLUMNS - {"name", "type", "functions", "address", "remark"})
+            },
             **_address(item.get("address", ""), item.get("remark", ""), city.of_location(item.get("location", "")), city),
             headquarters=city.of_location(item.get("location", "")),
             details={key: _json_safe(item[key]) for key in sorted(ORGANIZATION_DETAILS) if key in item},
@@ -822,12 +1013,21 @@ def import_world(session: Session, owner: User, source: Path, *, replace: bool =
         names = _person_organizations(item)
         for name in names:
             if name not in organizations:
-                organizations[name] = Organization(owner_id=owner.id, name=name, types=[organization_type(DEFAULT_ORGANIZATION_TYPE)])
+                organizations[name] = Organization(
+                    owner_id=owner.id, name=name, types=[organization_type(DEFAULT_ORGANIZATION_TYPE)]
+                )
                 session.add(organizations[name])
         honorific, first_name, middle_name, surname = split_name(item["name"])
         person = Person(
-            owner_id=owner.id, honorific=honorific, first_name=first_name, middle_name=middle_name, surname=surname, description=item.get("description", ""),
-            organization_links=[PersonOrganization(relation_type=link_kinds["Worked at"], organization=organizations[name]) for name in names],
+            owner_id=owner.id,
+            honorific=honorific,
+            first_name=first_name,
+            middle_name=middle_name,
+            surname=surname,
+            description=item.get("description", ""),
+            organization_links=[
+                PersonOrganization(relation_type=link_kinds["Worked at"], organization=organizations[name]) for name in names
+            ],
         )
         people[item["name"]] = person
         session.add(person)
@@ -843,36 +1043,45 @@ def import_world(session: Session, owner: User, source: Path, *, replace: bool =
         return [people[name] for name in item["with"]]
 
     def performers(item: dict[str, Any]) -> list[Person]:
-        """ Who was on stage, as people: a name people.yaml does not have becomes a new person. """
+        """Who was on stage, as people: a name people.yaml does not have becomes a new person."""
         names = [name.strip() for name in item.get("performers", []) if name.strip()]
         for name in names:
             if name not in people:
                 honorific, first_name, middle_name, surname = split_name(name)
-                people[name] = Person(owner_id=owner.id, honorific=honorific, first_name=first_name, middle_name=middle_name, surname=surname, description="")
+                people[name] = Person(
+                    owner_id=owner.id,
+                    honorific=honorific,
+                    first_name=first_name,
+                    middle_name=middle_name,
+                    surname=surname,
+                    description="",
+                )
                 session.add(people[name])
         return [people[name] for name in dict.fromkeys(names)]
 
     place = Places(session, owner, city)
     for item in concert_items:
-        session.add(Concert(
-            owner_id=owner.id,
-            name=item["name"],
-            performers=performers(item),
-            event=item.get("event", ""),
-            genre=item.get("genre", ""),
-            place=(at := place(item.get("venue", ""), item.get("city", ""), item.get("country", ""))),
-            tickets=item.get("tickets"),
-            broadcast=bool(item.get("broadcast", False)),
-            review=item.get("review", ""),
-            # what is known of the place but not on it (a shared place has no remark): the concert says it
-            remark="\n".join(filter(None, (item.get("remark", ""), place.notes.get(at) if at else ""))),
-            image=image(image_dir / item["image"], required=True) if "image" in item else None,
-            image_source=item.get("image_source", ""),
-            image_license=item.get("image_license", ""),
-            image_author=item.get("image_author", ""),
-            people=with_people(item),
-            **_dates(item),
-        ))
+        session.add(
+            Concert(
+                owner_id=owner.id,
+                name=item["name"],
+                performers=performers(item),
+                event=item.get("event", ""),
+                genre=item.get("genre", ""),
+                place=(at := place(item.get("venue", ""), item.get("city", ""), item.get("country", ""))),
+                tickets=item.get("tickets"),
+                broadcast=bool(item.get("broadcast", False)),
+                review=item.get("review", ""),
+                # what is known of the place but not on it (a shared place has no remark): the concert says it
+                remark="\n".join(filter(None, (item.get("remark", ""), place.notes.get(at) if at else ""))),
+                image=image(image_dir / item["image"], required=True) if "image" in item else None,
+                image_source=item.get("image_source", ""),
+                image_license=item.get("image_license", ""),
+                image_author=item.get("image_author", ""),
+                people=with_people(item),
+                **_dates(item),
+            )
+        )
 
     # a museum is a shared place of the kind Museum, one whatever the times it was visited: found
     # again by its name and city, or made with the city, website and photo of its first (lowest
@@ -896,67 +1105,124 @@ def import_world(session: Session, owner: User, source: Path, *, replace: bool =
                 found.kinds.append(museum_kind)
             museums[item["name"]] = found
     for item in museum_items:
-        session.add(Visit(
-            owner_id=owner.id,
-            place=museums[item["name"]],
-            type=museum_visit,
-            rating=item.get("rating"),
-            review=item.get("review", ""),
-            remark=item.get("remark", ""),
-            tickets=item.get("tickets"),
-            people=with_people(item),
-            **_dates(item),
-        ))
+        session.add(
+            Visit(
+                owner_id=owner.id,
+                place=museums[item["name"]],
+                type=museum_visit,
+                rating=item.get("rating"),
+                review=item.get("review", ""),
+                remark=item.get("remark", ""),
+                tickets=item.get("tickets"),
+                people=with_people(item),
+                **_dates(item),
+            )
+        )
     session.flush()
     courses = import_audio_courses(session, owner, source)
     # the site no longer keeps them (My World does): a source without them has none to import
     has_audio_books = any((source / "data" / "yaml" / name).exists() for name in AUDIO_BOOK_FILES)
-    audio_books = import_audio_books(session, owner, source) if has_audio_books else {"audio books added": 0, "images": 0, "devices added": 0}
-    podcasts = import_podcasts(session, owner, source) if _podcasts_path(source).exists() else {"podcasts added": 0, "podcast episodes added": 0, "covers added": 0, "devices added": 0}
+    audio_books = (
+        import_audio_books(session, owner, source)
+        if has_audio_books
+        else {"audio books added": 0, "images": 0, "devices added": 0}
+    )
+    podcasts = (
+        import_podcasts(session, owner, source)
+        if _podcasts_path(source).exists()
+        else {"podcasts added": 0, "podcast episodes added": 0, "covers added": 0, "devices added": 0}
+    )
     # the site no longer keeps them either: a source without one imports none of it
     has_videos = (source / "data" / "yaml" / "video_youtube.yaml").exists()
     videos = import_youtube(session, owner, source) if has_videos else {"YouTube videos": 0, "devices added": 0}
     history = import_youtube_history(session, owner, source) if _history_path(source).exists() else {"YouTube videos added": 0}
-    films = import_films(session, owner, source) if _films_path(source).exists() else {"films added": 0, "film watches added": 0, "posters added": 0, "devices added": 0}
+    films = (
+        import_films(session, owner, source)
+        if _films_path(source).exists()
+        else {"films added": 0, "film watches added": 0, "posters added": 0, "devices added": 0}
+    )
     books = import_books(session, owner, source)
-    certifications = import_certifications(session, owner, source) if _certifications_path(source).exists() else {"certifications added": 0}
-    courses_taken = import_courses(session, owner, source) if _yaml_path(source, "courses").exists() else {"courses added": 0, "lecturers added": 0}
+    certifications = (
+        import_certifications(session, owner, source) if _certifications_path(source).exists() else {"certifications added": 0}
+    )
+    courses_taken = (
+        import_courses(session, owner, source)
+        if _yaml_path(source, "courses").exists()
+        else {"courses added": 0, "lecturers added": 0}
+    )
     career = {
-        what: CAREER[what](session, owner, source) if _yaml_path(source, what.replace(" ", "_")).exists() else {f"{what} added": 0}
+        what: CAREER[what](session, owner, source)
+        if _yaml_path(source, what.replace(" ", "_")).exists()
+        else {f"{what} added": 0}
         for what in CAREER
     }
-    loans = import_loans(session, owner, source) if _yaml_path(source, "books_loans").exists() else {"loans added": 0, "people added": 0}
+    loans = (
+        import_loans(session, owner, source)
+        if _yaml_path(source, "books_loans").exists()
+        else {"loans added": 0, "people added": 0}
+    )
     websites = import_websites(session, owner, source) if _yaml_path(source, "study_sites").exists() else {"websites added": 0}
     outings = {
-        what: OUTINGS[what](session, owner, source) if _yaml_path(source, file).exists() else {f"{what} added": 0, "lecturers added": 0}
+        what: OUTINGS[what](session, owner, source)
+        if _yaml_path(source, file).exists()
+        else {f"{what} added": 0, "lecturers added": 0}
         for what, file in OUTING_FILES.items()
     }
     typed = give_types(session, owner)
     return {
-        "people": len(people) + courses["lecturers added"] + books["authors added"] + sum(o.get("lecturers added", 0) for o in outings.values()) + courses_taken["lecturers added"] + loans["people added"], "organizations": len(organizations) + sum(c.get("organizations added", 0) for c in career.values()), "organization types": len(types),
-        "relation types": len(relation_types), "person types": len(PERSON_TYPES), "people with a profession": typed["people given a profession"], "people related to the user": typed["people given a relation"],
-        "concerts": len(concert_items), "places": place.added, "museums": len(museums), "museum visits": len(museum_items), "audio courses": courses["audio courses"],
+        "people": len(people)
+        + courses["lecturers added"]
+        + books["authors added"]
+        + sum(o.get("lecturers added", 0) for o in outings.values())
+        + courses_taken["lecturers added"]
+        + loans["people added"],
+        "organizations": len(organizations) + sum(c.get("organizations added", 0) for c in career.values()),
+        "organization types": len(types),
+        "relation types": len(relation_types),
+        "person types": len(PERSON_TYPES),
+        "people with a profession": typed["people given a profession"],
+        "people related to the user": typed["people given a relation"],
+        "concerts": len(concert_items),
+        "places": place.added,
+        "museums": len(museums),
+        "museum visits": len(museum_items),
+        "audio courses": courses["audio courses"],
         "audio books": audio_books["audio books added"],
-        "podcasts": podcasts["podcasts added"], "podcast episodes": podcasts["podcast episodes added"],
-        "films": films["films added"], "film watches": films["film watches added"],
+        "podcasts": podcasts["podcasts added"],
+        "podcast episodes": podcasts["podcast episodes added"],
+        "films": films["films added"],
+        "film watches": films["film watches added"],
         "certifications": certifications["certifications added"],
         **{what: career[what][f"{what} added"] for what in CAREER},
-        "courses": courses_taken["courses added"], "loans": loans["loans added"], "websites": websites["websites added"],
+        "courses": courses_taken["courses added"],
+        "loans": loans["loans added"],
+        "websites": websites["websites added"],
         **{what: outings[what][f"{what} added"] for what in OUTING_FILES},
-        "YouTube videos": videos["YouTube videos"] + history["YouTube videos added"], "devices": courses["devices added"] + audio_books["devices added"] + podcasts["devices added"] + films["devices added"] + videos["devices added"],
-        "books": books["books"], "images": len(images) + courses["images"] + audio_books["images"] + podcasts["covers added"] + films["posters added"] + books["covers"],
+        "YouTube videos": videos["YouTube videos"] + history["YouTube videos added"],
+        "devices": courses["devices added"]
+        + audio_books["devices added"]
+        + podcasts["devices added"]
+        + films["devices added"]
+        + videos["devices added"],
+        "books": books["books"],
+        "images": len(images)
+        + courses["images"]
+        + audio_books["images"]
+        + podcasts["covers added"]
+        + films["posters added"]
+        + books["covers"],
     }
 
 
 def _stamp(item: dict[str, Any], key: str) -> dt.datetime | None:
-    """ A UTC timestamp field of the YAML, as the naive UTC the columns keep. """
+    """A UTC timestamp field of the YAML, as the naive UTC the columns keep."""
     if key not in item:
         return None
     return dt.datetime.fromisoformat(str(item[key])).astimezone(dt.UTC).replace(tzinfo=None)
 
 
 def _course_cover(item: dict[str, Any]) -> str:
-    """ The file name of a course's cover, by the ids veltzer.github.io names it with. """
+    """The file name of a course's cover, by the ids veltzer.github.io names it with."""
     if "great_courses_id" in item:
         return f"audiocourse-gc-{item['great_courses_id']}.jpg"
     if "audible_asin" in item:
@@ -988,7 +1254,16 @@ def import_audio_courses(session: Session, owner: User, source: Path) -> dict[st
             raise WorldImportError(f"audio_courses.yaml: {len(found)} people are called {name!r}; make the names differ first")
         if not found:
             honorific, first_name, middle_name, surname = split_name(name)
-            found = [Person(owner_id=owner.id, honorific=honorific, first_name=first_name, middle_name=middle_name, surname=surname, description="")]
+            found = [
+                Person(
+                    owner_id=owner.id,
+                    honorific=honorific,
+                    first_name=first_name,
+                    middle_name=middle_name,
+                    surname=surname,
+                    description="",
+                )
+            ]
             session.add(found[0])
             by_name[naming.key(name)] = found
             added += 1
@@ -1017,28 +1292,27 @@ def import_audio_courses(session: Session, owner: User, source: Path) -> dict[st
             session.add(cover)
             stored[path.name] = cover
             images += 1
-        session.add(AudioCourse(
-            owner_id=owner.id,
-            name=item["name"],
-            lecturers=[lecturer(name) for name in names],
-            rating=item.get("rating"),
-            review=item.get("review", ""),
-            device=device(item.get("device", "")),
-            listened_at=item.get("location", ""),
-            started_utcz=_stamp(item, "date_started_utcz"),
-            ended_utcz=_stamp(item, "date_ended_utcz"),
-            progress=str(item.get("progress", "")),
-            great_courses_id=item.get("great_courses_id"),
-            great_courses_slug=item.get("great_courses_slug", ""),
-            audible_asin=item.get("audible_asin", ""),
-            image=cover,
-            **_dates(item),
-        ))
+        session.add(
+            AudioCourse(
+                owner_id=owner.id,
+                name=item["name"],
+                lecturers=[lecturer(name) for name in names],
+                rating=item.get("rating"),
+                review=item.get("review", ""),
+                device=device(item.get("device", "")),
+                listened_at=item.get("location", ""),
+                started_utcz=_stamp(item, "date_started_utcz"),
+                ended_utcz=_stamp(item, "date_ended_utcz"),
+                progress=str(item.get("progress", "")),
+                great_courses_id=item.get("great_courses_id"),
+                great_courses_slug=item.get("great_courses_slug", ""),
+                audible_asin=item.get("audible_asin", ""),
+                image=cover,
+                **_dates(item),
+            )
+        )
     session.flush()
     return {"audio courses": len(items), "lecturers added": added, "devices added": device.added, "images": images}
-
-
-
 
 
 AUDIO_BOOK_FILES = ("audible.yaml", "audio_books.yaml")
@@ -1053,7 +1327,9 @@ def import_audio_books(session: Session, owner: User, source: Path) -> dict[str,
     """
     yaml_dir = source / "data" / "yaml"
     if not any((yaml_dir / name).exists() for name in AUDIO_BOOK_FILES):
-        raise WorldImportError(f"{yaml_dir}: neither {' nor '.join(AUDIO_BOOK_FILES)} is there (veltzer.github.io no longer keeps them; its git history does)")
+        raise WorldImportError(
+            f"{yaml_dir}: neither {' nor '.join(AUDIO_BOOK_FILES)} is there (veltzer.github.io no longer keeps them; its git history does)"
+        )
     counts = {"audio books added": 0, "audio books refreshed": 0, "images": 0, "devices added": 0}
     for name, part in (("audible.yaml", _import_audible), ("audio_books.yaml", _import_heard)):
         if (yaml_dir / name).exists():
@@ -1097,16 +1373,18 @@ def _import_heard(session: Session, owner: User, path: Path, source: Path) -> di
         if version.id in listened:
             continue
         dates = _dates(item)
-        session.add(AudioBookListen(
-            owner_id=owner.id,
-            version=version,
-            finished=any(dates.get(key) for key in ("date_utcz", "date_ymd", "date_my", "date_y")),
-            started_utcz=_stamp(item, "date_started_utcz"),
-            progress=str(item.get("progress", "")),
-            listened_at=str(item.get("location", "")),
-            device=device(str(item.get("device", ""))),
-            **dates,
-        ))
+        session.add(
+            AudioBookListen(
+                owner_id=owner.id,
+                version=version,
+                finished=any(dates.get(key) for key in ("date_utcz", "date_ymd", "date_my", "date_y")),
+                started_utcz=_stamp(item, "date_started_utcz"),
+                progress=str(item.get("progress", "")),
+                listened_at=str(item.get("location", "")),
+                device=device(str(item.get("device", ""))),
+                **dates,
+            )
+        )
         listened.add(version.id)
         if book.id not in heard:
             session.add(AudioBookHeard(owner_id=owner.id, book=book))
@@ -1144,7 +1422,7 @@ def _check_fields(path: Path, what: str, item: dict[str, Any], fields: set[str])
 
 
 def _english_first(alternatives: list[dict[str, Any]]) -> dict[str, Any]:
-    """ Of a name given in several languages, the English one, or else the first. """
+    """Of a name given in several languages, the English one, or else the first."""
     return next((a for a in alternatives if a["language"] == "english"), alternatives[0])
 
 
@@ -1154,13 +1432,24 @@ def _language(code: str) -> str:
 
 # books_read.yaml's languages as the app's (LANGUAGES); "unknown" is none
 YAML_LANGUAGES = {
-    "english": "en", "hebrew": "he", "arabic": "ar", "yiddish": "yi", "french": "fr", "german": "de", "spanish": "es",
-    "italian": "it", "portuguese": "pt", "russian": "ru", "czech": "cs", "greek": "el", "unknown": "",
+    "english": "en",
+    "hebrew": "he",
+    "arabic": "ar",
+    "yiddish": "yi",
+    "french": "fr",
+    "german": "de",
+    "spanish": "es",
+    "italian": "it",
+    "portuguese": "pt",
+    "russian": "ru",
+    "czech": "cs",
+    "greek": "el",
+    "unknown": "",
 }
 
 
 def _language_code(language: str) -> str:
-    """ The app's language code for a language of books_read.yaml ("hebrew" is "he"). """
+    """The app's language code for a language of books_read.yaml ("hebrew" is "he")."""
     if language not in YAML_LANGUAGES:
         raise WorldImportError(f"books_read.yaml: unknown language {language!r}")
     return YAML_LANGUAGES[language]
@@ -1180,22 +1469,22 @@ def _named_parts(item: dict[str, Any], title: str) -> list[str]:
 
 
 def _strip_parts(notes: str, parts: list[str]) -> str:
-    """ notes ("A. B. C", as _book_notes joins them) without the sentences that are exactly one of parts. """
+    """notes ("A. B. C", as _book_notes joins them) without the sentences that are exactly one of parts."""
     for sentence in parts:
         part = sentence.rstrip(".")
         if notes == part:
             notes = ""
         elif notes.startswith(f"{part}. "):
-            notes = notes[len(part) + 2:]
+            notes = notes[len(part) + 2 :]
         elif f". {part}. " in notes:
             notes = notes.replace(f". {part}. ", ". ", 1)
         elif notes.endswith(f". {part}"):
-            notes = notes[:-len(part) - 2]
+            notes = notes[: -len(part) - 2]
     return notes
 
 
 def _reading_day(reading: dict[str, Any]) -> dt.date | None:
-    """ The day a reading ended, where the reader was (its timezone). """
+    """The day a reading ended, where the reader was (its timezone)."""
     if reading.get("undated"):
         return None
     stamp = dt.datetime.fromisoformat(str(reading["date"]))
@@ -1203,7 +1492,7 @@ def _reading_day(reading: dict[str, Any]) -> dt.date | None:
 
 
 def _book_notes(item: dict[str, Any]) -> str:
-    """ What a library entry has no field for, in a few sentences (what the user thought of it is its review). """
+    """What a library entry has no field for, in a few sentences (what the user thought of it is its review)."""
     parts = []
     readings = item["readings"]
     if len(readings) > 1 or any(r["language"] != item["language"] for r in readings):
@@ -1223,7 +1512,7 @@ def _book_notes(item: dict[str, Any]) -> str:
 
 
 def _book_items(source: Path) -> list[dict[str, Any]]:
-    """ books_read.yaml, every level checked for fields this import does not know, with text_books.yaml's ratings in. """
+    """books_read.yaml, every level checked for fields this import does not know, with text_books.yaml's ratings in."""
     path = source / "data" / "yaml" / "books_read.yaml"
     with path.open(encoding="UTF8") as fp:
         items: list[dict[str, Any]] = yaml.safe_load(fp)["items"]
@@ -1269,18 +1558,30 @@ def import_books(session: Session, owner: User, source: Path) -> dict[str, int]:
     person_types, _ = _starting_types(session, owner, PersonType, {"Book Author": PERSON_TYPES["Book Author"]})
     book_author = person_types["Book Author"]
     by_name: dict[str, list[Person]] = {}
-    for person in session.scalars(select(Person).where(Person.owner_id == owner.id).options(selectinload(Person.types), selectinload(Person.names))):
+    for person in session.scalars(
+        select(Person).where(Person.owner_id == owner.id).options(selectinload(Person.types), selectinload(Person.names))
+    ):
         by_name.setdefault(naming.key(person.name), []).append(person)
 
     def author(name: str) -> Person:
-        """ owner's person called name, made a Book Author; a new one when there is none. """
+        """owner's person called name, made a Book Author; a new one when there is none."""
         nonlocal people_added, typed
         found = by_name.get(naming.key(name), [])
         if len(found) > 1:
             raise WorldImportError(f"books_read.yaml: {len(found)} people are called {name!r}; make the names differ first")
         if not found:
             honorific, first_name, middle_name, surname = split_name(name)
-            found = [Person(owner_id=owner.id, honorific=honorific, first_name=first_name, middle_name=middle_name, surname=surname, description="", types=[])]
+            found = [
+                Person(
+                    owner_id=owner.id,
+                    honorific=honorific,
+                    first_name=first_name,
+                    middle_name=middle_name,
+                    surname=surname,
+                    description="",
+                    types=[],
+                )
+            ]
             session.add(found[0])
             by_name[naming.key(name)] = found
             people_added += 1
@@ -1290,7 +1591,7 @@ def import_books(session: Session, owner: User, source: Path) -> dict[str, int]:
         return found[0]
 
     def book_cover(goodreads_id: str, simania_id: str) -> Image | None:
-        """ The book's cover, stored once per owner; None when veltzer.github.io has none (a few books). """
+        """The book's cover, stored once per owner; None when veltzer.github.io has none (a few books)."""
         nonlocal images
         name = f"book-goodreads-{goodreads_id}.jpg" if goodreads_id else f"book-simania-{simania_id}.jpg" if simania_id else ""
         path = image_dir / name
@@ -1310,13 +1611,18 @@ def import_books(session: Session, owner: User, source: Path) -> dict[str, int]:
         return cover
 
     def other_names(item: dict[str, Any], authors: list[Person]) -> None:
-        """ Each author's names in other languages than the one they go by, where the person has none in that language. """
+        """Each author's names in other languages than the one they go by, where the person has none in that language."""
         nonlocal named
         for alternatives, person in zip(item["authors"], authors, strict=True):
             shown = _english_first(alternatives)
             for other in alternatives:
                 language = _language_code(other["language"])
-                if other is shown or not language or language == DEFAULT_LANGUAGE or any(n.language == language for n in person.names):
+                if (
+                    other is shown
+                    or not language
+                    or language == DEFAULT_LANGUAGE
+                    or any(n.language == language for n in person.names)
+                ):
                     continue
                 in_language = PersonName(language=language, name="")
                 in_language.set_whole(other["name"])
@@ -1324,7 +1630,7 @@ def import_books(session: Session, owner: User, source: Path) -> dict[str, int]:
                 named += 1
 
     def other_titles(item: dict[str, Any], work: Work, main: dict[str, Any]) -> None:
-        """ The book's titles in other languages than its main one, added to its work in the languages it has none in (one title per language). """
+        """The book's titles in other languages than its main one, added to its work in the languages it has none in (one title per language)."""
         nonlocal titled
         have = {work.title_language, *(t.language for t in work.titles)}
         for name in item["names"]:
@@ -1336,7 +1642,7 @@ def import_books(session: Session, owner: User, source: Path) -> dict[str, int]:
             titled += 1
 
     def read_in(item: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
-        """ The reading an entry is of (the latest dated, else the last listed), and the language it was in. """
+        """The reading an entry is of (the latest dated, else the last listed), and the language it was in."""
         readings = item["readings"]
         dated = sorted((r for r in readings if not r.get("undated")), key=lambda r: str(r["date"]))
         main = dated[-1] if dated else readings[-1] if readings else None
@@ -1357,7 +1663,15 @@ def import_books(session: Session, owner: User, source: Path) -> dict[str, int]:
             if reading is main and rating is None and item.get("text_rating") is not None:
                 rating = item["text_rating"]
                 review = ". ".join(part for part in (item.get("text_review", ""), review) if part)
-            reads.append(Read(read_on=_reading_day(reading), language=_language_code(reading["language"]) or None, status="done", rating=rating, review=review))
+            reads.append(
+                Read(
+                    read_on=_reading_day(reading),
+                    language=_language_code(reading["language"]) or None,
+                    status="done",
+                    rating=rating,
+                    review=review,
+                )
+            )
         return reads or [Read(status="wishlist", review="")]
 
     by_code = languages.known(session)
@@ -1374,13 +1688,28 @@ def import_books(session: Session, owner: User, source: Path) -> dict[str, int]:
         work = None
         for column, value in ((Work.goodreads_id, goodreads_id), (Work.simania_id, simania_id)):
             if work is None and value:
-                work = session.scalars(select(Work).where(Work.owner_id == owner.id, Work.kind == "book", column == str(value))).first()
+                work = session.scalars(
+                    select(Work).where(Work.owner_id == owner.id, Work.kind == "book", column == str(value))
+                ).first()
         if work is None:
-            work = session.scalars(select(Work).where(
-                Work.owner_id == owner.id, Work.kind == "book", Work.title == title, Work.creator == creator, Work.year.is_(None),
-            )).one_or_none()
+            work = session.scalars(
+                select(Work).where(
+                    Work.owner_id == owner.id,
+                    Work.kind == "book",
+                    Work.title == title,
+                    Work.creator == creator,
+                    Work.year.is_(None),
+                )
+            ).one_or_none()
         if work is None:
-            work = Work(owner_id=owner.id, kind="book", title=title, creator=creator, year=None, title_language=_language_code(main_name["language"]) or languages.language_of(by_code, title) or DEFAULT_LANGUAGE)
+            work = Work(
+                owner_id=owner.id,
+                kind="book",
+                title=title,
+                creator=creator,
+                year=None,
+                title_language=_language_code(main_name["language"]) or languages.language_of(by_code, title) or DEFAULT_LANGUAGE,
+            )
             session.add(work)
         # the author and the catalog ids are only filled in, never overwritten
         work.creator = work.creator or creator
@@ -1417,25 +1746,38 @@ def import_books(session: Session, owner: User, source: Path) -> dict[str, int]:
                 other_names(item, [linked[naming.key(name)] for name in names])
             continue
         cover = book_cover(goodreads_id, simania_id)
-        session.add(UserWork(
-            owner_id=owner.id,
-            work_id=work.id,
-            notes=_book_notes(item),
-            image_id=cover.id if cover else None,
-            reads=reads_of(item),
-            owned=[language for language in dict.fromkeys(_language_code(o["language"]) for o in item.get("ownings", [])) if language],
-            authors=(authors := [author(name) for name in names]),
-        ))
+        session.add(
+            UserWork(
+                owner_id=owner.id,
+                work_id=work.id,
+                notes=_book_notes(item),
+                image_id=cover.id if cover else None,
+                reads=reads_of(item),
+                owned=[
+                    language
+                    for language in dict.fromkeys(_language_code(o["language"]) for o in item.get("ownings", []))
+                    if language
+                ],
+                authors=(authors := [author(name) for name in names]),
+            )
+        )
         other_names(item, authors)
         added += 1
         uncovered += cover is None
     session.flush()
     return {
-        "books": added, "books there already": skipped, "covers": images,
-        "covers given to books there already": covered, "books with no cover": uncovered,
-        "authors added": people_added, "people made book authors": typed, "authors given to books there already": credited,
-        "titles in other languages": titled, "author names in other languages": named,
-        "languages given to books there already": localized, "notes tidied": tidied,
+        "books": added,
+        "books there already": skipped,
+        "covers": images,
+        "covers given to books there already": covered,
+        "books with no cover": uncovered,
+        "authors added": people_added,
+        "people made book authors": typed,
+        "authors given to books there already": credited,
+        "titles in other languages": titled,
+        "author names in other languages": named,
+        "languages given to books there already": localized,
+        "notes tidied": tidied,
     }
 
 
@@ -1447,7 +1789,7 @@ def _podcasts_path(source: Path) -> Path:
 
 
 def _published(value: str, where: str) -> dt.datetime:
-    """ A feed's pubDate ("Wed, 28 Oct 2020 13:00:00 -0000"), as the naive UTC the columns keep. """
+    """A feed's pubDate ("Wed, 28 Oct 2020 13:00:00 -0000"), as the naive UTC the columns keep."""
     try:
         stamp = email.utils.parsedate_to_datetime(value)
     except (TypeError, ValueError) as e:
@@ -1472,9 +1814,22 @@ def import_podcasts(session: Session, owner: User, source: Path) -> dict[str, in
         raise WorldImportError(f"{path} is not there ({NOT_KEPT})")
     items = _items(source, "podcasts", PODCAST_FIELDS)
     image_dir = source / "static" / "images"
-    have = {p.name: p for p in session.scalars(select(Podcast).options(selectinload(Podcast.heard), selectinload(Podcast.episodes).selectinload(PodcastEpisode.heard)))}
+    have = {
+        p.name: p
+        for p in session.scalars(
+            select(Podcast).options(
+                selectinload(Podcast.heard), selectinload(Podcast.episodes).selectinload(PodcastEpisode.heard)
+            )
+        )
+    }
     device = Devices(session, owner)
-    counts = {"podcasts added": 0, "podcast episodes added": 0, "covers added": 0, "podcasts heard added": 0, "episodes heard added": 0}
+    counts = {
+        "podcasts added": 0,
+        "podcast episodes added": 0,
+        "covers added": 0,
+        "podcasts heard added": 0,
+        "episodes heard added": 0,
+    }
     for item in items:
         name = str(item["name"]).strip()
         podcast = have.get(name)
@@ -1519,12 +1874,14 @@ def import_podcasts(session: Session, owner: User, source: Path) -> dict[str, in
                 counts["podcast episodes added"] += 1
             if any(heard.owner_id == owner.id for heard in episode.heard):
                 continue
-            episode.heard.append(EpisodeHeard(
-                owner_id=owner.id,
-                listened_at=str(chapter.get("location", "")),
-                device=device(str(chapter.get("device", ""))),
-                **_dates({**chapter, "name": chapter.get("title")}),
-            ))
+            episode.heard.append(
+                EpisodeHeard(
+                    owner_id=owner.id,
+                    listened_at=str(chapter.get("location", "")),
+                    device=device(str(chapter.get("device", ""))),
+                    **_dates({**chapter, "name": chapter.get("title")}),
+                )
+            )
             counts["episodes heard added"] += 1
     session.flush()
     return {**counts, "devices added": device.added}
@@ -1552,14 +1909,22 @@ def import_certifications(session: Session, owner: User, source: Path) -> dict[s
             continue
         name = issuer_names.get(item["organization"])
         if name is None or name not in organizations:
-            raise WorldImportError(f"certification {item['name']!r}: its issuer, organization {item['organization']}, is not one of the account's organizations")
+            raise WorldImportError(
+                f"certification {item['name']!r}: its issuer, organization {item['organization']}, is not one of the account's organizations"
+            )
         kind = item.get("kind", "")
         if kind and kind not in CERTIFICATION_KINDS:
             raise WorldImportError(f"certification {item['name']!r}: kind {kind!r} is not one of {CERTIFICATION_KINDS}")
-        session.add(Certification(
-            owner_id=owner.id, name=item["name"], organization=organizations[name], kind=kind, remark=item.get("remark", ""),
-            date_ymd=dt.date.fromisoformat(str(item["date"])) if "date" in item else None,
-        ))
+        session.add(
+            Certification(
+                owner_id=owner.id,
+                name=item["name"],
+                organization=organizations[name],
+                kind=kind,
+                remark=item.get("remark", ""),
+                date_ymd=dt.date.fromisoformat(str(item["date"])) if "date" in item else None,
+            )
+        )
         have.add(item["name"])
         added += 1
     session.flush()
@@ -1602,7 +1967,14 @@ class _Company:
         found = self._one(name)
         if found is None:
             honorific, first_name, middle_name, surname = split_name(name)
-            found = Person(owner_id=self.owner.id, honorific=honorific, first_name=first_name, middle_name=middle_name, surname=surname, description="")
+            found = Person(
+                owner_id=self.owner.id,
+                honorific=honorific,
+                first_name=first_name,
+                middle_name=middle_name,
+                surname=surname,
+                description="",
+            )
             self.session.add(found)
             self.by_name[naming.key(name)] = [found]
             self.added += 1
@@ -1610,7 +1982,7 @@ class _Company:
 
 
 def _date_key(row: Trip | Lecture | Rally) -> tuple[Any, ...]:
-    """ A row's date as the columns keep it, to find a row again by its name and date. """
+    """A row's date as the columns keep it, to find a row again by its name and date."""
     return (row.date_utcz, row.date_ymd, row.date_my or "", row.date_y)
 
 
@@ -1638,7 +2010,11 @@ def import_courses(session: Session, owner: User, source: Path) -> dict[str, int
         if not name:
             return None
         if name not in organizations:
-            kind = session.scalars(select(OrganizationType).where(OrganizationType.owner_id == owner.id, OrganizationType.name == DEFAULT_ORGANIZATION_TYPE)).first()
+            kind = session.scalars(
+                select(OrganizationType).where(
+                    OrganizationType.owner_id == owner.id, OrganizationType.name == DEFAULT_ORGANIZATION_TYPE
+                )
+            ).first()
             organizations[name] = Organization(owner_id=owner.id, name=name, types=[kind] if kind else [])
             session.add(organizations[name])
             organizations_added += 1
@@ -1647,10 +2023,17 @@ def import_courses(session: Session, owner: User, source: Path) -> dict[str, int
     for item in items:
         if item["name"] in have:
             continue
-        session.add(Course(
-            owner_id=owner.id, name=item["name"], provider=organization(item.get("provider", "")), school=organization(item.get("school", "")),
-            lecturers=[company.named_or_new(name) for name in dict.fromkeys(item.get("lecturers") or [])], remark=item.get("remark", ""), **_dates(item),
-        ))
+        session.add(
+            Course(
+                owner_id=owner.id,
+                name=item["name"],
+                provider=organization(item.get("provider", "")),
+                school=organization(item.get("school", "")),
+                lecturers=[company.named_or_new(name) for name in dict.fromkeys(item.get("lecturers") or [])],
+                remark=item.get("remark", ""),
+                **_dates(item),
+            )
+        )
         have.add(item["name"])
         added += 1
     session.flush()
@@ -1658,7 +2041,7 @@ def import_courses(session: Session, owner: User, source: Path) -> dict[str, int
 
 
 class _Organizations:
-    """ The account's organizations by name, for the rows of a CV: one not there is added, a Company, related to the user as asked. """
+    """The account's organizations by name, for the rows of a CV: one not there is added, a Company, related to the user as asked."""
 
     def __init__(self, session: Session, owner: User) -> None:
         self.session, self.owner = session, owner
@@ -1669,16 +2052,26 @@ class _Organizations:
         if not name:
             return None
         if name not in self.by_name:
-            kind = self.session.scalars(select(OrganizationType).where(
-                OrganizationType.owner_id == self.owner.id, OrganizationType.name == DEFAULT_ORGANIZATION_TYPE,
-            )).first()
-            self.by_name[name] = Organization(owner_id=self.owner.id, name=name, types=[kind] if kind else [], relations=[self._relation(*relation)] if relation else [])
+            kind = self.session.scalars(
+                select(OrganizationType).where(
+                    OrganizationType.owner_id == self.owner.id,
+                    OrganizationType.name == DEFAULT_ORGANIZATION_TYPE,
+                )
+            ).first()
+            self.by_name[name] = Organization(
+                owner_id=self.owner.id,
+                name=name,
+                types=[kind] if kind else [],
+                relations=[self._relation(*relation)] if relation else [],
+            )
             self.session.add(self.by_name[name])
             self.added += 1
         return self.by_name[name]
 
     def _relation(self, name: str, description: str) -> RelationType:
-        found = self.session.scalars(select(RelationType).where(RelationType.owner_id == self.owner.id, RelationType.name == name)).first()
+        found = self.session.scalars(
+            select(RelationType).where(RelationType.owner_id == self.owner.id, RelationType.name == name)
+        ).first()
         if found is None:
             found = RelationType(owner_id=self.owner.id, name=name, description=description)
             self.session.add(found)
@@ -1687,7 +2080,7 @@ class _Organizations:
 
 
 def _period(item: dict[str, Any], what: str) -> dict[str, str]:
-    """ An item's started and ended, each YYYY, YYYY-MM or YYYY-MM-DD (a bare year in the YAML is a number), or "". """
+    """An item's started and ended, each YYYY, YYYY-MM or YYYY-MM-DD (a bare year in the YAML is a number), or ""."""
     out = {key: str(item.get(key) or "") for key in ("started", "ended")}
     for key, value in out.items():
         if value and not is_point(value):
@@ -1704,7 +2097,10 @@ def import_jobs(session: Session, owner: User, source: Path) -> dict[str, int]:
     """
     items = _items(source, "jobs", JOB_FIELDS)
     organizations = _Organizations(session, owner)
-    have = {(job.title, job.organization.name if job.organization else "", job.started) for job in session.scalars(select(Job).where(Job.owner_id == owner.id))}
+    have = {
+        (job.title, job.organization.name if job.organization else "", job.started)
+        for job in session.scalars(select(Job).where(Job.owner_id == owner.id))
+    }
     added = 0
     for item in items:
         title, name, kind = item.get("title", ""), item.get("organization", ""), item.get("kind", "")
@@ -1716,10 +2112,18 @@ def import_jobs(session: Session, owner: User, source: Path) -> dict[str, int]:
         period = _period(item, what)
         if (title, name, period["started"]) in have:
             continue
-        session.add(Job(
-            owner_id=owner.id, title=title, organization=organizations.named_or_new(name, WORKED_THERE if kind == "employment" else None), kind=kind,
-            location=item.get("location", ""), description=item.get("description", ""), remark=item.get("remark", ""), **period,
-        ))
+        session.add(
+            Job(
+                owner_id=owner.id,
+                title=title,
+                organization=organizations.named_or_new(name, WORKED_THERE if kind == "employment" else None),
+                kind=kind,
+                location=item.get("location", ""),
+                description=item.get("description", ""),
+                remark=item.get("remark", ""),
+                **period,
+            )
+        )
         have.add((title, name, period["started"]))
         added += 1
     session.flush()
@@ -1735,17 +2139,26 @@ def import_degrees(session: Session, owner: User, source: Path) -> dict[str, int
     """
     items = _items(source, "degrees", DEGREE_FIELDS)
     organizations = _Organizations(session, owner)
-    have = {(degree.name, degree.organization.name if degree.organization else "") for degree in session.scalars(select(Degree).where(Degree.owner_id == owner.id))}
+    have = {
+        (degree.name, degree.organization.name if degree.organization else "")
+        for degree in session.scalars(select(Degree).where(Degree.owner_id == owner.id))
+    }
     added = 0
     for item in items:
         key = (item["name"], item.get("organization", ""))
         period = _period(item, f"degree {item['name']!r}")
         if key in have:
             continue
-        session.add(Degree(
-            owner_id=owner.id, name=item["name"], field=item.get("field", ""), organization=organizations.named_or_new(key[1], RELATION_TYPES["education"]),
-            remark=item.get("remark", ""), **period,
-        ))
+        session.add(
+            Degree(
+                owner_id=owner.id,
+                name=item["name"],
+                field=item.get("field", ""),
+                organization=organizations.named_or_new(key[1], RELATION_TYPES["education"]),
+                remark=item.get("remark", ""),
+                **period,
+            )
+        )
         have.add(key)
         added += 1
     session.flush()
@@ -1778,7 +2191,7 @@ def import_spoken_languages(session: Session, owner: User, source: Path) -> dict
 
 
 def import_skills(session: Session, owner: User, source: Path) -> dict[str, int]:
-    """ Add the skills of skills.yaml that owner does not have yet (found again by name). Safe to run again. Does not commit. """
+    """Add the skills of skills.yaml that owner does not have yet (found again by name). Safe to run again. Does not commit."""
     items = _items(source, "skills", SKILL_FIELDS)
     have = set(session.scalars(select(Skill.name).where(Skill.owner_id == owner.id)))
     added = 0
@@ -1817,10 +2230,16 @@ def import_loans(session: Session, owner: User, source: Path) -> dict[str, int]:
         key = (item["what"], person.id if person else None)
         if key in have:
             continue
-        session.add(Loan(
-            owner_id=owner.id, name=item["what"], person=person, returned=bool(item.get("returned", False)), remark=item.get("remark", ""),
-            **_dates({**item, "name": item["what"]}),
-        ))
+        session.add(
+            Loan(
+                owner_id=owner.id,
+                name=item["what"],
+                person=person,
+                returned=bool(item.get("returned", False)),
+                remark=item.get("remark", ""),
+                **_dates({**item, "name": item["what"]}),
+            )
+        )
         have.add(key)
         added += 1
     session.flush()
@@ -1840,7 +2259,15 @@ def import_websites(session: Session, owner: User, source: Path) -> dict[str, in
         if item["url"] in have:
             continue
         host = urllib.parse.urlsplit(item["url"]).netloc.removeprefix("www.")
-        session.add(Website(owner_id=owner.id, url=item["url"], name=item.get("name") or host, topic=item.get("topic", ""), remark=item.get("remark", "")))
+        session.add(
+            Website(
+                owner_id=owner.id,
+                url=item["url"],
+                name=item.get("name") or host,
+                topic=item.get("topic", ""),
+                remark=item.get("remark", ""),
+            )
+        )
         have.add(item["url"])
         added += 1
     session.flush()
@@ -1864,10 +2291,18 @@ def import_trips(session: Session, owner: User, source: Path) -> dict[str, int]:
             continue
         people = company.came(item, item["where"])
         countries = [c for name in dict.fromkeys(item.get("countries") or []) if (c := cities.country(name)) is not None]
-        session.add(Trip(
-            owner_id=owner.id, name=item["where"], countries=countries, days=item.get("duration_days"), remark=item.get("remark", ""),
-            people=people, alone="with" in item and not people, **_dates({**item, "name": item["where"]}),
-        ))
+        session.add(
+            Trip(
+                owner_id=owner.id,
+                name=item["where"],
+                countries=countries,
+                days=item.get("duration_days"),
+                remark=item.get("remark", ""),
+                people=people,
+                alone="with" in item and not people,
+                **_dates({**item, "name": item["where"]}),
+            )
+        )
         have.add(key)
         added += 1
     session.flush()
@@ -1883,7 +2318,9 @@ def import_lectures(session: Session, owner: User, source: Path) -> dict[str, in
     """
     items = _items(source, "lectures", LECTURE_FIELDS)
     company = _Company(session, owner, "lectures.yaml")
-    have = {(lecture.name, _date_key(lecture)) for lecture in session.scalars(select(Lecture).where(Lecture.owner_id == owner.id))}
+    have = {
+        (lecture.name, _date_key(lecture)) for lecture in session.scalars(select(Lecture).where(Lecture.owner_id == owner.id))
+    }
     cities = Cities(session, owner)
     added = 0
     for item in items:
@@ -1891,12 +2328,21 @@ def import_lectures(session: Session, owner: User, source: Path) -> dict[str, in
         if key in have:
             continue
         people = company.came(item, item["name"])
-        session.add(Lecture(
-            owner_id=owner.id, name=item["name"], description=" ".join(item.get("description", "").split()),
-            lecturers=[company.named_or_new(name) for name in dict.fromkeys(item.get("lecturers") or [])],
-            location=item.get("location", ""), country=cities.country(item.get("country", "")), rating=item.get("rating"),
-            review=item.get("review", ""), people=people, alone="with" in item and not people, **_dates(item),
-        ))
+        session.add(
+            Lecture(
+                owner_id=owner.id,
+                name=item["name"],
+                description=" ".join(item.get("description", "").split()),
+                lecturers=[company.named_or_new(name) for name in dict.fromkeys(item.get("lecturers") or [])],
+                location=item.get("location", ""),
+                country=cities.country(item.get("country", "")),
+                rating=item.get("rating"),
+                review=item.get("review", ""),
+                people=people,
+                alone="with" in item and not people,
+                **_dates(item),
+            )
+        )
         have.add(key)
         added += 1
     session.flush()
@@ -1920,10 +2366,18 @@ def import_rallies(session: Session, owner: User, source: Path) -> dict[str, int
         if key in have:
             continue
         people = company.came(item, name)
-        session.add(Rally(
-            owner_id=owner.id, name=name, location=item.get("location", ""), country=cities.country(item.get("country", "")),
-            review=item.get("review", ""), people=people, alone="with" in item and not people, **_dates({**item, "name": name}),
-        ))
+        session.add(
+            Rally(
+                owner_id=owner.id,
+                name=name,
+                location=item.get("location", ""),
+                country=cities.country(item.get("country", "")),
+                review=item.get("review", ""),
+                people=people,
+                alone="with" in item and not people,
+                **_dates({**item, "name": name}),
+            )
+        )
         have.add(key)
         added += 1
     session.flush()
@@ -1936,7 +2390,7 @@ OUTINGS = {"trips": import_trips, "lectures": import_lectures, "rallies": import
 
 
 def import_youtube(session: Session, owner: User, source: Path) -> dict[str, int]:
-    """ Add owner's YouTube videos from source. Stops when owner has YouTube videos already. Does not commit. """
+    """Add owner's YouTube videos from source. Stops when owner has YouTube videos already. Does not commit."""
     if not (source / "data" / "yaml" / "video_youtube.yaml").exists():
         raise WorldImportError(f"{source / 'data' / 'yaml' / 'video_youtube.yaml'} is not there ({NOT_KEPT})")
     items = _items(source, "video_youtube", YOUTUBE_FIELDS)
@@ -1947,16 +2401,18 @@ def import_youtube(session: Session, owner: User, source: Path) -> dict[str, int
         raise WorldImportError("video_youtube.yaml: a video is listed twice")
     device = Devices(session, owner)
     for item in items:
-        session.add(YouTubeVideo(
-            owner_id=owner.id,
-            youtube_id=item["id"],
-            name=str(item["name"]),
-            rating=item.get("rating"),
-            review=item.get("review", ""),
-            device=device(item.get("device", "")),
-            watched_at=item.get("location", ""),
-            **_dates(item),
-        ))
+        session.add(
+            YouTubeVideo(
+                owner_id=owner.id,
+                youtube_id=item["id"],
+                name=str(item["name"]),
+                rating=item.get("rating"),
+                review=item.get("review", ""),
+                device=device(item.get("device", "")),
+                watched_at=item.get("location", ""),
+                **_dates(item),
+            )
+        )
     session.flush()
     return {"YouTube videos": len(items), "devices added": device.added}
 
@@ -1970,12 +2426,12 @@ def _series_path(source: Path) -> Path:
 
 
 def _films_to_see_path(source: Path) -> Path:
-    """ The films still to see: in the data repository beside the site's. """
+    """The films still to see: in the data repository beside the site's."""
     return source.parent / "data" / "json" / "movies_to_see.json"
 
 
 def _imdb(value: Any, where: str) -> str:
-    """ An IMDb id as the films keep it ("tt0816692"), from the number the sources write ("0816692"). """
+    """An IMDb id as the films keep it ("tt0816692"), from the number the sources write ("0816692")."""
     number = str(value).removeprefix("tt")
     if not re.fullmatch(r"\d{7,9}", number):
         raise WorldImportError(f"{where}: {value!r} is not an IMDb id")
@@ -2021,20 +2477,29 @@ def import_films(session: Session, owner: User, source: Path) -> dict[str, int]:
         people.setdefault(naming.key(known.name), []).append(known)
 
     def person(name: str, where: str) -> Person:
-        """ owner's one person called name: the import stops when there is none, or several. """
+        """owner's one person called name: the import stops when there is none, or several."""
         found = people.get(naming.key(name), [])
         if len(found) != 1:
-            raise WorldImportError(f"{where}: {len(found) or 'no'} people of the account are called {name!r}" + ("; make the names differ first" if found else "; add them on the People page first"))
+            raise WorldImportError(
+                f"{where}: {len(found) or 'no'} people of the account are called {name!r}"
+                + ("; make the names differ first" if found else "; add them on the People page first")
+            )
         return found[0]
 
     device = Devices(session, owner)
     counts = {
-        "films added": 0, "series added": 0, "films filled from Wikidata": 0, "posters added": 0,
-        "film watches added": 0, "series watches added": 0, "films to see added": 0, "films filled from TMDB": 0,
+        "films added": 0,
+        "series added": 0,
+        "films filled from Wikidata": 0,
+        "posters added": 0,
+        "film watches added": 0,
+        "series watches added": 0,
+        "films to see added": 0,
+        "films filled from TMDB": 0,
     }
 
     def film(imdb: str, name: str = "", kind: str = "film", prefix: str = "movie") -> Film:
-        """ The film of an IMDb id (of the kind it is there, whatever kind is said), or a new one of kind, with its poster. """
+        """The film of an IMDb id (of the kind it is there, whatever kind is said), or a new one of kind, with its poster."""
         found = films.get(imdb)
         if found is None:
             found = Film(kind=kind, name=name, imdb_id=imdb, genres=[], watches=[])
@@ -2050,7 +2515,7 @@ def import_films(session: Session, owner: User, source: Path) -> dict[str, int]:
         return found
 
     def _import_watch(item: dict[str, Any], where: str, kind: str, prefix: str) -> None:
-        """ A watch of the yaml (a film's, or a series' with its seasons), unless owner has one of that film on that date. """
+        """A watch of the yaml (a film's, or a series' with its seasons), unless owner has one of that film on that date."""
         watched = film(_imdb(item["imdb_id"], where), str(item["name"]).strip(), kind, prefix)
         # only what the film lacks: what an admin typed in stays
         if not watched.wikidata_id:
@@ -2059,23 +2524,28 @@ def import_films(session: Session, owner: User, source: Path) -> dict[str, int]:
             watched.rotten_tomatoes_id = str(item.get("rotten_tomatoes_id") or "")
         dates = _dates(item)
         empty = {"date_utcz": None, "date_ymd": None, "date_my": "", "date_y": None}
-        if any(w.owner_id == owner.id and all((getattr(w, key) or empty[key]) == dates.get(key, empty[key]) for key in empty) for w in watched.watches):
+        if any(
+            w.owner_id == owner.id and all((getattr(w, key) or empty[key]) == dates.get(key, empty[key]) for key in empty)
+            for w in watched.watches
+        ):
             return
         companions = item.get("with") or []
         if len(set(companions)) != len(companions):
             raise WorldImportError(f"{where}: a name appears twice in with")
-        watched.watches.append(FilmWatch(
-            owner_id=owner.id,
-            status="done",
-            rating=item.get("rating"),
-            review=str(item.get("review") or ""),
-            watched_at=str(item.get("location") or ""),
-            device=device(str(item.get("device") or "")),
-            people=[person(name, where) for name in companions],
-            seasons_seen=sorted({int(n) for n in item.get("seasons_seen") or []}),
-            seasons_not_seen=sorted({int(n) for n in item.get("seasons_not_seen") or []}),
-            **dates,
-        ))
+        watched.watches.append(
+            FilmWatch(
+                owner_id=owner.id,
+                status="done",
+                rating=item.get("rating"),
+                review=str(item.get("review") or ""),
+                watched_at=str(item.get("location") or ""),
+                device=device(str(item.get("device") or "")),
+                people=[person(name, where) for name in companions],
+                seasons_seen=sorted({int(n) for n in item.get("seasons_seen") or []}),
+                seasons_not_seen=sorted({int(n) for n in item.get("seasons_not_seen") or []}),
+                **dates,
+            )
+        )
         counts["series watches added" if kind == "series" else "film watches added"] += 1
 
     for at, items, kind, prefix in sources:
@@ -2091,7 +2561,9 @@ def import_films(session: Session, owner: User, source: Path) -> dict[str, int]:
         if any(w.owner_id == owner.id for w in wanted.watches):
             continue
         recommended = str(item.get("recommended_by") or "").strip()
-        wanted.watches.append(FilmWatch(owner_id=owner.id, status="wishlist", recommended_by=person(recommended, where) if recommended else None))
+        wanted.watches.append(
+            FilmWatch(owner_id=owner.id, status="wishlist", recommended_by=person(recommended, where) if recommended else None)
+        )
         counts["films to see added"] += 1
     # what Wikidata says of the films that lack a title, a year or directors (it is asked about those alone)
     lacking = [f for f in films.values() if f.imdb_id and (not f.name or f.year is None or not f.directors or not f.wikidata_id)]
@@ -2112,10 +2584,18 @@ def import_films(session: Session, owner: User, source: Path) -> dict[str, int]:
             counts["films filled from Wikidata"] += before != (found.name, found.year, found.directors, found.wikidata_id)
     # and what TMDB says (when its key is there) of those still without a year, a poster or their TMDB id
     if movies.configured():
-        for found in [f for f in films.values() if f.imdb_id and (f.year is None or (f.image_id is None and f.image is None) or f.tmdb_id is None)]:
+        for found in [
+            f
+            for f in films.values()
+            if f.imdb_id and (f.year is None or (f.image_id is None and f.image is None) or f.tmdb_id is None)
+        ]:
             try:
                 facts = movies.tmdb_find(found.imdb_id or "")
-                data = movies.poster_bytes(facts["poster_url"]) if facts and facts["poster_url"] and found.image_id is None and found.image is None else None
+                data = (
+                    movies.poster_bytes(facts["poster_url"])
+                    if facts and facts["poster_url"] and found.image_id is None and found.image is None
+                    else None
+                )
             except (movies.MovieLookupError, OSError, ValueError, KeyError) as e:
                 raise WorldImportError(f"TMDB: {found.imdb_id}: {e}") from e
             if facts is None:
@@ -2123,7 +2603,9 @@ def import_films(session: Session, owner: User, source: Path) -> dict[str, int]:
             found.year = found.year if found.year is not None else facts["year"]
             found.tmdb_id = found.tmdb_id if found.tmdb_id is not None else facts["tmdb_id"]
             if data is not None:
-                found.image = storage.image(owner_id=owner.id, filename=f"tmdb-{found.imdb_id}.jpg", content_type="image/jpeg", data=data)
+                found.image = storage.image(
+                    owner_id=owner.id, filename=f"tmdb-{found.imdb_id}.jpg", content_type="image/jpeg", data=data
+                )
                 counts["posters added"] += 1
             counts["films filled from TMDB"] += 1
     nameless = [f.imdb_id for f in films.values() if not f.name]
@@ -2157,7 +2639,7 @@ def _history_items(source: Path) -> list[dict[str, Any]]:
 
 
 def _history_details(item: dict[str, Any]) -> dict[str, Any]:
-    """ What YouTube says about a video, as YouTubeVideo columns. """
+    """What YouTube says about a video, as YouTubeVideo columns."""
     if item.get("status") == "missing":
         return {"channel": "", "category": "", "duration": None, "uploaded": None, "views": None, "unavailable": True}
     upload = item.get("upload_date")
@@ -2189,12 +2671,24 @@ def import_youtube_history(session: Session, owner: User, source: Path) -> dict[
         if video is None:
             # "Metadata unavailable" is not a name: a video YouTube no longer has keeps none
             name = "" if details["unavailable"] else item["title"]
-            new.append({
-                "owner_id": owner.id, "youtube_id": item["id"], "name": name, "review": "", "watched_at": "",
-                # every column, in every row: a multi-row INSERT takes the same ones for all
-                "rating": None, "device_id": None, "date_utcz": None, "date_ymd": None, "date_my": "", "date_y": None,
-                "date_timezone": "", **details,
-            })
+            new.append(
+                {
+                    "owner_id": owner.id,
+                    "youtube_id": item["id"],
+                    "name": name,
+                    "review": "",
+                    "watched_at": "",
+                    # every column, in every row: a multi-row INSERT takes the same ones for all
+                    "rating": None,
+                    "device_id": None,
+                    "date_utcz": None,
+                    "date_ymd": None,
+                    "date_my": "",
+                    "date_y": None,
+                    "date_timezone": "",
+                    **details,
+                }
+            )
         else:
             for key, value in details.items():
                 setattr(video, key, value)
@@ -2203,12 +2697,12 @@ def import_youtube_history(session: Session, owner: User, source: Path) -> dict[
     # multi-row INSERTs: 30,000 ORM adds, or a driver's executemany (pg8000
     # sends one statement per row), are 30,000 round trips to Cloud SQL
     for start in range(0, len(new), INSERT_CHUNK):
-        session.execute(insert(YouTubeVideo).values(new[start:start + INSERT_CHUNK]))
+        session.execute(insert(YouTubeVideo).values(new[start : start + INSERT_CHUNK]))
     return {"YouTube videos added": len(new), "YouTube videos given details": updated}
 
 
 class Devices:
-    """ owner's devices by name: device(name) is the one of that name, made the first time it is named. """
+    """owner's devices by name: device(name) is the one of that name, made the first time it is named."""
 
     def __init__(self, session: Session, owner: User) -> None:
         self.session = session
@@ -2239,10 +2733,18 @@ def _address(address: str, remark: str, city: City | None, cities: Cities) -> di
         return {"street": "", "neighbourhood": "", "postcode": "", "city": city, "remark": remark}
     if parsed["city"]:
         city = cities(str(parsed["city"]), str(parsed["region"]), str(parsed["country"]))
-    street, neighbourhood, postcode, whole = str(parsed["street"]), str(parsed["neighbourhood"]), str(parsed["postcode"]), bool(parsed["whole"])
+    street, neighbourhood, postcode, whole = (
+        str(parsed["street"]),
+        str(parsed["neighbourhood"]),
+        str(parsed["postcode"]),
+        bool(parsed["whole"]),
+    )
     note = "" if whole else f"Address as written: {address}"
     return {
-        "street": street, "neighbourhood": neighbourhood, "postcode": postcode, "city": city,
+        "street": street,
+        "neighbourhood": neighbourhood,
+        "postcode": postcode,
+        "city": city,
         "remark": f"{remark} {note}".strip() if note else remark,
     }
 
@@ -2290,7 +2792,7 @@ class Cities:
         return self.cities[key]
 
     def of_location(self, location: str) -> City | None:
-        """ The city an organization's location names ("Santa Clara, California, USA (Nvidia)"). """
+        """The city an organization's location names ("Santa Clara, California, USA (Nvidia)")."""
         found = parse_location(location)
         return None if found is None else self(*found)
 
@@ -2322,7 +2824,7 @@ class Places:
         return self.by_name.get((name, id(city) if city is not None else None))
 
     def remember(self, place: Place) -> None:
-        """ A place made elsewhere (a museum): found again by name and city; counted where it is made. """
+        """A place made elsewhere (a museum): found again by name and city; counted where it is made."""
         self.by_name[(place.name, id(place.city) if place.city is not None else None)] = place
 
     def __call__(self, venue: str, city: str, country: str) -> Place | None:
@@ -2343,6 +2845,7 @@ class Places:
             self.notes[found] = f"About the place: in {country_name(country)}; the city is not known."
         return found
 
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1] if __doc__ else None)
     parser.add_argument("--email", required=True, help="email of the account that will own the data")
@@ -2350,65 +2853,80 @@ def main() -> int:
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parent.parent.parent / "veltzer.github.io")
     parser.add_argument("--dry-run", action="store_true", help="do it all and print what was done, then roll it back")
     parser.add_argument(
-        "--audio-courses", action="store_true",
+        "--audio-courses",
+        action="store_true",
         help="import only the audio courses, adding them to what the account has (stops if it has audio courses already)",
     )
     parser.add_argument(
-        "--audio-books", action="store_true",
+        "--audio-books",
+        action="store_true",
         help="import only the audio books (the Audible library and those heard elsewhere), adding those the account does not have yet and refreshing what Audible changes on the rest; safe to run again",
     )
     parser.add_argument(
-        "--podcasts", action="store_true",
+        "--podcasts",
+        action="store_true",
         help="import only the podcasts and the episodes of them heard, adding what the account does not have yet; safe to run again",
     )
     parser.add_argument(
-        "--films", action="store_true",
+        "--films",
+        action="store_true",
         help="import only the films and series watched and the films to see (from ../data), adding what the account does not have yet; safe to run again",
     )
     parser.add_argument(
-        "--certifications", action="store_true",
+        "--certifications",
+        action="store_true",
         help="import only the certifications, adding those the account does not have yet (their issuers must be its organizations already); safe to run again",
     )
     for what in CAREER:
         parser.add_argument(
-            f"--{what.replace(' ', '-')}", action="store_true",
+            f"--{what.replace(' ', '-')}",
+            action="store_true",
             help=f"import only the {what} ({what.replace(' ', '_')}.yaml), adding those the account does not have yet; safe to run again",
         )
     parser.add_argument(
-        "--loans", action="store_true",
+        "--loans",
+        action="store_true",
         help="import only the loans (books_loans.yaml), adding those the account does not have yet; safe to run again",
     )
     parser.add_argument(
-        "--websites", action="store_true",
+        "--websites",
+        action="store_true",
         help="import only the websites (study_sites.yaml), adding those the account does not have yet; safe to run again",
     )
     parser.add_argument(
-        "--courses", action="store_true",
+        "--courses",
+        action="store_true",
         help="import only the courses (courses.yaml), adding those the account does not have yet; safe to run again",
     )
     for what, file in OUTING_FILES.items():
         parser.add_argument(
-            f"--{what}", action="store_true",
+            f"--{what}",
+            action="store_true",
             help=f"import only the {what} ({file}.yaml), adding those the account does not have yet (who came along must be its people already); safe to run again",
         )
     parser.add_argument(
-        "--youtube", action="store_true",
+        "--youtube",
+        action="store_true",
         help="import only the YouTube videos, adding them to what the account has (stops if it has YouTube videos already)",
     )
     parser.add_argument(
-        "--books", action="store_true",
+        "--books",
+        action="store_true",
         help="import only the books, adding those the account does not have yet; safe to run again",
     )
     parser.add_argument(
-        "--youtube-history", action="store_true",
+        "--youtube-history",
+        action="store_true",
         help="add the YouTube watch history to the videos the account has (new ones, and details on those there); safe to run again",
     )
     parser.add_argument(
-        "--only-types", action="store_true",
+        "--only-types",
+        action="store_true",
         help="import nothing: only add the starting types, make the user's own person, turn relation-like person types into relations to it, and give a first guess to what has no type, profession or relation",
     )
     parser.add_argument(
-        "--replace-everything", metavar="EMAIL",
+        "--replace-everything",
+        metavar="EMAIL",
         help="let the full import delete and replace an account that has data already, losing every edit made in the app; give the account's email again to confirm",
     )
     args = parser.parse_args()
@@ -2439,9 +2957,13 @@ def main() -> int:
                     if getattr(args, what.replace(" ", "_")):
                         found = run(session, owner, args.source)
                         # jobs and degrees each say how many organizations they added: the sum of them
-                        counts |= found | {"organizations added": counts["organizations added"] + found.get("organizations added", 0)}
+                        counts |= found | {
+                            "organizations added": counts["organizations added"] + found.get("organizations added", 0)
+                        }
             elif args.loans or args.websites:
-                counts = (import_loans(session, owner, args.source) if args.loans else {}) | (import_websites(session, owner, args.source) if args.websites else {})
+                counts = (import_loans(session, owner, args.source) if args.loans else {}) | (
+                    import_websites(session, owner, args.source) if args.websites else {}
+                )
             elif args.courses:
                 counts = import_courses(session, owner, args.source)
                 counts["people given a profession"] = give_types(session, owner)["people given a profession"]
@@ -2468,7 +2990,9 @@ def main() -> int:
             session.commit()
     summary = ", ".join(f"{count} {what}" for what, count in counts.items())
     done = "typed" if args.only_types else "imported"
-    print(f"{engine.url.render_as_string(hide_password=True)}: {done} for {who}: {summary}{' (dry run: rolled back)' if args.dry_run else ''}")
+    print(
+        f"{engine.url.render_as_string(hide_password=True)}: {done} for {who}: {summary}{' (dry run: rolled back)' if args.dry_run else ''}"
+    )
     return 0
 
 

@@ -45,14 +45,18 @@ def upgrade() -> None:
         if "uq_city_name" in uniques:
             batch.drop_constraint("uq_city_name", type_="unique")
         batch.create_unique_constraint("uq_city_name", ["owner_id", "name", "region_id", "country_id"])
-    bind.execute(sa.text(
-        "INSERT INTO regions (owner_id, name, country_id) "
-        "SELECT DISTINCT owner_id, TRIM(region), country_id FROM cities WHERE TRIM(region) <> ''"
-    ))
-    bind.execute(sa.text(
-        "UPDATE cities SET region_id = (SELECT regions.id FROM regions WHERE regions.owner_id = cities.owner_id AND regions.name = TRIM(cities.region) "
-        "AND (regions.country_id = cities.country_id OR (regions.country_id IS NULL AND cities.country_id IS NULL))) WHERE TRIM(region) <> ''"
-    ))
+    bind.execute(
+        sa.text(
+            "INSERT INTO regions (owner_id, name, country_id) "
+            "SELECT DISTINCT owner_id, TRIM(region), country_id FROM cities WHERE TRIM(region) <> ''"
+        )
+    )
+    bind.execute(
+        sa.text(
+            "UPDATE cities SET region_id = (SELECT regions.id FROM regions WHERE regions.owner_id = cities.owner_id AND regions.name = TRIM(cities.region) "
+            "AND (regions.country_id = cities.country_id OR (regions.country_id IS NULL AND cities.country_id IS NULL))) WHERE TRIM(region) <> ''"
+        )
+    )
 
 
 def downgrade() -> None:

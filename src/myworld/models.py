@@ -102,8 +102,18 @@ SEED_LANGUAGES: list[tuple[str, str, str]] = [
 DEFAULT_LANGUAGE = "en"
 # what each of them is called in itself, written in its own script: what its picture shows
 LANGUAGE_NATIVE: dict[str, str] = {
-    "en": "English", "he": "עברית", "ar": "العربية", "yi": "ייִדיש", "fr": "Français", "de": "Deutsch",
-    "es": "Español", "it": "Italiano", "pt": "Português", "ru": "Русский", "cs": "Čeština", "el": "Ελληνικά",
+    "en": "English",
+    "he": "עברית",
+    "ar": "العربية",
+    "yi": "ייִדיש",
+    "fr": "Français",
+    "de": "Deutsch",
+    "es": "Español",
+    "it": "Italiano",
+    "pt": "Português",
+    "ru": "Русский",
+    "cs": "Čeština",
+    "el": "Ελληνικά",
 }
 
 RATING_MIN = 1
@@ -132,7 +142,9 @@ USERNAME_MIN = 3
 USERNAME_MAX = 30
 USERNAME_PATTERN = rf"[a-z][a-z0-9._-]{{{USERNAME_MIN - 1},{USERNAME_MAX - 1}}}"
 # names no one may take: they would read as the site's own
-USERNAMES_RESERVED = frozenset({"admin", "administrator", "root", "system", "support", "help", "api", "app", "www", "myworld", "anonymous", "null", "none"})
+USERNAMES_RESERVED = frozenset(
+    {"admin", "administrator", "root", "system", "support", "help", "api", "app", "www", "myworld", "anonymous", "null", "none"}
+)
 
 
 class User(Base):
@@ -145,6 +157,7 @@ class User(Base):
     joins the user of its email and the same person signing in any way
     reaches the same data; an address merely typed into a form gets nothing.
     """
+
     __tablename__ = "users"
     __table_args__ = (UniqueConstraint("username", name="uq_user_username"),)
 
@@ -162,7 +175,9 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(20), nullable=False, default=ROLE_USER, server_default=ROLE_USER)
     # the language they prefer (Settings): a book with titles in several languages is
     # shown by its title in this one, and its authors by their names in it
-    language: Mapped[str] = mapped_column(ForeignKey("languages.code"), nullable=False, default=DEFAULT_LANGUAGE, server_default=DEFAULT_LANGUAGE)
+    language: Mapped[str] = mapped_column(
+        ForeignKey("languages.code"), nullable=False, default=DEFAULT_LANGUAGE, server_default=DEFAULT_LANGUAGE
+    )
     # light, dark, or the device's (THEMES)
     theme: Mapped[str] = mapped_column(String(10), nullable=False, default=DEFAULT_THEME, server_default=DEFAULT_THEME)
     # an admin's own lock on the shared data (may_edit_shared): off, even an admin cannot change it by
@@ -172,11 +187,14 @@ class User(Base):
     last_login: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
 
     works: Mapped[list[UserWork]] = relationship(
-        back_populates="user", cascade="all, delete-orphan",
+        back_populates="user",
+        cascade="all, delete-orphan",
     )
     # every way this person signs in
     logins: Mapped[list[Login]] = relationship(
-        back_populates="user", cascade="all, delete-orphan", order_by=lambda: Login.id,
+        back_populates="user",
+        cascade="all, delete-orphan",
+        order_by=lambda: Login.id,
     )
 
 
@@ -194,6 +212,7 @@ class Login(Base):
     A login joins a user once and stays: should the provider's address change
     later, the login keeps its user rather than moving to another.
     """
+
     __tablename__ = "logins"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -212,12 +231,12 @@ class Login(Base):
 
     @property
     def method(self) -> str:
-        """ How it signs in: google, github, email or dev. """
+        """How it signs in: google, github, email or dev."""
         return self.subject.partition(":")[0]
 
     @property
     def provider_id(self) -> str:
-        """ Who the provider says it is: the Google sub, the GitHub user id, the email address. """
+        """Who the provider says it is: the Google sub, the GitHub user id, the email address."""
         return self.subject.partition(":")[2]
 
 
@@ -230,6 +249,7 @@ class EmailVerification(Base):
     mailbox: only then do they choose a password and get an email login
     (see auth). Until then the address can be used for nothing.
     """
+
     __tablename__ = "email_verifications"
 
     email: Mapped[str] = mapped_column(String(320), primary_key=True)
@@ -244,6 +264,7 @@ class Language(Base):
     library_entries.language, person_names.language). The same for every
     account, as the works are.
     """
+
     __tablename__ = "languages"
 
     code: Mapped[str] = mapped_column(String(10), primary_key=True)
@@ -258,28 +279,29 @@ class Language(Base):
 
 @event.listens_for(Language.__table__, "after_create")
 def _fill_languages(target: Table, connection: Connection, **_: Any) -> None:
-    """ A languages table just made starts with the languages of SEED_LANGUAGES. """
-    connection.execute(insert(target), [
-        {"code": code, "name": name, "script": script, "position": position, "native": LANGUAGE_NATIVE.get(code, "")}
-        for position, (code, name, script) in enumerate(SEED_LANGUAGES)
-    ])
+    """A languages table just made starts with the languages of SEED_LANGUAGES."""
+    connection.execute(
+        insert(target),
+        [
+            {"code": code, "name": name, "script": script, "position": position, "native": LANGUAGE_NATIVE.get(code, "")}
+            for position, (code, name, script) in enumerate(SEED_LANGUAGES)
+        ],
+    )
 
 
 def is_shared(model: Any) -> bool:
-    """ Whether model's rows are everyone's (no owner_id): seen by every account, changed by admins only. """
+    """Whether model's rows are everyone's (no owner_id): seen by every account, changed by admins only."""
     return "owner_id" not in model.__table__.c
 
 
 def may_edit_shared(user: User) -> bool:
-    """ Whether user may change the shared rows by hand: an admin who has turned on Edit shared data (Settings). """
+    """Whether user may change the shared rows by hand: an admin who has turned on Edit shared data (Settings)."""
     return user.role == ROLE_ADMIN and user.edit_shared
 
 
 class Work(Base):
     __tablename__ = "library_works"
-    __table_args__ = (
-        UniqueConstraint("owner_id", "kind", "title", "creator", "year", name="uq_work_identity"),
-    )
+    __table_args__ = (UniqueConstraint("owner_id", "kind", "title", "creator", "year", name="uq_work_identity"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     # the account whose work it is: another account that has the same book has a row of its own
@@ -300,23 +322,27 @@ class Work(Base):
     goodreads_id: Mapped[str] = mapped_column(String(20), nullable=False, default="")
     simania_id: Mapped[str] = mapped_column(String(20), nullable=False, default="")
     # the language the title is in; the work's titles in other languages are in titles
-    title_language: Mapped[str] = mapped_column(ForeignKey("languages.code"), nullable=False, default=DEFAULT_LANGUAGE, server_default=DEFAULT_LANGUAGE)
+    title_language: Mapped[str] = mapped_column(
+        ForeignKey("languages.code"), nullable=False, default=DEFAULT_LANGUAGE, server_default=DEFAULT_LANGUAGE
+    )
     # the language it was first written in (Dune: English, whatever it was read in); empty while not known
     original_language: Mapped[str | None] = mapped_column(ForeignKey("languages.code"), nullable=True)
 
     users: Mapped[list[UserWork]] = relationship(back_populates="work")
     titles: Mapped[list[WorkTitle]] = relationship(
-        back_populates="work", cascade="all, delete-orphan", order_by=lambda: WorkTitle.id,
+        back_populates="work",
+        cascade="all, delete-orphan",
+        order_by=lambda: WorkTitle.id,
     )
 
     def language_for(self, preferred: str) -> str:
-        """ The language the work is shown in to someone who prefers one: that one when it has a title in it, else its main title's. """
+        """The language the work is shown in to someone who prefers one: that one when it has a title in it, else its main title's."""
         if preferred == self.title_language or any(other.language == preferred for other in self.titles):
             return preferred
         return self.title_language
 
     def title_in(self, language: str | None) -> str:
-        """ The title in language: the main one when it is in it, else the other title in it, else the main one. """
+        """The title in language: the main one when it is in it, else the other title in it, else the main one."""
         if language and language != self.title_language:
             for other in self.titles:
                 if other.language == language:
@@ -330,6 +356,7 @@ class WorkTitle(Base):
     "אינטליגנציה מלאכותית" (he) of "Artificial Intelligence". One per
     language: a work's titles are told apart by their language.
     """
+
     __tablename__ = "library_work_titles"
     __table_args__ = (UniqueConstraint("work_id", "language", name="uq_work_title_language"),)
 
@@ -348,6 +375,7 @@ class DisabledCheck(Base):
     data's page, and so does scripts/check.py --email. Turned back on, the
     row goes.
     """
+
     __tablename__ = "disabled_checks"
 
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
@@ -372,11 +400,16 @@ class UserWork(Base):
     work: Mapped[Work] = relationship(back_populates="users", lazy="joined")
     # who wrote it (a book's authors): the user's own people
     authors: Mapped[list[Person]] = relationship(
-        secondary=lambda: library_entry_authors, back_populates="wrote", order_by=lambda: Person.id,
+        secondary=lambda: library_entry_authors,
+        back_populates="wrote",
+        order_by=lambda: Person.id,
     )
     # the times the user read it (or means to), each with its status, rating, review, days and language, in the order they were added
     reads: Mapped[list[Read]] = relationship(
-        back_populates="entry", cascade="all, delete-orphan", order_by=lambda: Read.id, lazy="selectin",
+        back_populates="entry",
+        cascade="all, delete-orphan",
+        order_by=lambda: Read.id,
+        lazy="selectin",
     )
 
     # its covers after the first (image_id), in the order they were added
@@ -387,23 +420,23 @@ class UserWork(Base):
 
     @property
     def owned(self) -> list[str]:
-        """ The languages the user owns it in (their codes). """
+        """The languages the user owns it in (their codes)."""
         return [owning.language for owning in self.ownings]
 
     @owned.setter
     def owned(self, codes: list[str]) -> None:
-        """ The user owns it in these languages, each once, in this order: rows of languages kept are kept. """
+        """The user owns it in these languages, each once, in this order: rows of languages kept are kept."""
         kept = {owning.language: owning for owning in self.ownings}
         self.ownings = [kept.get(language) or Owning(language=language) for language in dict.fromkeys(codes)]
 
     @property
     def cover_ids(self) -> list[int]:
-        """ The images of all its covers: the first (image_id), then the others. """
+        """The images of all its covers: the first (image_id), then the others."""
         return ([self.image_id] if self.image_id is not None else []) + [cover.image_id for cover in self.more_covers]
 
     @cover_ids.setter
     def cover_ids(self, image_ids: list[int]) -> None:
-        """ Its covers become these images, in this order: rows of images kept are kept. """
+        """Its covers become these images, in this order: rows of images kept are kept."""
         self.image_id = image_ids[0] if image_ids else None
         kept = {cover.image_id: cover for cover in self.more_covers}
         self.more_covers = [kept.get(image_id) or Cover(image_id=image_id) for image_id in image_ids[1:]]
@@ -425,30 +458,30 @@ class UserWork(Base):
 
     @property
     def language(self) -> str | None:
-        """ The language the user read it in, last (none when not known). """
+        """The language the user read it in, last (none when not known)."""
         read = self.last_read
         return read.language if read else None
 
     @property
     def finished_on(self) -> dt.date | None:
-        """ The day the user finished it, last. """
+        """The day the user finished it, last."""
         read = self.last_read
         return read.read_on if read else None
 
     @property
     def started_on(self) -> dt.date | None:
-        """ The day the user started it, last. """
+        """The day the user started it, last."""
         read = self.last_read
         return read.started_on if read else None
 
     @property
     def status(self) -> str:
-        """ Where the user is with it: the status of the reading it goes by; never read, it is wanted. """
+        """Where the user is with it: the status of the reading it goes by; never read, it is wanted."""
         read = self.last_read
         return read.status if read else "wishlist"
 
     def _latest(self, said: Callable[[Read], bool]) -> Read | None:
-        """ The reading it goes by when it says something, else the latest one that does. """
+        """The reading it goes by when it says something, else the latest one that does."""
         read = self.last_read
         if read is not None and said(read):
             return read
@@ -457,13 +490,13 @@ class UserWork(Base):
 
     @property
     def rating(self) -> int | None:
-        """ The user's rating of it: that of the reading it goes by, else of the latest reading rated. """
+        """The user's rating of it: that of the reading it goes by, else of the latest reading rated."""
         read = self._latest(lambda read: read.rating is not None)
         return read.rating if read else None
 
     @property
     def review(self) -> str:
-        """ What the user thought of it: the review of the reading it goes by, else of the latest reading reviewed. """
+        """What the user thought of it: the review of the reading it goes by, else of the latest reading reviewed."""
         read = self._latest(lambda read: bool(read.review.strip()))
         return read.review if read else ""
 
@@ -476,12 +509,15 @@ class Read(Base):
     of it, each empty when not known. An entry read twice has two, each with
     its own.
     """
+
     __tablename__ = "library_reads"
     __table_args__ = (
         CheckConstraint(f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_read_rating_range"),
         ForeignKeyConstraint(
-            ["owner_id", "work_id"], ["library_entries.owner_id", "library_entries.work_id"],
-            ondelete="CASCADE", name="fk_library_reads_entry",
+            ["owner_id", "work_id"],
+            ["library_entries.owner_id", "library_entries.work_id"],
+            ondelete="CASCADE",
+            name="fk_library_reads_entry",
         ),
         Index("ix_library_reads_entry", "owner_id", "work_id"),
     )
@@ -504,11 +540,14 @@ class Cover(Base):
     A cover of a library entry after its first (library_entries.image_id): a
     book read in two editions has the cover of each.
     """
+
     __tablename__ = "library_covers"
     __table_args__ = (
         ForeignKeyConstraint(
-            ["owner_id", "work_id"], ["library_entries.owner_id", "library_entries.work_id"],
-            ondelete="CASCADE", name="fk_library_covers_entry",
+            ["owner_id", "work_id"],
+            ["library_entries.owner_id", "library_entries.work_id"],
+            ondelete="CASCADE",
+            name="fk_library_covers_entry",
         ),
         Index("ix_library_covers_entry", "owner_id", "work_id"),
     )
@@ -524,11 +563,14 @@ class Owning(Base):
     A language the user owns a book of their library in: one who has it in
     Hebrew and in English has two.
     """
+
     __tablename__ = "library_ownings"
     __table_args__ = (
         ForeignKeyConstraint(
-            ["owner_id", "work_id"], ["library_entries.owner_id", "library_entries.work_id"],
-            ondelete="CASCADE", name="fk_library_ownings_entry",
+            ["owner_id", "work_id"],
+            ["library_entries.owner_id", "library_entries.work_id"],
+            ondelete="CASCADE",
+            name="fk_library_ownings_entry",
         ),
         UniqueConstraint("owner_id", "work_id", "language", name="uq_library_owning_language"),
     )
@@ -549,8 +591,10 @@ library_entry_authors = Table(
     Column("work_id", Integer, primary_key=True),
     Column("person_id", ForeignKey("people.id", ondelete="CASCADE"), primary_key=True),
     ForeignKeyConstraint(
-        ["owner_id", "work_id"], ["library_entries.owner_id", "library_entries.work_id"],
-        ondelete="CASCADE", name="fk_library_entry_authors_entry",
+        ["owner_id", "work_id"],
+        ["library_entries.owner_id", "library_entries.work_id"],
+        ondelete="CASCADE",
+        name="fk_library_entry_authors_entry",
     ),
 )
 
@@ -672,7 +716,11 @@ rally_companions = Table(
 film_watch_companions = Table(
     "film_watch_companions",
     Base.metadata,
-    Column("film_watch_id", ForeignKey("film_watches.id", ondelete="CASCADE", name="fk_film_watch_companions_film_watch_id"), primary_key=True),
+    Column(
+        "film_watch_id",
+        ForeignKey("film_watches.id", ondelete="CASCADE", name="fk_film_watch_companions_film_watch_id"),
+        primary_key=True,
+    ),
     Column("person_id", ForeignKey("people.id", ondelete="CASCADE", name="fk_film_watch_companions_person_id"), primary_key=True),
 )
 
@@ -685,7 +733,6 @@ person_type_links = Table(
 )
 
 
-
 class Image(Base):
     """
     A photo; several rows may point at one. Its bytes are not here but in
@@ -693,6 +740,7 @@ class Image(Base):
     type: two rows of the same bytes, of one account or of two, are one
     object there.
     """
+
     __tablename__ = "images"
     __table_args__ = (UniqueConstraint("owner_id", "filename", name="uq_image_filename"),)
 
@@ -704,14 +752,16 @@ class Image(Base):
 
 
 class _Credited:
-    """ The credit the license of a picture asks for: where it is from, its license and who made it. """
+    """The credit the license of a picture asks for: where it is from, its license and who made it."""
+
     image_source: Mapped[str] = mapped_column(String(1000), nullable=False, default="", server_default="")
     image_license: Mapped[str] = mapped_column(String(100), nullable=False, default="", server_default="")
     image_author: Mapped[str] = mapped_column(String(300), nullable=False, default="", server_default="")
 
 
 class _Pictured(_Credited):
-    """ A photo (or a flag) and the credit its license asks for. """
+    """A photo (or a flag) and the credit its license asks for."""
+
     image_id: Mapped[int | None] = mapped_column(ForeignKey("images.id", ondelete="SET NULL"), nullable=True)
 
 
@@ -721,6 +771,7 @@ class PersonType(_Pictured, Base):
     Types, Professions). Its photo shows someone at that work
     (scripts/fetch_pictures.py --only professions takes Wikipedia's).
     """
+
     __tablename__ = "person_types"
     __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_person_type_name"),)
 
@@ -741,6 +792,7 @@ class Person(Base):
     Any part may be empty: a person known only by a description ("the guide
     at the Louvre") goes by that description.
     """
+
     __tablename__ = "people"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -759,48 +811,70 @@ class Person(Base):
 
     # how this person is linked to organizations ("Worked at" Schema); organizations is each of those organizations, once
     organization_links: Mapped[list[PersonOrganization]] = relationship(
-        back_populates="person", cascade="all, delete-orphan", order_by=lambda: (PersonOrganization.organization_id, PersonOrganization.relation_type_id),
+        back_populates="person",
+        cascade="all, delete-orphan",
+        order_by=lambda: (PersonOrganization.organization_id, PersonOrganization.relation_type_id),
     )
-    organizations: Mapped[list[Organization]] = relationship(secondary=lambda: person_organizations, viewonly=True, order_by=lambda: Organization.name)
+    organizations: Mapped[list[Organization]] = relationship(
+        secondary=lambda: person_organizations, viewonly=True, order_by=lambda: Organization.name
+    )
     concerts: Mapped[list[Concert]] = relationship(
-        secondary=concert_companions, back_populates="people",
+        secondary=concert_companions,
+        back_populates="people",
     )
     performed: Mapped[list[Concert]] = relationship(
-        secondary=concert_performers, back_populates="performers",
+        secondary=concert_performers,
+        back_populates="performers",
     )
     groups: Mapped[list[Group]] = relationship(secondary=group_members, back_populates="members")
     # how this person is related to other people ("Mother of" Dana), and how others are related to them
     relations: Mapped[list[PersonRelation]] = relationship(
-        foreign_keys=lambda: PersonRelation.person_id, back_populates="person", cascade="all, delete-orphan", order_by=lambda: PersonRelation.id,
+        foreign_keys=lambda: PersonRelation.person_id,
+        back_populates="person",
+        cascade="all, delete-orphan",
+        order_by=lambda: PersonRelation.id,
     )
     related: Mapped[list[PersonRelation]] = relationship(
-        foreign_keys=lambda: PersonRelation.other_id, back_populates="other", cascade="all, delete-orphan", order_by=lambda: PersonRelation.id,
+        foreign_keys=lambda: PersonRelation.other_id,
+        back_populates="other",
+        cascade="all, delete-orphan",
+        order_by=lambda: PersonRelation.id,
     )
     # their name in other languages than English, one per language
     names: Mapped[list[PersonName]] = relationship(
-        back_populates="person", cascade="all, delete-orphan", order_by=lambda: PersonName.language,
+        back_populates="person",
+        cascade="all, delete-orphan",
+        order_by=lambda: PersonName.language,
     )
     # their photos, in order: the first is the default, the one their card shows
     photos: Mapped[list[PersonPhoto]] = relationship(
-        cascade="all, delete-orphan", order_by=lambda: (PersonPhoto.position, PersonPhoto.id), lazy="selectin",
+        cascade="all, delete-orphan",
+        order_by=lambda: (PersonPhoto.position, PersonPhoto.id),
+        lazy="selectin",
     )
 
     @property
     def name(self) -> str:
-        """ The whole name, as shown (the English one); the description for someone with no name. """
-        return " ".join(part for part in (self.honorific, self.first_name, self.middle_name, self.surname) if part) or self.description
+        """The whole name, as shown (the English one); the description for someone with no name."""
+        return (
+            " ".join(part for part in (self.honorific, self.first_name, self.middle_name, self.surname) if part)
+            or self.description
+        )
 
     def name_in(self, language: str | None) -> str:
-        """ The whole name in language, when they have one in it; else their English name. """
+        """The whole name in language, when they have one in it; else their English name."""
         for other in self.names:
             if other.language == language:
                 return other.name
         return self.name
+
     visits: Mapped[list[Visit]] = relationship(
-        secondary=visit_companions, back_populates="people",
+        secondary=visit_companions,
+        back_populates="people",
     )
     lectured: Mapped[list[AudioCourse]] = relationship(
-        secondary=audio_course_lecturers, back_populates="lecturers",
+        secondary=audio_course_lecturers,
+        back_populates="lecturers",
     )
     # the trips, lectures and rallies gone to with them, and the lectures they gave
     trips: Mapped[list[Trip]] = relationship(secondary=trip_companions, back_populates="people")
@@ -813,12 +887,14 @@ class Person(Base):
     courses_given: Mapped[list[Course]] = relationship(secondary=course_lecturers, back_populates="lecturers")
     # the films watched with them, and those they recommended
     film_watches: Mapped[list[FilmWatch]] = relationship(
-        secondary=film_watch_companions, back_populates="people",
+        secondary=film_watch_companions,
+        back_populates="people",
     )
     recommended: Mapped[list[FilmWatch]] = relationship(back_populates="recommended_by")
     # the library entries (books) they wrote
     wrote: Mapped[list[UserWork]] = relationship(
-        secondary=library_entry_authors, back_populates="authors",
+        secondary=library_entry_authors,
+        back_populates="authors",
     )
 
 
@@ -829,6 +905,7 @@ class PersonName(Base):
     middle name, surname; name is the parts together). One per language; the
     person's own name parts are their English name.
     """
+
     __tablename__ = "person_names"
     __table_args__ = (UniqueConstraint("person_id", "language", name="uq_person_name_language"),)
 
@@ -844,18 +921,19 @@ class PersonName(Base):
     person: Mapped[Person] = relationship(back_populates="names")
 
     def set_parts(self, honorific: str, first_name: str, middle_name: str, surname: str) -> None:
-        """ The name in its parts; name is them together. """
+        """The name in its parts; name is them together."""
         self.honorific, self.first_name, self.middle_name, self.surname = honorific, first_name, middle_name, surname
         self.name = " ".join(part for part in (honorific, first_name, middle_name, surname) if part)
 
     def set_whole(self, name: str) -> None:
-        """ The name as one text, split into parts: the first word, the last, and what is between (one word is a first name). """
+        """The name as one text, split into parts: the first word, the last, and what is between (one word is a first name)."""
         words = name.split()
         self.set_parts("", words[0] if words else "", " ".join(words[1:-1]), words[-1] if len(words) > 1 else "")
 
 
 class PersonPhoto(_Credited, Base):
-    """ A photo of a person, with the credit its license asks for; the first (by position) is their default one, which their card shows. """
+    """A photo of a person, with the credit its license asks for; the first (by position) is their default one, which their card shows."""
+
     __tablename__ = "person_photos"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -869,6 +947,7 @@ class OrganizationType(Base):
     What an organization is: company, university, ... An enumeration the
     user keeps themselves (the sidebar's Types, Org), so new values need no code.
     """
+
     __tablename__ = "organization_types"
     __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_organization_type_name"),)
 
@@ -904,6 +983,7 @@ class PersonRelationType(Base):
     page). The inverse is how it reads from the other person's side ("Child
     of"); empty when it reads the same both ways ("Friend of").
     """
+
     __tablename__ = "person_relation_types"
     __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_person_relation_type_name"),)
 
@@ -915,7 +995,7 @@ class PersonRelationType(Base):
 
     @property
     def inverse_name(self) -> str:
-        """ How the relation reads from the other side. """
+        """How the relation reads from the other side."""
         return self.inverse or self.name
 
 
@@ -925,6 +1005,7 @@ class PersonOrganizationType(Base):
     "Founded". An enumeration the user keeps themselves (the Person-org
     relations page).
     """
+
     __tablename__ = "person_organization_types"
     __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_person_organization_type_name"),)
 
@@ -935,13 +1016,16 @@ class PersonOrganizationType(Base):
 
 
 class PersonOrganization(Base):
-    """ One link of a person to an organization: person is relation_type organization ("Dana" "Worked at" "Schema"). """
+    """One link of a person to an organization: person is relation_type organization ("Dana" "Worked at" "Schema")."""
+
     # the same two may be linked by several kinds ("Studied at", then "Worked at")
     __tablename__ = "person_organizations"
 
     person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), primary_key=True)
     organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True)
-    relation_type_id: Mapped[int] = mapped_column(ForeignKey("person_organization_types.id", ondelete="CASCADE"), primary_key=True)
+    relation_type_id: Mapped[int] = mapped_column(
+        ForeignKey("person_organization_types.id", ondelete="CASCADE"), primary_key=True
+    )
     person: Mapped[Person] = relationship(back_populates="organization_links")
     organization: Mapped[Organization] = relationship(back_populates="person_links")
     relation_type: Mapped[PersonOrganizationType] = relationship()
@@ -952,13 +1036,16 @@ person_organizations = cast("Table", PersonOrganization.__table__)
 
 
 class PersonRelation(Base):
-    """ One person's relation to another: person is relation_type of other ("Ruth" is "Mother of" "Dana"). """
+    """One person's relation to another: person is relation_type of other ("Ruth" is "Mother of" "Dana")."""
+
     __tablename__ = "person_relations"
     __table_args__ = (UniqueConstraint("person_id", "relation_type_id", "other_id", name="uq_person_relation"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), nullable=False, index=True)
-    relation_type_id: Mapped[int] = mapped_column(ForeignKey("person_relation_types.id", ondelete="CASCADE"), nullable=False, index=True)
+    relation_type_id: Mapped[int] = mapped_column(
+        ForeignKey("person_relation_types.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     other_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), nullable=False, index=True)
 
     person: Mapped[Person] = relationship(foreign_keys=[person_id], back_populates="relations")
@@ -972,6 +1059,7 @@ class RelationType(Base):
     studied there, ... An enumeration the user keeps themselves (the
     Relation types page); an organization has any number of them.
     """
+
     __tablename__ = "relation_types"
     __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_relation_type_name"),)
 
@@ -988,6 +1076,7 @@ class _Located:
     Where it is on a map, in WGS 84 degrees: both or neither. Found from the
     address by scripts/geocode.py, or typed in the dialog.
     """
+
     latitude: Mapped[float | None] = mapped_column(Double, nullable=True)
     longitude: Mapped[float | None] = mapped_column(Double, nullable=True)
 
@@ -998,15 +1087,22 @@ class _Addressed:
     region and country; see myworld.addresses): the street line in local
     order, the neighbourhood and the postcode; any may be empty.
     """
+
     street: Mapped[str] = mapped_column(String(300), nullable=False, default="", server_default="")
     neighbourhood: Mapped[str] = mapped_column(String(200), nullable=False, default="", server_default="")
     postcode: Mapped[str] = mapped_column(String(20), nullable=False, default="", server_default="")
 
     @property
     def address(self) -> str:
-        """ The address in one line: "Ibn Gabirol 30, Sarona, Tel Aviv 6473424, Israel". """
+        """The address in one line: "Ibn Gabirol 30, Sarona, Tel Aviv 6473424, Israel"."""
         city = getattr(self, "city", None)
-        return compose(self.street, self.neighbourhood, city.name if city else "", self.postcode, city.country.name if city and city.country else "")
+        return compose(
+            self.street,
+            self.neighbourhood,
+            city.name if city else "",
+            self.postcode,
+            city.country.name if city and city.country else "",
+        )
 
 
 class Currency(Base):
@@ -1016,6 +1112,7 @@ class Currency(Base):
     Countries point to the ones they use. Shared, kept by admins (SHARED);
     the Locale importer brings them all.
     """
+
     __tablename__ = "currencies"
     __table_args__ = (UniqueConstraint("code", name="uq_currency_code"),)
 
@@ -1035,6 +1132,7 @@ class Country(_Pictured, _Located, Base):
     importer knows it again whatever it is called here. Shared: the same
     for every account, kept by admins (SHARED).
     """
+
     __tablename__ = "countries"
     __table_args__ = (UniqueConstraint("name", name="uq_country_name"), UniqueConstraint("code", name="uq_country_code"))
 
@@ -1045,7 +1143,9 @@ class Country(_Pictured, _Located, Base):
     code3: Mapped[str] = mapped_column(String(3), nullable=False, default="", server_default="")
 
     cities: Mapped[list[City]] = relationship(back_populates="country")
-    currencies: Mapped[list[Currency]] = relationship(secondary=country_currencies, back_populates="countries", order_by=lambda: Currency.code)
+    currencies: Mapped[list[Currency]] = relationship(
+        secondary=country_currencies, back_populates="countries", order_by=lambda: Currency.code
+    )
     languages: Mapped[list[Language]] = relationship(secondary=country_languages, order_by=lambda: Language.position)
 
 
@@ -1056,8 +1156,12 @@ class Region(Base):
     name once in a country, made when a city first says it and gone with
     the last city that does. Shared, as cities are.
     """
+
     __tablename__ = "regions"
-    __table_args__ = (UniqueConstraint("name", "country_id", name="uq_region_name"), UniqueConstraint("code", name="uq_region_code"))
+    __table_args__ = (
+        UniqueConstraint("name", "country_id", name="uq_region_name"),
+        UniqueConstraint("code", name="uq_region_code"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -1069,7 +1173,7 @@ class Region(Base):
 
 
 def region_for(session: Session, name: str, country: Country | None) -> Region | None:
-    """ The region of that name in that country, made (and added to the session) when there is none yet; None for no name. """
+    """The region of that name in that country, made (and added to the session) when there is none yet; None for no name."""
     name = name.strip()
     if not name:
         return None
@@ -1089,8 +1193,12 @@ class City(_Pictured, _Located, Base):
     city they are in. A name is a city once in each region of a country.
     Shared: the same for every account, kept by admins (SHARED).
     """
+
     __tablename__ = "cities"
-    __table_args__ = (UniqueConstraint("name", "region_id", "country_id", name="uq_city_name"), UniqueConstraint("geonames_id", name="uq_city_geonames_id"))
+    __table_args__ = (
+        UniqueConstraint("name", "region_id", "country_id", name="uq_city_name"),
+        UniqueConstraint("geonames_id", name="uq_city_geonames_id"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -1105,7 +1213,7 @@ class City(_Pictured, _Located, Base):
 
     @property
     def region(self) -> str:
-        """ The name of its region, "" when it says none. """
+        """The name of its region, "" when it says none."""
         return self.region_row.name if self.region_row is not None else ""
 
     # its photos after the first (image_id and its credit), in the order they were added
@@ -1114,11 +1222,14 @@ class City(_Pictured, _Located, Base):
     places: Mapped[list[Place]] = relationship(back_populates="city")
     organizations: Mapped[list[Organization]] = relationship(back_populates="city", foreign_keys=lambda: Organization.city_id)
     # the organizations whose headquarters are here
-    headquarters_of: Mapped[list[Organization]] = relationship(back_populates="headquarters", foreign_keys=lambda: Organization.headquarters_id)
+    headquarters_of: Mapped[list[Organization]] = relationship(
+        back_populates="headquarters", foreign_keys=lambda: Organization.headquarters_id
+    )
 
 
 class CityPhoto(_Credited, Base):
-    """ A photo of a city after its first (cities.image_id), with the credit its license asks for. """
+    """A photo of a city after its first (cities.image_id), with the credit its license asks for."""
+
     __tablename__ = "city_photos"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1134,6 +1245,7 @@ class Organization(_Addressed, _Located, Base):
     (old websites, the geo points, where the logo came from, ...), are in
     details, so an import loses nothing.
     """
+
     __tablename__ = "organizations"
     __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_organization_name"),)
 
@@ -1141,7 +1253,9 @@ class Organization(_Addressed, _Located, Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     # what it is (company, university, publisher, ...): any number of the user's own organization types
-    types: Mapped[list[OrganizationType]] = relationship(secondary=organization_type_links, back_populates="organizations", order_by=lambda: OrganizationType.name)
+    types: Mapped[list[OrganizationType]] = relationship(
+        secondary=organization_type_links, back_populates="organizations", order_by=lambda: OrganizationType.name
+    )
     # active, acquired, defunct, ...
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="")
     website: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
@@ -1172,6 +1286,7 @@ class _Dated:
     columns is set. date_utcz is a full timestamp in UTC, date_ymd a day,
     date_my a month ("MM-YYYY"), date_y a year. date_timezone is where it was.
     """
+
     date_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     date_ymd: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
     date_my: Mapped[str] = mapped_column(String(7), nullable=False, default="")
@@ -1193,6 +1308,7 @@ class Certification(_Dated, Base):
     Imported from veltzer.github.io's certifications.yaml
     (scripts/import_world.py --certifications).
     """
+
     __tablename__ = "certifications"
     __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_certification_name"),)
 
@@ -1201,7 +1317,9 @@ class Certification(_Dated, Base):
     name: Mapped[str] = mapped_column(String(300), nullable=False)
     # the issuer: an organization deleted leaves its certifications, issued by no one known
     organization_id: Mapped[int | None] = mapped_column(
-        ForeignKey("organizations.id", ondelete="SET NULL", name="fk_certifications_organization_id"), nullable=True, index=True,
+        ForeignKey("organizations.id", ondelete="SET NULL", name="fk_certifications_organization_id"),
+        nullable=True,
+        index=True,
     )
     organization: Mapped[Organization | None] = relationship(back_populates="certifications")
     kind: Mapped[str] = mapped_column(String(50), nullable=False, default="")
@@ -1216,6 +1334,7 @@ class Trip(_Dated, Base):
     Imported from veltzer.github.io's trips.yaml (scripts/import_world.py
     --trips).
     """
+
     __tablename__ = "trips"
     __table_args__ = (CheckConstraint("days IS NULL OR days >= 1", name="ck_trip_days"),)
 
@@ -1238,6 +1357,7 @@ class Lecture(_Dated, Base):
     and a remark. Imported from veltzer.github.io's lectures.yaml
     (scripts/import_world.py --lectures).
     """
+
     __tablename__ = "lectures"
     __table_args__ = (
         CheckConstraint(f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_lecture_rating_range"),
@@ -1248,7 +1368,9 @@ class Lecture(_Dated, Base):
     name: Mapped[str] = mapped_column(String(300), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
     location: Mapped[str] = mapped_column(String(300), nullable=False, default="")
-    country_id: Mapped[int | None] = mapped_column(ForeignKey("countries.id", ondelete="SET NULL", name="fk_lectures_country_id"), nullable=True, index=True)
+    country_id: Mapped[int | None] = mapped_column(
+        ForeignKey("countries.id", ondelete="SET NULL", name="fk_lectures_country_id"), nullable=True, index=True
+    )
     country: Mapped[Country | None] = relationship()
     rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     review: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -1266,6 +1388,7 @@ class Rally(_Dated, Base):
     from veltzer.github.io's political_rallies.yaml (scripts/import_world.py
     --rallies).
     """
+
     __tablename__ = "rallies"
     __table_args__ = (
         CheckConstraint(f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_rally_rating_range"),
@@ -1275,7 +1398,9 @@ class Rally(_Dated, Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(300), nullable=False)
     location: Mapped[str] = mapped_column(String(300), nullable=False, default="")
-    country_id: Mapped[int | None] = mapped_column(ForeignKey("countries.id", ondelete="SET NULL", name="fk_rallies_country_id"), nullable=True, index=True)
+    country_id: Mapped[int | None] = mapped_column(
+        ForeignKey("countries.id", ondelete="SET NULL", name="fk_rallies_country_id"), nullable=True, index=True
+    )
     country: Mapped[Country | None] = relationship()
     rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     review: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -1294,6 +1419,7 @@ class Course(_Dated, Base):
     account once by its name. Imported from veltzer.github.io's courses.yaml
     (scripts/import_world.py --courses).
     """
+
     __tablename__ = "courses"
     __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_course_name"),)
 
@@ -1302,11 +1428,15 @@ class Course(_Dated, Base):
     name: Mapped[str] = mapped_column(String(300), nullable=False)
     # an organization deleted leaves its courses, through or from no one known
     provider_id: Mapped[int | None] = mapped_column(
-        ForeignKey("organizations.id", ondelete="SET NULL", name="fk_courses_provider_id"), nullable=True, index=True,
+        ForeignKey("organizations.id", ondelete="SET NULL", name="fk_courses_provider_id"),
+        nullable=True,
+        index=True,
     )
     provider: Mapped[Organization | None] = relationship(foreign_keys=[provider_id])
     school_id: Mapped[int | None] = mapped_column(
-        ForeignKey("organizations.id", ondelete="SET NULL", name="fk_courses_school_id"), nullable=True, index=True,
+        ForeignKey("organizations.id", ondelete="SET NULL", name="fk_courses_school_id"),
+        nullable=True,
+        index=True,
     )
     school: Mapped[Organization | None] = relationship(foreign_keys=[school_id])
     remark: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -1321,12 +1451,15 @@ class Loan(_Dated, Base):
     Imported from veltzer.github.io's books_loans.yaml
     (scripts/import_world.py --loans).
     """
+
     __tablename__ = "loans"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(300), nullable=False)
-    person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL", name="fk_loans_person_id"), nullable=True, index=True)
+    person_id: Mapped[int | None] = mapped_column(
+        ForeignKey("people.id", ondelete="SET NULL", name="fk_loans_person_id"), nullable=True, index=True
+    )
     person: Mapped[Person | None] = relationship(back_populates="loans")
     returned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     remark: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -1339,6 +1472,7 @@ class Website(Base):
     by its address. Imported from veltzer.github.io's study_sites.yaml
     (scripts/import_world.py --websites).
     """
+
     __tablename__ = "websites"
     __table_args__ = (UniqueConstraint("owner_id", "url", name="uq_website_url"),)
 
@@ -1358,11 +1492,11 @@ LANGUAGE_LEVELS = ("beginner", "intermediate", "proficient", "native")
 
 
 def is_point(value: str) -> bool:
-    """ Whether the text is a point in time as a period keeps it: "YYYY", "YYYY-MM" or "YYYY-MM-DD", of a real month and day. """
+    """Whether the text is a point in time as a period keeps it: "YYYY", "YYYY-MM" or "YYYY-MM-DD", of a real month and day."""
     if not re.fullmatch(r"\d{4}(-\d{2}){0,2}", value):
         return False
     try:
-        dt.date.fromisoformat(value + "-01-01"[len(value) - 4:])
+        dt.date.fromisoformat(value + "-01-01"[len(value) - 4 :])
     except ValueError:
         return False
     return True
@@ -1374,6 +1508,7 @@ class _Period:
     or "YYYY-MM-DD", or "" when it is not known. Something begun and not
     ended is still going.
     """
+
     started: Mapped[str] = mapped_column(String(10), nullable=False, default="")
     ended: Mapped[str] = mapped_column(String(10), nullable=False, default="")
 
@@ -1386,6 +1521,7 @@ class Job(_Period, Base):
     from when to when (_Period), where, what the work was (description) and
     a remark. Imported from a CV (scripts/import_world.py --jobs).
     """
+
     __tablename__ = "jobs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1393,7 +1529,9 @@ class Job(_Period, Base):
     title: Mapped[str] = mapped_column(String(300), nullable=False, default="")
     # an organization deleted leaves its jobs, at no one known
     organization_id: Mapped[int | None] = mapped_column(
-        ForeignKey("organizations.id", ondelete="SET NULL", name="fk_jobs_organization_id"), nullable=True, index=True,
+        ForeignKey("organizations.id", ondelete="SET NULL", name="fk_jobs_organization_id"),
+        nullable=True,
+        index=True,
     )
     organization: Mapped[Organization | None] = relationship()
     kind: Mapped[str] = mapped_column(String(50), nullable=False, default="")
@@ -1403,7 +1541,7 @@ class Job(_Period, Base):
 
     @property
     def name(self) -> str:
-        """ What the job is called: "CTO at Hinbit", or the half of it there is. """
+        """What the job is called: "CTO at Hinbit", or the half of it there is."""
         return " at ".join(part for part in (self.title, self.organization.name if self.organization else "") if part)
 
 
@@ -1414,6 +1552,7 @@ class Degree(_Period, Base):
     the card shows), from when to when (_Period) and a remark. Imported
     from a CV (scripts/import_world.py --degrees).
     """
+
     __tablename__ = "degrees"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1422,7 +1561,9 @@ class Degree(_Period, Base):
     field: Mapped[str] = mapped_column(String(300), nullable=False, default="")
     # a school deleted leaves its degrees, from no one known
     organization_id: Mapped[int | None] = mapped_column(
-        ForeignKey("organizations.id", ondelete="SET NULL", name="fk_degrees_organization_id"), nullable=True, index=True,
+        ForeignKey("organizations.id", ondelete="SET NULL", name="fk_degrees_organization_id"),
+        nullable=True,
+        index=True,
     )
     organization: Mapped[Organization | None] = relationship()
     remark: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -1435,6 +1576,7 @@ class SpokenLanguage(Base):
     in an account once. Imported from a CV
     (scripts/import_world.py --spoken-languages).
     """
+
     __tablename__ = "spoken_languages"
     __table_args__ = (UniqueConstraint("owner_id", "language", name="uq_spoken_language_language"),)
 
@@ -1457,6 +1599,7 @@ class Skill(Base):
     a remark. A skill is in an account once by its name. Imported from a CV
     (scripts/import_world.py --skills).
     """
+
     __tablename__ = "skills"
     __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_skill_name"),)
 
@@ -1472,6 +1615,7 @@ class PlaceKind(Base):
     What a place is: "Museum", "Concert venue", ... A place is of any
     number of them. Shared, kept by admins (SHARED).
     """
+
     __tablename__ = "place_kinds"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1503,6 +1647,7 @@ class Place(_Pictured, _Addressed, _Located, Base):
     credit. Shared: the same for every account, kept by admins (SHARED);
     what a user thinks of it is in their visits.
     """
+
     __tablename__ = "places"
     __table_args__ = (UniqueConstraint("name", "city_id", name="uq_place_name"),)
 
@@ -1513,7 +1658,9 @@ class Place(_Pictured, _Addressed, _Located, Base):
     city: Mapped[City | None] = relationship(back_populates="places")
     website: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
 
-    kinds: Mapped[list[PlaceKind]] = relationship(secondary=place_kind_links, back_populates="places", order_by=lambda: PlaceKind.name)
+    kinds: Mapped[list[PlaceKind]] = relationship(
+        secondary=place_kind_links, back_populates="places", order_by=lambda: PlaceKind.name
+    )
     concerts: Mapped[list[Concert]] = relationship(back_populates="place")
     visits: Mapped[list[Visit]] = relationship(back_populates="place")
 
@@ -1523,6 +1670,7 @@ class VisitType(Base):
     What a visit was: "Museum visit", ... more with time. Shared, kept by
     admins (SHARED).
     """
+
     __tablename__ = "visit_types"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1542,6 +1690,7 @@ class Visit(_Dated, Base):
     they thought of it, and who they went with. The user's own, of a place
     that is everyone's.
     """
+
     __tablename__ = "visits"
     __table_args__ = (
         CheckConstraint(f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_visit_rating_range"),
@@ -1598,6 +1747,7 @@ class Group(_Pictured, Base):
     a choir. Its members are the user's people; a concert points to the
     groups that performed at it.
     """
+
     __tablename__ = "groups"
     __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_group_name"),)
 
@@ -1618,6 +1768,7 @@ class Device(_Pictured, Base):
     course, an audio book, a podcast episode or a YouTube video points to one. Its photo is the device's own
     (scripts/fetch_pictures.py --only devices takes Wikipedia's).
     """
+
     __tablename__ = "devices"
     __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_device_name"),)
 
@@ -1640,9 +1791,12 @@ class AudioCourse(_Dated, Base):
     started_utcz and progress. Imported from veltzer.github.io's
     audio_courses.yaml, which it keeps field for field.
     """
+
     __tablename__ = "audio_courses"
     __table_args__ = (
-        CheckConstraint(f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_audio_course_rating_range"),
+        CheckConstraint(
+            f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_audio_course_rating_range"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1688,6 +1842,7 @@ class AudioBook(Base):
     version they heard is their AudioBookListen. A book is in My World once
     by its title, subtitle and authors.
     """
+
     __tablename__ = "audio_books"
     __table_args__ = (UniqueConstraint("name", "subtitle", "authors", name="uq_audio_book_identity"),)
 
@@ -1706,7 +1861,9 @@ class AudioBook(Base):
     openlibrary_id: Mapped[str] = mapped_column(String(20), nullable=False, default="", server_default="")
     goodreads_id: Mapped[str] = mapped_column(String(20), nullable=False, default="", server_default="")
     wikidata_id: Mapped[str] = mapped_column(String(20), nullable=False, default="", server_default="")
-    versions: Mapped[list[AudioBookVersion]] = relationship(back_populates="book", cascade="all, delete-orphan", order_by="AudioBookVersion.id")
+    versions: Mapped[list[AudioBookVersion]] = relationship(
+        back_populates="book", cascade="all, delete-orphan", order_by="AudioBookVersion.id"
+    )
     heard: Mapped[list[AudioBookHeard]] = relationship(back_populates="book")
 
 
@@ -1719,6 +1876,7 @@ class AudioBookVersion(Base):
     came out, its cover's address), MP3 files how many parts they are. An
     Audible book is in My World once by its ASIN.
     """
+
     __tablename__ = "audio_book_versions"
     __table_args__ = (
         # NULLs never clash: an MP3 version has no ASIN
@@ -1726,7 +1884,9 @@ class AudioBookVersion(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    book_id: Mapped[int] = mapped_column(ForeignKey("audio_books.id", ondelete="CASCADE", name="fk_audio_book_versions_book_id"), nullable=False, index=True)
+    book_id: Mapped[int] = mapped_column(
+        ForeignKey("audio_books.id", ondelete="CASCADE", name="fk_audio_book_versions_book_id"), nullable=False, index=True
+    )
     book: Mapped[AudioBook] = relationship(back_populates="versions")
     # one of AUDIO_BOOK_KINDS
     kind: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -1747,7 +1907,9 @@ class AudioBookVersion(Base):
     # MP3's: how many files (parts, discs) it comes in
     parts: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # its cover: an Audible one's is Audible's, MP3 files' a print edition's
-    image_id: Mapped[int | None] = mapped_column(ForeignKey("images.id", ondelete="SET NULL", name="fk_audio_book_versions_image_id"), nullable=True)
+    image_id: Mapped[int | None] = mapped_column(
+        ForeignKey("images.id", ondelete="SET NULL", name="fk_audio_book_versions_image_id"), nullable=True
+    )
     image: Mapped[Image | None] = relationship()
     listens: Mapped[list[AudioBookListen]] = relationship(back_populates="version")
 
@@ -1758,16 +1920,21 @@ class AudioBookHeard(Base):
     their rating and review. The user's own; the versions of it they heard
     are their AudioBookListen rows. A book is in a user's once.
     """
+
     __tablename__ = "audio_books_heard"
     __table_args__ = (
         UniqueConstraint("owner_id", "book_id", name="uq_audio_book_heard"),
-        CheckConstraint(f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_audio_book_heard_rating_range"),
+        CheckConstraint(
+            f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_audio_book_heard_rating_range"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     # a book someone heard is not deleted (RESTRICT)
-    book_id: Mapped[int] = mapped_column(ForeignKey("audio_books.id", ondelete="RESTRICT", name="fk_audio_books_heard_book_id"), nullable=False, index=True)
+    book_id: Mapped[int] = mapped_column(
+        ForeignKey("audio_books.id", ondelete="RESTRICT", name="fk_audio_books_heard_book_id"), nullable=False, index=True
+    )
     book: Mapped[AudioBook] = relationship(back_populates="heard")
     rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     review: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -1782,6 +1949,7 @@ class AudioBookListen(_Dated, Base):
     into their library there and when they bought it. A version is in a
     user's once.
     """
+
     __tablename__ = "audio_book_listens"
     __table_args__ = (UniqueConstraint("owner_id", "version_id", name="uq_audio_book_listen"),)
 
@@ -1789,7 +1957,9 @@ class AudioBookListen(_Dated, Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     # a version someone heard is not deleted (RESTRICT)
     version_id: Mapped[int] = mapped_column(
-        ForeignKey("audio_book_versions.id", ondelete="RESTRICT", name="fk_audio_book_listens_version_id"), nullable=False, index=True,
+        ForeignKey("audio_book_versions.id", ondelete="RESTRICT", name="fk_audio_book_listens_version_id"),
+        nullable=False,
+        index=True,
     )
     version: Mapped[AudioBookVersion] = relationship(back_populates="listens")
     finished: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
@@ -1800,7 +1970,9 @@ class AudioBookListen(_Dated, Base):
     progress: Mapped[str] = mapped_column(String(20), nullable=False, default="")
     # where it was heard ("Night Walks"), and on what: one of the user's own devices
     listened_at: Mapped[str] = mapped_column(String(100), nullable=False, default="")
-    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL", name="fk_audio_book_listens_device_id"), nullable=True)
+    device_id: Mapped[int | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="SET NULL", name="fk_audio_book_listens_device_id"), nullable=True
+    )
     device: Mapped[Device | None] = relationship(back_populates="audio_book_listens")
     # Audible's: when it came into the user's library there, and when they bought it
     added_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
@@ -1815,6 +1987,7 @@ class Podcast(Base):
     thinks of it is their PodcastHeard; a podcast someone heard is not
     deleted.
     """
+
     __tablename__ = "podcasts"
     __table_args__ = (UniqueConstraint("name", name="uq_podcast_name"),)
 
@@ -1825,7 +1998,9 @@ class Podcast(Base):
     rss_feed: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
     image_id: Mapped[int | None] = mapped_column(ForeignKey("images.id", ondelete="SET NULL"), nullable=True)
     image: Mapped[Image | None] = relationship()
-    episodes: Mapped[list[PodcastEpisode]] = relationship(back_populates="podcast", cascade="all, delete-orphan", passive_deletes=True)
+    episodes: Mapped[list[PodcastEpisode]] = relationship(
+        back_populates="podcast", cascade="all, delete-orphan", passive_deletes=True
+    )
     heard: Mapped[list[PodcastHeard]] = relationship(back_populates="podcast", passive_deletes=True)
 
 
@@ -1837,6 +2012,7 @@ class PodcastEpisode(Base):
     (SHARED): who heard it, when, where and what they thought is their
     EpisodeHeard. An episode is in a podcast once, by its feed's guid.
     """
+
     __tablename__ = "podcast_episodes"
     __table_args__ = (
         # an episode typed in by hand may have no guid (NULLs never clash)
@@ -1844,7 +2020,9 @@ class PodcastEpisode(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    podcast_id: Mapped[int] = mapped_column(ForeignKey("podcasts.id", ondelete="CASCADE", name="fk_podcast_episodes_podcast_id"), nullable=False, index=True)
+    podcast_id: Mapped[int] = mapped_column(
+        ForeignKey("podcasts.id", ondelete="CASCADE", name="fk_podcast_episodes_podcast_id"), nullable=False, index=True
+    )
     podcast: Mapped[Podcast] = relationship(back_populates="episodes")
     # the feed's: title, description, pubDate (in UTC), episode (its number), duration
     # (in seconds), episodeType ("full", "trailer"), explicit ("yes", "no", "false": as
@@ -1869,16 +2047,21 @@ class PodcastHeard(Base):
     their rating and review. The user's own; the episodes of it they heard
     are their EpisodeHeard rows. A podcast is in a user's once.
     """
+
     __tablename__ = "podcasts_heard"
     __table_args__ = (
         UniqueConstraint("owner_id", "podcast_id", name="uq_podcast_heard"),
-        CheckConstraint(f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_podcast_heard_rating_range"),
+        CheckConstraint(
+            f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_podcast_heard_rating_range"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     # a podcast someone heard is not deleted (RESTRICT)
-    podcast_id: Mapped[int] = mapped_column(ForeignKey("podcasts.id", ondelete="RESTRICT", name="fk_podcasts_heard_podcast_id"), nullable=False, index=True)
+    podcast_id: Mapped[int] = mapped_column(
+        ForeignKey("podcasts.id", ondelete="RESTRICT", name="fk_podcasts_heard_podcast_id"), nullable=False, index=True
+    )
     podcast: Mapped[Podcast] = relationship(back_populates="heard")
     rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     review: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -1890,22 +2073,29 @@ class EpisodeHeard(_Dated, Base):
     Where it was heard and on what device, as an audio course has them, and
     the user's own rating and review. An episode is in a user's once.
     """
+
     __tablename__ = "episodes_heard"
     __table_args__ = (
         UniqueConstraint("owner_id", "episode_id", name="uq_episode_heard"),
-        CheckConstraint(f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_episode_heard_rating_range"),
+        CheckConstraint(
+            f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_episode_heard_rating_range"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     # an episode someone heard is not deleted (RESTRICT)
-    episode_id: Mapped[int] = mapped_column(ForeignKey("podcast_episodes.id", ondelete="RESTRICT", name="fk_episodes_heard_episode_id"), nullable=False, index=True)
+    episode_id: Mapped[int] = mapped_column(
+        ForeignKey("podcast_episodes.id", ondelete="RESTRICT", name="fk_episodes_heard_episode_id"), nullable=False, index=True
+    )
     episode: Mapped[PodcastEpisode] = relationship(back_populates="heard")
     rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     review: Mapped[str] = mapped_column(Text, nullable=False, default="")
     # where it was heard ("Night Walks"), and on what: one of the user's own devices
     listened_at: Mapped[str] = mapped_column(String(100), nullable=False, default="")
-    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL", name="fk_episodes_heard_device_id"), nullable=True)
+    device_id: Mapped[int | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="SET NULL", name="fk_episodes_heard_device_id"), nullable=True
+    )
     device: Mapped[Device | None] = relationship(back_populates="episodes_heard")
 
 
@@ -1920,10 +2110,13 @@ class YouTubeVideo(_Dated, Base):
     keeps field for field; My World keeps them now.
     The page and the thumbnail are YouTube's own, found by youtube_id.
     """
+
     __tablename__ = "youtube_videos"
     __table_args__ = (
         UniqueConstraint("owner_id", "youtube_id", name="uq_youtube_video_id"),
-        CheckConstraint(f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_youtube_video_rating_range"),
+        CheckConstraint(
+            f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_youtube_video_rating_range"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1971,6 +2164,7 @@ class Film(Base):
     user watched it, or means to, is their FilmWatch. A film is in My World
     once by its IMDb id.
     """
+
     __tablename__ = "films"
     __table_args__ = (
         # NULLs never clash: a film typed in without its IMDb id
@@ -1991,7 +2185,9 @@ class Film(Base):
     wikidata_id: Mapped[str] = mapped_column(String(20), nullable=False, default="")
     rotten_tomatoes_id: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     # its poster
-    image_id: Mapped[int | None] = mapped_column(ForeignKey("images.id", ondelete="SET NULL", name="fk_films_image_id"), nullable=True)
+    image_id: Mapped[int | None] = mapped_column(
+        ForeignKey("images.id", ondelete="SET NULL", name="fk_films_image_id"), nullable=True
+    )
     image: Mapped[Image | None] = relationship()
     watches: Mapped[list[FilmWatch]] = relationship(back_populates="film")
 
@@ -2005,15 +2201,22 @@ class FilmWatch(_Dated, Base):
     they know they did not. A film watched twice has two, each with its own
     rating and review.
     """
+
     __tablename__ = "film_watches"
     __table_args__ = (
-        CheckConstraint(f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_film_watch_rating_range"),
+        CheckConstraint(
+            f"rating IS NULL OR (rating >= {RATING_MIN} AND rating <= {RATING_MAX})", name="ck_film_watch_rating_range"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE", name="fk_film_watches_owner_id"), nullable=False, index=True)
+    owner_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE", name="fk_film_watches_owner_id"), nullable=False, index=True
+    )
     # a film someone watched is not deleted (RESTRICT)
-    film_id: Mapped[int] = mapped_column(ForeignKey("films.id", ondelete="RESTRICT", name="fk_film_watches_film_id"), nullable=False, index=True)
+    film_id: Mapped[int] = mapped_column(
+        ForeignKey("films.id", ondelete="RESTRICT", name="fk_film_watches_film_id"), nullable=False, index=True
+    )
     film: Mapped[Film] = relationship(back_populates="watches")
     # one of FILM_WATCH_STATUSES
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="done", server_default="done")
@@ -2021,10 +2224,14 @@ class FilmWatch(_Dated, Base):
     review: Mapped[str] = mapped_column(Text, nullable=False, default="")
     # where it was watched ("Home", "Cinemateque, Holon"), and on what: one of the user's own devices
     watched_at: Mapped[str] = mapped_column(String(100), nullable=False, default="")
-    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL", name="fk_film_watches_device_id"), nullable=True)
+    device_id: Mapped[int | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="SET NULL", name="fk_film_watches_device_id"), nullable=True
+    )
     device: Mapped[Device | None] = relationship(back_populates="film_watches")
     # who told the user to see it: one of their own people
-    recommended_by_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL", name="fk_film_watches_recommended_by_id"), nullable=True)
+    recommended_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("people.id", ondelete="SET NULL", name="fk_film_watches_recommended_by_id"), nullable=True
+    )
     recommended_by: Mapped[Person | None] = relationship(back_populates="recommended")
     # a series: the seasons seen ([1, 2, 3]), and those there are that were not ([4, 5])
     seasons_seen: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
@@ -2049,6 +2256,7 @@ class ChessGame(_Dated, Base):
     side the user played may not be known (color ""): then white and black
     are empty, and opponent and outcome are what it says.
     """
+
     __tablename__ = "chess_games"
     __table_args__ = (
         UniqueConstraint("owner_id", "source_key", name="uq_chess_game_source"),
@@ -2099,6 +2307,7 @@ class YouTubeConnection(Base):
     new SECRET_KEY makes it unreadable, and the user connects again), and
     the name of the channel it is, to show which account is connected.
     """
+
     __tablename__ = "youtube_connections"
 
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
@@ -2116,6 +2325,7 @@ class CalendarConnection(Base):
     again), and the account's name (its primary calendar's, the email), to
     show which account is connected.
     """
+
     __tablename__ = "calendar_connections"
 
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
@@ -2134,6 +2344,7 @@ class AudibleConnection(Base):
     them unreadable, and the user connects again); the Audible store, and
     the account's name, to show which account is connected.
     """
+
     __tablename__ = "audible_connections"
 
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
@@ -2160,10 +2371,9 @@ class ImportRun(Base):
     done by a job of its own (myworld.importers.worker), which says it is
     alive (heartbeat_at) while it runs. The Imports page lists a user's runs.
     """
+
     __tablename__ = "import_runs"
-    __table_args__ = (
-        CheckConstraint(f"status IN ({', '.join(repr(s) for s in IMPORT_STATUSES)})", name="ck_import_run_status"),
-    )
+    __table_args__ = (CheckConstraint(f"status IN ({', '.join(repr(s) for s in IMPORT_STATUSES)})", name="ck_import_run_status"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -2188,6 +2398,7 @@ class ImportUsage(Base):
     from the runs, so deleting runs (the Imports page's Clear) gives back
     none of the month's runs.
     """
+
     __tablename__ = "import_usage"
 
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
@@ -2208,6 +2419,7 @@ class SharedView(Base):
     A view: a named selection of a user's own data sets that anyone may open
     at /view/<username>/<name>, read only (doc/views.md).
     """
+
     __tablename__ = "shared_views"
     __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_shared_view_owner_name"),)
 
@@ -2234,6 +2446,7 @@ class ExternalKind(Base):
     the id goes ("http://www.imdb.com/title/tt$external_id/"). Shared, kept
     by admins; brought from the old MySQL database (plan.md, stage 3).
     """
+
     __tablename__ = "external_kinds"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -2249,6 +2462,7 @@ class CreditRole(Base):
     slug is what it is known by and never changes ("movie_director"). Shared,
     kept by admins; brought from the old MySQL database (plan.md, stage 3).
     """
+
     __tablename__ = "credit_roles"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -2264,6 +2478,7 @@ class EvidenceKind(Base):
     known by and never changes. Shared, kept by admins; brought from the
     old MySQL database (plan.md, stage 3).
     """
+
     __tablename__ = "evidence_kinds"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -2305,6 +2520,7 @@ class LegacyRow(Base):
     for one kept as landed. The import is whole when no row is left landed
     (scripts/check_mysql_import.py).
     """
+
     __tablename__ = "legacy_rows"
     __table_args__ = (
         UniqueConstraint("owner_id", "source_table", "source_id", name="uq_legacy_row_source"),
@@ -2330,6 +2546,7 @@ class LegacyTable(Base):
     table that had no rows is here too, so it is known to have been empty
     and not forgotten. Its rows are in legacy_rows (LegacyRow).
     """
+
     __tablename__ = "legacy_tables"
     __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_legacy_table_name"),)
 
@@ -2388,12 +2605,18 @@ def prepare_schema(engine: Engine) -> None:
     Base.metadata.create_all(engine)
     if not tables:
         with engine.begin() as connection:
-            connection.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL, CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num))"))
-            connection.execute(text("INSERT INTO alembic_version (version_num) VALUES (:revision)"), {"revision": SCHEMA_REVISION})
+            connection.execute(
+                text(
+                    "CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL, CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num))"
+                )
+            )
+            connection.execute(
+                text("INSERT INTO alembic_version (version_num) VALUES (:revision)"), {"revision": SCHEMA_REVISION}
+            )
 
 
 def seed_languages(engine: Engine) -> None:
-    """ A languages table that was there already gets the languages of SEED_LANGUAGES it lacks; the others are left as they are. """
+    """A languages table that was there already gets the languages of SEED_LANGUAGES it lacks; the others are left as they are."""
     with Session(engine) as session:
         have = set(session.scalars(select(Language.code)))
         session.add_all(

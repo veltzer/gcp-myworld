@@ -70,7 +70,7 @@ REGION_WORDS = frozenset({"district", "region", "province", "state", "county", "
 
 
 def key(name: str) -> str:
-    """ A name as it is compared: whatever its case, accents, spaces and punctuation ("Ra'anana" is "raanana"). """
+    """A name as it is compared: whatever its case, accents, spaces and punctuation ("Ra'anana" is "raanana")."""
     letters = unicodedata.normalize("NFKD", name.casefold())
     return "".join(char for char in letters if char.isalnum())
 
@@ -80,33 +80,35 @@ def _region_words(name: str) -> str:
 
 
 def region_like(here: str, there: str) -> bool:
-    """ Whether two names of a region are the same region ("Haifa District", "Haifa"). """
+    """Whether two names of a region are the same region ("Haifa District", "Haifa")."""
     return key(here) == key(there) or _region_words(here) == _region_words(there) != ""
 
 
 def fetch(name: str) -> bytes:
-    """ A file of GeoNames' dump. """
+    """A file of GeoNames' dump."""
     response = requests.get(GEONAMES + name, timeout=DOWNLOAD_SECONDS)
     response.raise_for_status()
     return response.content
 
 
 def geonames_cities() -> Iterator[list[str]]:
-    """ The rows of cities15000: id, name, ascii name, other names, latitude, longitude, ..., country, region, ..., population. """
+    """The rows of cities15000: id, name, ascii name, other names, latitude, longitude, ..., country, region, ..., population."""
     with zipfile.ZipFile(io.BytesIO(fetch(f"{CITIES_FILE}.zip"))) as archive:
         text = archive.read(f"{CITIES_FILE}.txt").decode()
     yield from csv.reader(io.StringIO(text), delimiter="\t", quoting=csv.QUOTE_NONE)
 
 
 def geonames_regions() -> dict[str, str]:
-    """ The regions (first-level divisions) by their codes ("IL.05": "Tel Aviv"). """
+    """The regions (first-level divisions) by their codes ("IL.05": "Tel Aviv")."""
     rows = csv.reader(io.StringIO(fetch(REGIONS_FILE).decode()), delimiter="\t", quoting=csv.QUOTE_NONE)
     return {row[0]: row[1] for row in rows if len(row) >= 2}
 
 
 def _tender() -> set[str]:
-    """ The currencies some country pays in today. """
-    return {code for country in pycountry.countries for code in babel.numbers.get_territory_currencies(country.alpha_2, tender=True)}
+    """The currencies some country pays in today."""
+    return {
+        code for country in pycountry.countries for code in babel.numbers.get_territory_currencies(country.alpha_2, tender=True)
+    }
 
 
 def import_currencies(session: Session, report: Report) -> None:
@@ -166,7 +168,7 @@ def import_languages(session: Session, report: Report) -> None:
 
 
 def import_countries(session: Session, report: Report) -> dict[str, Country]:
-    """ Every ISO 3166 country, known again by its code or else its name, with its currencies and languages: the countries by code. """
+    """Every ISO 3166 country, known again by its code or else its name, with its currencies and languages: the countries by code."""
     english = babel.Locale("en").territories
     rows = list(session.scalars(select(Country).options(selectinload(Country.currencies), selectinload(Country.languages))))
     by_code = {country.code: country for country in rows if country.code}
@@ -179,7 +181,13 @@ def import_countries(session: Session, report: Report) -> dict[str, Country]:
         code = iso.alpha_2
         country = by_code.get(code)
         if country is None:
-            names = [english.get(code), iso.name, getattr(iso, "common_name", None), getattr(iso, "official_name", None), *COUNTRY_ALIASES.get(code, ())]
+            names = [
+                english.get(code),
+                iso.name,
+                getattr(iso, "common_name", None),
+                getattr(iso, "official_name", None),
+                *COUNTRY_ALIASES.get(code, ()),
+            ]
             country = next((unknown.pop(key(name)) for name in names if name and key(name) in unknown), None)
             if country is not None:
                 country.code = code
@@ -213,7 +221,7 @@ def import_countries(session: Session, report: Report) -> dict[str, Country]:
 
 
 class _Regions:
-    """ The regions, found by GeoNames' code, or by name in their country (and then given the code), or made. """
+    """The regions, found by GeoNames' code, or by name in their country (and then given the code), or made."""
 
     def __init__(self, session: Session, report: Report) -> None:
         self.session = session
@@ -232,7 +240,9 @@ class _Regions:
         if region is not None:
             return region
         here = self.of_country.setdefault(id(country), [])
-        region = next((r for r in here if r.name == name), None) or next((r for r in here if r.code is None and region_like(r.name, name)), None)
+        region = next((r for r in here if r.name == name), None) or next(
+            (r for r in here if r.code is None and region_like(r.name, name)), None
+        )
         if region is None:
             region = Region(name=name[:100], country=country)
             self.session.add(region)
@@ -252,7 +262,7 @@ def _float(text: str) -> float | None:
 
 
 def import_cities(session: Session, countries: dict[str, Country], least: int, report: Report) -> None:
-    """ Every city GeoNames has with at least least people, biggest first, known again by its GeoNames id or else its name. """
+    """Every city GeoNames has with at least least people, biggest first, known again by its GeoNames id or else its name."""
     names = geonames_regions()
     found = []
     for row in geonames_cities():
@@ -268,11 +278,19 @@ def import_cities(session: Session, countries: dict[str, Country], least: int, r
     for city in rows:
         if city.geonames_id is None and city.country is not None:
             loose.setdefault(id(city.country), []).append(city)
-    taken = {(city.name, id(city.region_row) if city.region_row else None, id(city.country) if city.country else None) for city in rows}
+    taken = {
+        (city.name, id(city.region_row) if city.region_row else None, id(city.country) if city.country else None) for city in rows
+    }
     regions = _Regions(session, report)
     for row in found:
         geonames_id, name, ascii_name, others = int(row[0]), row[1].strip(), row[2], row[3]
-        latitude, longitude, country_code, region_code, population = _float(row[4]), _float(row[5]), row[8], f"{row[8]}.{row[10]}", int(row[14])
+        latitude, longitude, country_code, region_code, population = (
+            _float(row[4]),
+            _float(row[5]),
+            row[8],
+            f"{row[8]}.{row[10]}",
+            int(row[14]),
+        )
         country = countries.get(country_code)
         if country is None or not name:
             report.count("cities skipped")
@@ -280,7 +298,11 @@ def import_cities(session: Session, countries: dict[str, Country], least: int, r
         city = by_id.get(geonames_id)
         if city is None:
             region_name = names.get(region_code, "")
-            near = [c for c in loose.get(id(country), []) if c.region_row is None or not region_name or region_like(c.region_row.name, region_name)]
+            near = [
+                c
+                for c in loose.get(id(country), [])
+                if c.region_row is None or not region_name or region_like(c.region_row.name, region_name)
+            ]
             first = {key(name), key(ascii_name)}
             city = next((c for c in near if key(c.name) in first), None)
             if city is None:
@@ -343,28 +365,36 @@ def run(session: Session, _owner: User, params: dict[str, Any], report: Report) 
             session.flush()
 
 
-IMPORTER = register(Importer(
-    name="locale",
-    title="Locale: countries, currencies, languages and cities",
-    description=(
-        "Brings the world into the shared data, everyone's: every country (ISO 3166, with its currencies and official "
-        "languages), every currency in use, every language with a two-letter code, and every city over the size you "
-        "choose (GeoNames). A row there already is known again and keeps its id and its name; only what it lacks is "
-        "filled in. Nothing is deleted. Safe to run again."
-    ),
-    dataset="countries",
-    params=(
-        Param(
-            name="what", title="What", kind="choices", required=True,
-            description="What to bring (cities bring their countries too)",
-            choices=lambda _session, _user: list(WHAT),
+IMPORTER = register(
+    Importer(
+        name="locale",
+        title="Locale: countries, currencies, languages and cities",
+        description=(
+            "Brings the world into the shared data, everyone's: every country (ISO 3166, with its currencies and official "
+            "languages), every currency in use, every language with a two-letter code, and every city over the size you "
+            "choose (GeoNames). A row there already is known again and keeps its id and its name; only what it lacks is "
+            "filled in. Nothing is deleted. Safe to run again."
         ),
-        Param(
-            name="cities_over", title="Cities over", kind="choices", single=True,
-            description="How many people a city must have to be brought",
-            choices=lambda _session, _user: [(str(size), f"{size:,} people") for size in SIZES],
+        dataset="countries",
+        params=(
+            Param(
+                name="what",
+                title="What",
+                kind="choices",
+                required=True,
+                description="What to bring (cities bring their countries too)",
+                choices=lambda _session, _user: list(WHAT),
+            ),
+            Param(
+                name="cities_over",
+                title="Cities over",
+                kind="choices",
+                single=True,
+                description="How many people a city must have to be brought",
+                choices=lambda _session, _user: [(str(size), f"{size:,} people") for size in SIZES],
+            ),
         ),
-    ),
-    run=run,
-    shared=True,
-))
+        run=run,
+        shared=True,
+    )
+)

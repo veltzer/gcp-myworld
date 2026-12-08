@@ -2,7 +2,6 @@
 Checks of the cities.
 """
 
-
 from typing import TYPE_CHECKING
 
 from myworld.checks.core import (
@@ -37,27 +36,32 @@ def check_city_used(session: Session) -> Result:
 
 
 def _used(session: Session) -> set[int]:
-    """ The cities something is in: a place, an organization, an organization's headquarters. """
+    """The cities something is in: a place, an organization, an organization's headquarters."""
     return ids(session, Place.city_id, Organization.city_id, Organization.headquarters_id)
 
 
 @check("city-countries", "Every city has a country", "cities", "cities")
 def check_city_countries(session: Session) -> Result:
-    """ Every city says which country it is in. """
+    """Every city says which country it is in."""
     cities = rows(session, City)
     return Result(checked=len(cities), problems=[problem(city, "has no country") for city in cities if city.country_id is None])
 
 
 @check("city-locations", "Every city is on the map", "cities", "cities")
 def check_city_locations(session: Session) -> Result:
-    """ Every city has a latitude and a longitude (scripts/geocode.py finds them). """
+    """Every city has a latitude and a longitude (scripts/geocode.py finds them)."""
     cities = rows(session, City)
-    return Result(checked=len(cities), problems=[problem(city, "has no latitude and longitude") for city in cities if city.latitude is None or city.longitude is None])
+    return Result(
+        checked=len(cities),
+        problems=[
+            problem(city, "has no latitude and longitude") for city in cities if city.latitude is None or city.longitude is None
+        ],
+    )
 
 
 @check("city-photos", "Every city has a photo", "cities", "cities")
 def check_city_photos(session: Session) -> Result:
-    """ Every city something is in has a photo (scripts/fetch_pictures.py takes Wikipedia's): of the world's cities, the ones in use. """
+    """Every city something is in has a photo (scripts/fetch_pictures.py takes Wikipedia's): of the world's cities, the ones in use."""
     used = _used(session)
     cities = [city for city in rows(session, City) if city.id in used]
     return Result(checked=len(cities), problems=[problem(city, "has no photo") for city in cities if city.image_id is None])
@@ -65,10 +69,14 @@ def check_city_photos(session: Session) -> Result:
 
 @check("city-duplicates", "No city is listed twice", "cities", "cities")
 def check_city_duplicates(session: Session) -> Result:
-    """ No city is there twice: the same name and country, however spaced, hyphenated or capitalized ("Tel-Aviv", "Tel Aviv"). """
+    """No city is there twice: the same name and country, however spaced, hyphenated or capitalized ("Tel-Aviv", "Tel Aviv")."""
     cities = rows(session, City)
     alike = same(cities, lambda city: city_key(city.name, city.country.name if city.country else ""))
-    problems = [problem(city, f"is the same city as {len(group) - 1} other{'s' if len(group) > 2 else ''}") for group in alike for city in group]
+    problems = [
+        problem(city, f"is the same city as {len(group) - 1} other{'s' if len(group) > 2 else ''}")
+        for group in alike
+        for city in group
+    ]
     return Result(checked=len(cities), problems=problems)
 
 

@@ -43,11 +43,11 @@ CANVAS_ATTRIBUTE = re.compile(r"""\s(width|height|viewBox)\s*=\s*("[^"]*"|'[^']*
 
 
 class SvgError(ValueError):
-    """ An upload that is no SVG, or one a logo may not be. """
+    """An upload that is no SVG, or one a logo may not be."""
 
 
 def _local(tag: str) -> str:
-    """ An element or attribute name without its {namespace}. """
+    """An element or attribute name without its {namespace}."""
     return tag.rsplit("}", 1)[-1]
 
 
@@ -56,7 +56,7 @@ def _numbers(value: str | None) -> list[float]:
 
 
 def _parsed(data: bytes) -> ET.Element:
-    """ The root element of an SVG; SvgError when the data is not one. """
+    """The root element of an SVG; SvgError when the data is not one."""
     if DOCTYPE.search(data):
         raise SvgError("has a document type declaration")
     try:
@@ -69,7 +69,7 @@ def _parsed(data: bytes) -> ET.Element:
 
 
 def _content_problems(root: ET.Element) -> list[str]:
-    """ What in an SVG runs code, embeds a bitmap or refers outside the file. """
+    """What in an SVG runs code, embeds a bitmap or refers outside the file."""
     problems = []
     for element in root.iter():
         name = _local(element.tag) if isinstance(element.tag, str) else ""
@@ -117,7 +117,7 @@ def logo_problems(data: bytes) -> list[str]:
 
 
 def is_svg(data: bytes) -> bool:
-    """ Whether an upload claims to be SVG: its first tag, after any XML declaration and comments, is <svg. """
+    """Whether an upload claims to be SVG: its first tag, after any XML declaration and comments, is <svg."""
     head = data[:4096].lstrip(b"\xef\xbb\xbf \t\r\n")
     while head.startswith((b"<?", b"<!--", b"<!DOCTYPE")):
         if head.startswith(b"<!DOCTYPE"):
@@ -126,7 +126,7 @@ def is_svg(data: bytes) -> bool:
         end = head.find(b"?>" if head.startswith(b"<?") else b"-->")
         if end < 0:
             return False
-        head = head[end + (2 if head.startswith(b"<?") else 3):].lstrip()
+        head = head[end + (2 if head.startswith(b"<?") else 3) :].lstrip()
     return head.startswith(b"<svg")
 
 
@@ -163,5 +163,5 @@ def svg_upload(data: bytes) -> bytes:
     start = CANVAS_ATTRIBUTE.sub("", tag.group(0))
     # the canvas goes last, before the tag closes (">", or "/>" for an empty drawing)
     close = "/>" if start.endswith("/>") else ">"
-    start = start[:-len(close)].rstrip() + canvas + close
-    return (text[:tag.start()] + start + text[tag.end():]).encode("utf-8")
+    start = start[: -len(close)].rstrip() + canvas + close
+    return (text[: tag.start()] + start + text[tag.end() :]).encode("utf-8")

@@ -44,11 +44,7 @@ def check_people_known(session: Session) -> Result:
         | set(session.scalars(select(person_organizations.c.person_id)))
     )
     people = rows(session, Person)
-    problems = [
-        problem(person, "has no profession, relation or organization")
-        for person in people
-        if person.id not in known
-    ]
+    problems = [problem(person, "has no profession, relation or organization") for person in people if person.id not in known]
     return Result(checked=len(people), problems=problems)
 
 
@@ -63,7 +59,11 @@ def check_person_names(session: Session) -> Result:
     people = rows(session, Person)
     problems = []
     for person in people:
-        spaced = [what for what, value in (("honorific", person.honorific), ("first name", person.first_name), ("surname", person.surname)) if names.has_space(value)]
+        spaced = [
+            what
+            for what, value in (("honorific", person.honorific), ("first name", person.first_name), ("surname", person.surname))
+            if names.has_space(value)
+        ]
         if spaced:
             problems.append(problem(person, f"{' and '.join(spaced)} has spaces"))
     return Result(checked=len(people), problems=problems)
@@ -85,7 +85,11 @@ def check_person_english_names(session: Session) -> Result:
         if not parts.strip() and person.description.strip():
             continue
         if script != "Latin":
-            message = "has neither a name nor a description" if not parts.strip() else f"the name is written in {script or 'no'} letters, not in English"
+            message = (
+                "has neither a name nor a description"
+                if not parts.strip()
+                else f"the name is written in {script or 'no'} letters, not in English"
+            )
             problems.append(problem(person, message))
     return Result(checked=len(people), problems=problems)
 
@@ -140,12 +144,14 @@ def check_people_photos(session: Session) -> Result:
     typed = set(session.scalars(select(person_type_links.c.person_id)))
     pictured = set(session.scalars(select(PersonPhoto.person_id)))
     people = [person for person in rows(session, Person) if person.id in typed]
-    return Result(checked=len(people), problems=[problem(person, "has no photo") for person in people if person.id not in pictured])
+    return Result(
+        checked=len(people), problems=[problem(person, "has no photo") for person in people if person.id not in pictured]
+    )
 
 
 @check("people-duplicates", "No person is listed twice", "people", "people")
 def check_people_duplicates(session: Session) -> Result:
-    """ No account has two people of the same name (ignoring case and spaces); one with no name is told by their description. """
+    """No account has two people of the same name (ignoring case and spaces); one with no name is told by their description."""
     people = rows(session, Person)
     return Result(checked=len(people), problems=twice(people, lambda p: (p.owner_id, squashed(p.name)), "name"))
 
@@ -162,4 +168,7 @@ def check_people_used(session: Session) -> Result:
     """
     used = ids(session, *(link.column for link in connections.PERSON_LINKS), *connections.LINKED_ELSEWHERE_COLUMNS)
     people = rows(session, Person)
-    return Result(checked=len(people), problems=[problem(person, "is linked to nothing") for person in people if person.id not in used and not person.is_self])
+    return Result(
+        checked=len(people),
+        problems=[problem(person, "is linked to nothing") for person in people if person.id not in used and not person.is_self],
+    )

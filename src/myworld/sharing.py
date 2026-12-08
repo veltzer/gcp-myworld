@@ -44,7 +44,33 @@ if TYPE_CHECKING:
 bp = flask.Blueprint("sharing", __name__)
 
 # the data sets a view can show: the library's kinds, then the views of the user's own rows (the page's names)
-WORLD_DATASETS = ("concerts", "museums", "audio-courses", "audio-books-heard", "audio-book-listens", "podcasts-heard", "episodes-heard", "film-watches", "series-watches", "youtube", "chess", "certifications", "courses", "jobs", "degrees", "spoken-languages", "skills", "trips", "lectures", "rallies", "loans", "websites", "people", "groups", "organizations")
+WORLD_DATASETS = (
+    "concerts",
+    "museums",
+    "audio-courses",
+    "audio-books-heard",
+    "audio-book-listens",
+    "podcasts-heard",
+    "episodes-heard",
+    "film-watches",
+    "series-watches",
+    "youtube",
+    "chess",
+    "certifications",
+    "courses",
+    "jobs",
+    "degrees",
+    "spoken-languages",
+    "skills",
+    "trips",
+    "lectures",
+    "rallies",
+    "loans",
+    "websites",
+    "people",
+    "groups",
+    "organizations",
+)
 DATASETS = (*KINDS, *WORLD_DATASETS)
 
 TITLE_MAX = 200
@@ -85,6 +111,7 @@ READS: dict[str, Callable[[Mapping[str, Any]], str | None]] = {
     "views.api_library_list": lambda _args: flask.request.args.get("kind"),
 }
 
+
 def view_path(username: str, name: str) -> str:
     return f"/view/{username}/{name}"
 
@@ -105,6 +132,7 @@ def view_json(view: SharedView) -> dict[str, Any]:
 
 # ─── the owner's ─────────────────────────────────────────────────────────────
 
+
 def _own(view_id: int) -> SharedView:
     view: SharedView | None = flask.g.db.get(SharedView, view_id)
     if view is None or view.owner_id != flask.g.user.id:
@@ -115,8 +143,13 @@ def _own(view_id: int) -> SharedView:
 def _apply(view: SharedView, body: dict[str, Any]) -> None:
     name = text(body, "name", required=True).lower()
     if not re.fullmatch(VIEW_NAME_PATTERN, name):
-        raise ApiError(400, f"name: 1 to {VIEW_NAME_MAX} lowercase letters, digits, dots, dashes or underscores, starting with a letter or digit (it is the end of the view's address)")
-    taken = flask.g.db.scalars(select(SharedView.id).where(SharedView.owner_id == flask.g.user.id, SharedView.name == name, SharedView.id != view.id)).first()
+        raise ApiError(
+            400,
+            f"name: 1 to {VIEW_NAME_MAX} lowercase letters, digits, dots, dashes or underscores, starting with a letter or digit (it is the end of the view's address)",
+        )
+    taken = flask.g.db.scalars(
+        select(SharedView.id).where(SharedView.owner_id == flask.g.user.id, SharedView.name == name, SharedView.id != view.id)
+    ).first()
     if taken is not None:
         raise ApiError(409, f"name: you have a view called {name} already")
     title = text(body, "title")
@@ -138,7 +171,7 @@ def _apply(view: SharedView, body: dict[str, Any]) -> None:
 @bp.route("/api/shared-views", methods=["GET"])
 @auth.login_required
 def api_views() -> flask.Response:
-    """ The user's views, and the data sets a view can show. """
+    """The user's views, and the data sets a view can show."""
     views = flask.g.db.scalars(select(SharedView).where(SharedView.owner_id == flask.g.user.id).order_by(SharedView.name)).all()
     return flask.jsonify({"datasets": list(DATASETS), "username": flask.g.user.username, "views": [view_json(v) for v in views]})
 
@@ -174,10 +207,17 @@ def api_view_delete(view_id: int) -> flask.Response:
 
 # ─── the visitor's ───────────────────────────────────────────────────────────
 
+
 def _visited(username: str, name: str) -> SharedView:
-    """ The view an address names, if anyone may open it (404 otherwise, the same for one that does not exist). """
+    """The view an address names, if anyone may open it (404 otherwise, the same for one that does not exist)."""
     owner = flask.g.db.scalars(select(User).where(User.username == username.lower())).first()
-    view: SharedView | None = None if owner is None else flask.g.db.scalars(select(SharedView).where(SharedView.owner_id == owner.id, SharedView.name == name.lower())).first()
+    view: SharedView | None = (
+        None
+        if owner is None
+        else flask.g.db.scalars(
+            select(SharedView).where(SharedView.owner_id == owner.id, SharedView.name == name.lower())
+        ).first()
+    )
     if view is None or view.access != VIEW_ACCESS_PUBLIC:
         raise ApiError(404, "no such view")
     return view
@@ -185,7 +225,7 @@ def _visited(username: str, name: str) -> SharedView:
 
 @bp.route("/view/<username>/<name>", methods=["GET"])
 def view_page(username: str, name: str) -> werkzeug.Response:
-    """ The library page, which sees by its address that it shows a view (visitor mode). """
+    """The library page, which sees by its address that it shows a view (visitor mode)."""
     try:
         _visited(username, name)
     except ApiError:
@@ -198,18 +238,26 @@ def view_page(username: str, name: str) -> werkzeug.Response:
 
 @bp.route("/api/views/<username>/<name>", methods=["GET"])
 def api_visit_config(username: str, name: str) -> flask.Response:
-    """ The view page's config: the vocabularies, no one signed in, and the view. """
+    """The view page's config: the vocabularies, no one signed in, and the view."""
     view = _visited(username, name)
-    return flask.jsonify({
-        **vocabularies(),
-        "user": None,
-        "visit": {"username": view.owner.username, "name": view.name, "title": view.title or view.name, "description": view.description, "datasets": view_json(view)["datasets"]},
-    })
+    return flask.jsonify(
+        {
+            **vocabularies(),
+            "user": None,
+            "visit": {
+                "username": view.owner.username,
+                "name": view.name,
+                "title": view.title or view.name,
+                "description": view.description,
+                "datasets": view_json(view)["datasets"],
+            },
+        }
+    )
 
 
 @bp.route("/api/views/<username>/<name>/data/<path:what>", methods=["GET"])
 def api_visit_data(username: str, name: str, what: str) -> Any:
-    """ GET /api/<what>, answered as the view's owner would get it, if the view's data sets may read it. """
+    """GET /api/<what>, answered as the view's owner would get it, if the view's data sets may read it."""
     view = _visited(username, name)
     try:
         endpoint, args = flask.current_app.url_map.bind(flask.request.host).match(f"/api/{what}", method="GET")
@@ -225,4 +273,3 @@ def api_visit_data(username: str, name: str, what: str) -> Any:
     # what a route that reads more than its own data set may show (a person's connections)
     flask.g.view_datasets = set(view.datasets)
     return getattr(function, "__wrapped__", function)(**args)
-

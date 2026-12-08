@@ -31,12 +31,12 @@ FAKE_CLAIMS: dict[str, Any] = {
 
 
 def fake_claims(token: str) -> dict[str, Any]:
-    """ What Google says of a token: the token is the sub; each sub but Alice's has an email of its own. """
+    """What Google says of a token: the token is the sub; each sub but Alice's has an email of its own."""
     return dict(FAKE_CLAIMS, sub=token, email=FAKE_CLAIMS["email"] if token == FAKE_CLAIMS["sub"] else f"{token}@example.com")
 
 
 class FakeMailer:
-    """ Keeps the links instead of mailing them: (email, link) in the order sent. """
+    """Keeps the links instead of mailing them: (email, link) in the order sent."""
 
     def __init__(self) -> None:
         self.sent: list[tuple[str, str]] = []
@@ -51,7 +51,7 @@ class FakeMailer:
 
 @pytest.fixture(name="store", autouse=True)
 def fixture_store(tmp_path: Path) -> Iterator[storage.Directory]:
-    """ Where the bytes of this test's images are kept: every test has a store, whether it asks for it or not. """
+    """Where the bytes of this test's images are kept: every test has a store, whether it asks for it or not."""
     store = storage.Directory(tmp_path / "images")
     storage.use(store)
     yield store
@@ -59,7 +59,7 @@ def fixture_store(tmp_path: Path) -> Iterator[storage.Directory]:
 
 
 def image_address(app: webtest.TestApp, image_id: int) -> str:
-    """ Where the image of that row is fetched from, as the app says it. """
+    """Where the image of that row is fetched from, as the app says it."""
     flask_app: Any = app.app
     with Session(flask_app.config["engine"]) as session:
         return storage.address(session.get_one(Image, image_id))
@@ -90,7 +90,7 @@ def fixture_app(engine: Engine, mailer: FakeMailer, monkeypatch: pytest.MonkeyPa
 
 
 def sign_in(app: webtest.TestApp, sub: str = "1234567890") -> None:
-    """ Go through /auth/login the way the Google button would. """
+    """Go through /auth/login the way the Google button would."""
     app.set_cookie("g_csrf_token", "csrf")
     response = app.post("/auth/login", {"credential": sub, "g_csrf_token": "csrf"})
     assert response.status_int == 302
@@ -105,5 +105,7 @@ def sign_in_admin(app: webtest.TestApp, engine: Engine, sub: str = "1234567890",
     sign_in(app, sub)
     with engine.begin() as connection:
         connection.execute(
-            update(User).where(User.id.in_(select(Login.owner_id).where(Login.subject == "google:" + sub))).values(role=ROLE_ADMIN, edit_shared=edit_shared)
+            update(User)
+            .where(User.id.in_(select(Login.owner_id).where(Login.subject == "google:" + sub)))
+            .values(role=ROLE_ADMIN, edit_shared=edit_shared)
         )

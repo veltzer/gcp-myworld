@@ -48,7 +48,7 @@ REFERENCE = [stage for stage in import_mysql.STAGES if stage.flag == "reference"
 
 
 class FakeSource:
-    """ What the old database has, said by a test: the rows of each table, each with its id. """
+    """What the old database has, said by a test: the rows of each table, each with its id."""
 
     def __init__(self, tables: dict[str, list[dict[str, Any]]]) -> None:
         self.content = tables
@@ -102,7 +102,7 @@ def land(engine: Engine, owner_id: int, table: str, source_id: int, state: str =
 
 
 def land_all(engine: Engine, owner_id: int, state: str) -> None:
-    """ What --land does, and every row then said to be in a state. """
+    """What --land does, and every row then said to be in a state."""
     assert import_mysql.import_mysql(engine, FakeSource(OLD), EMAIL, LAND, dry_run=False) == 0
     with Session(engine) as session:
         for row in session.scalars(select(LegacyRow).where(LegacyRow.owner_id == owner_id)):
@@ -111,7 +111,7 @@ def land_all(engine: Engine, owner_id: int, state: str) -> None:
 
 
 def record(engine: Engine, owner_id: int) -> None:
-    """ The tables of OLD as recorded, with no row of theirs. """
+    """The tables of OLD as recorded, with no row of theirs."""
     with Session(engine) as session:
         session.add_all(LegacyTable(owner_id=owner_id, name=name, definition="", rows=len(rows)) for name, rows in OLD.items())
         session.commit()
@@ -124,6 +124,7 @@ def count(engine: Engine) -> int:
 
 # ─── the rows as they land ───────────────────────────────────────────────────
 
+
 def test_a_row_lands_once_by_its_table_and_id(engine: Engine, owner_id: int) -> None:
     land(engine, owner_id, "TbWkWork", 3)
     # the same id of another table is another row
@@ -135,7 +136,9 @@ def test_a_row_lands_once_by_its_table_and_id(engine: Engine, owner_id: int) -> 
 
 def test_a_row_is_landed_until_said_otherwise_and_keeps_its_columns(engine: Engine, owner_id: int) -> None:
     with Session(engine) as session:
-        session.add(LegacyRow(owner_id=owner_id, source_table="TbWkWork", source_id=3, data={"id": 3, "name": "Brazil", "length": None}))
+        session.add(
+            LegacyRow(owner_id=owner_id, source_table="TbWkWork", source_id=3, data={"id": 3, "name": "Brazil", "length": None})
+        )
         session.commit()
         row = session.scalars(select(LegacyRow)).one()
         assert (row.state, row.target_table, row.target_id) == (LEGACY_LANDED, "", None)
@@ -156,6 +159,7 @@ def test_an_account_and_its_landed_rows_go_together(engine: Engine, owner_id: in
 
 
 # ─── landing ─────────────────────────────────────────────────────────────────
+
 
 def run_land(engine: Engine, old: dict[str, list[dict[str, Any]]] | None = None, *, dry_run: bool = False) -> int:
     return import_mysql.import_mysql(engine, FakeSource(OLD if old is None else old), EMAIL, LAND, dry_run=dry_run)
@@ -187,7 +191,10 @@ def test_every_row_lands_with_every_column_as_it_was(engine: Engine, capsys: pyt
 def test_the_tables_are_recorded_the_empty_ones_too(engine: Engine, owner_id: int) -> None:
     assert run_land(engine) == 0
     with Session(engine) as session:
-        tables = {table.name: (table.rows, table.definition) for table in session.scalars(select(LegacyTable).where(LegacyTable.owner_id == owner_id))}
+        tables = {
+            table.name: (table.rows, table.definition)
+            for table in session.scalars(select(LegacyTable).where(LegacyTable.owner_id == owner_id))
+        }
     assert tables == {
         "TbIdPerson": (2, "CREATE TABLE `TbIdPerson` (`id` int NOT NULL)"),
         "TbImage": (1, "CREATE TABLE `TbImage` (`id` int NOT NULL)"),
@@ -222,7 +229,10 @@ def test_landing_again_adds_nothing(engine: Engine, capsys: pytest.CaptureFixtur
     before = landed(engine, "TbWkWork")
     capsys.readouterr()
     assert run_land(engine) == 0
-    assert capsys.readouterr().out.splitlines()[1] == "--land: 0 tables recorded, 4 tables already recorded, 0 rows landed, 6 rows already here, 0 images kept"
+    assert (
+        capsys.readouterr().out.splitlines()[1]
+        == "--land: 0 tables recorded, 4 tables already recorded, 0 rows landed, 6 rows already here, 0 images kept"
+    )
     assert count(engine) == ROWS
     assert landed(engine, "TbWkWork") == before
     with Session(engine) as session:
@@ -230,13 +240,28 @@ def test_landing_again_adds_nothing(engine: Engine, capsys: pytest.CaptureFixtur
         assert session.scalar(select(func.count()).select_from(LegacyTable)) == 4
 
 
-def test_landing_after_a_run_that_stopped_midway_lands_the_rest(engine: Engine, owner_id: int, capsys: pytest.CaptureFixture[str]) -> None:
+def test_landing_after_a_run_that_stopped_midway_lands_the_rest(
+    engine: Engine, owner_id: int, capsys: pytest.CaptureFixture[str]
+) -> None:
     # a row is here, in a state, with what was said of it then
     with Session(engine) as session:
-        session.add(LegacyRow(owner_id=owner_id, source_table="TbWkWork", source_id=5, data={"id": 5, "name": "as it landed then"}, state=LEGACY_IMPORTED, target_table="films", target_id=7))
+        session.add(
+            LegacyRow(
+                owner_id=owner_id,
+                source_table="TbWkWork",
+                source_id=5,
+                data={"id": 5, "name": "as it landed then"},
+                state=LEGACY_IMPORTED,
+                target_table="films",
+                target_id=7,
+            )
+        )
         session.commit()
     assert run_land(engine) == 0
-    assert capsys.readouterr().out.splitlines()[1] == "--land: 4 tables recorded, 0 tables already recorded, 5 rows landed, 1 rows already here, 2 images kept"
+    assert (
+        capsys.readouterr().out.splitlines()[1]
+        == "--land: 4 tables recorded, 0 tables already recorded, 5 rows landed, 1 rows already here, 2 images kept"
+    )
     # what was here is left as it was
     assert landed(engine, "TbWkWork")[5] == {"id": 5, "name": "as it landed then"}
     with Session(engine) as session:
@@ -252,7 +277,9 @@ def test_a_table_of_more_rows_than_are_sent_at_a_time_lands_whole(engine: Engine
 
 
 @pytest.mark.usefixtures("owner_id")
-def test_a_dry_run_of_landing_keeps_no_row_and_no_bytes(engine: Engine, store: storage.Directory, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_dry_run_of_landing_keeps_no_row_and_no_bytes(
+    engine: Engine, store: storage.Directory, capsys: pytest.CaptureFixture[str]
+) -> None:
     assert run_land(engine, dry_run=True) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[1] == "--land: 4 tables recorded, 0 tables already recorded, 6 rows landed, 0 rows already here, 2 images kept"
@@ -267,7 +294,10 @@ def test_a_dry_run_of_landing_keeps_no_row_and_no_bytes(engine: Engine, store: s
 @pytest.mark.usefixtures("owner_id")
 def test_bytes_that_are_no_image_stop_the_landing(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
     assert run_land(engine, {"TbImage": [{"id": 4, "origData": b"%PDF-1.4 a paper"}]}) == 1
-    assert capsys.readouterr().err == "import_mysql: TbImage 4, origData: 16 bytes that are not a JPEG, a PNG or a GIF: nowhere to keep them\n"
+    assert (
+        capsys.readouterr().err
+        == "import_mysql: TbImage 4, origData: 16 bytes that are not a JPEG, a PNG or a GIF: nowhere to keep them\n"
+    )
     assert count(engine) == 0
 
 
@@ -294,9 +324,13 @@ def test_the_same_rows_have_the_same_hash() -> None:
 
 # ─── the tallies ─────────────────────────────────────────────────────────────
 
+
 def tallies(engine: Engine, owner_id: int, *, compare: bool = False) -> dict[str, legacy.Tally]:
     with Session(engine) as session:
-        return {tally.table: tally for tally in legacy.tallies(session, session.get_one(User, owner_id), FakeSource(OLD), compare=compare)}
+        return {
+            tally.table: tally
+            for tally in legacy.tallies(session, session.get_one(User, owner_id), FakeSource(OLD), compare=compare)
+        }
 
 
 def test_nothing_landed_is_all_missing(engine: Engine, owner_id: int) -> None:
@@ -319,7 +353,11 @@ def test_what_landed_is_safe_and_not_whole_until_every_row_is_accounted_for(engi
     assert all(tally.safe and tally.same for tally in found.values())
     assert [name for name, tally in found.items() if tally.whole] == ["TbRsTag"]
     with Session(engine) as session:
-        for row, state in zip(session.scalars(select(LegacyRow).where(LegacyRow.source_table == "TbWkWork").order_by(LegacyRow.source_id)), (LEGACY_IMPORTED, LEGACY_MERGED, LEGACY_KEPT), strict=True):
+        for row, state in zip(
+            session.scalars(select(LegacyRow).where(LegacyRow.source_table == "TbWkWork").order_by(LegacyRow.source_id)),
+            (LEGACY_IMPORTED, LEGACY_MERGED, LEGACY_KEPT),
+            strict=True,
+        ):
             row.state = state
         session.commit()
     work = tallies(engine, owner_id, compare=True)["TbWkWork"]
@@ -399,8 +437,9 @@ def test_a_name_is_quoted_whatever_is_in_it() -> None:
 
 # ─── the importer's frame ────────────────────────────────────────────────────
 
+
 def add_a_row(run: legacy.Run) -> dict[str, int]:
-    """ A stage for the tests: lands the first row of the first table that has one. """
+    """A stage for the tests: lands the first row of the first table that has one."""
     table = next(name for name in run.source.tables() if run.source.ids(name))
     run.session.add(LegacyRow(owner_id=run.owner.id, source_table=table, source_id=run.source.ids(table)[0], data={}))
     return {"rows landed": 1}
@@ -409,7 +448,9 @@ def add_a_row(run: legacy.Run) -> dict[str, int]:
 STAGE = import_mysql.Stage("land-one", "land one row", add_a_row)
 
 
-def test_a_run_with_no_stage_reads_both_and_changes_nothing(engine: Engine, owner_id: int, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_run_with_no_stage_reads_both_and_changes_nothing(
+    engine: Engine, owner_id: int, capsys: pytest.CaptureFixture[str]
+) -> None:
     assert import_mysql.import_mysql(engine, FakeSource(OLD), EMAIL, [], dry_run=False) == 0
     assert count(engine) == 0
     out = capsys.readouterr().out.splitlines()
@@ -431,7 +472,10 @@ def test_a_stage_is_done_and_kept(engine: Engine, capsys: pytest.CaptureFixture[
 def test_a_dry_run_says_what_it_did_and_rolls_it_back(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
     assert import_mysql.import_mysql(engine, FakeSource(OLD), EMAIL, [STAGE], dry_run=True) == 0
     assert count(engine) == 0
-    assert capsys.readouterr().out.splitlines()[2] == "4 tables, 6 rows: 1 landed, 0 imported, 0 merged, 0 kept, 5 not here yet (dry run: rolled back)"
+    assert (
+        capsys.readouterr().out.splitlines()[2]
+        == "4 tables, 6 rows: 1 landed, 0 imported, 0 merged, 0 kept, 5 not here yet (dry run: rolled back)"
+    )
 
 
 def test_an_account_that_is_not_there_is_an_error(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
@@ -450,12 +494,16 @@ def test_a_database_without_the_table_says_to_migrate(engine: Engine, capsys: py
 
 # ─── the check ───────────────────────────────────────────────────────────────
 
+
 def test_the_check_fails_while_rows_are_missing(engine: Engine, owner_id: int, capsys: pytest.CaptureFixture[str]) -> None:
     assert check_mysql_import.check(engine, FakeSource(OLD), EMAIL) == 1
     assert check_mysql_import.check(engine, FakeSource(OLD), EMAIL, safe=True) == 1
     out = capsys.readouterr().out.splitlines()
     assert out[0] == f"a fake MySQL in sqlite://, for {EMAIL} (account {owner_id})"
-    assert out[-2] == "not safe here: 4 of 4 tables are not recorded, or have rows that are missing, unknown or not as they are there"
+    assert (
+        out[-2]
+        == "not safe here: 4 of 4 tables are not recorded, or have rows that are missing, unknown or not as they are there"
+    )
     assert out[-1] == "not whole: 4 of 4 tables have rows that are not here as they are there or are merely landed"
     assert count(engine) == 0
 
@@ -471,7 +519,9 @@ def test_what_landed_is_safe_here_and_not_yet_whole(engine: Engine, owner_id: in
     assert check_mysql_import.check(engine, FakeSource(OLD), EMAIL, safe=True) == 0
 
 
-def test_the_check_passes_when_every_row_is_accounted_for(engine: Engine, owner_id: int, capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_check_passes_when_every_row_is_accounted_for(
+    engine: Engine, owner_id: int, capsys: pytest.CaptureFixture[str]
+) -> None:
     land_all(engine, owner_id, LEGACY_IMPORTED)
     capsys.readouterr()
     assert check_mysql_import.check(engine, FakeSource(OLD), EMAIL) == 0
@@ -485,10 +535,14 @@ def test_the_check_fails_on_a_row_the_source_does_not_have(engine: Engine, owner
     assert check_mysql_import.check(engine, FakeSource(OLD), EMAIL, safe=True) == 1
 
 
-def test_the_check_fails_on_a_row_that_is_not_as_it_is_there(engine: Engine, owner_id: int, capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_check_fails_on_a_row_that_is_not_as_it_is_there(
+    engine: Engine, owner_id: int, capsys: pytest.CaptureFixture[str]
+) -> None:
     land_all(engine, owner_id, LEGACY_KEPT)
     with Session(engine) as session:
-        session.scalars(select(LegacyRow).where(LegacyRow.source_table == "TbIdPerson", LegacyRow.source_id == 1)).one().data = {"id": 1}
+        session.scalars(select(LegacyRow).where(LegacyRow.source_table == "TbIdPerson", LegacyRow.source_id == 1)).one().data = {
+            "id": 1
+        }
         session.commit()
     capsys.readouterr()
     assert check_mysql_import.check(engine, FakeSource(OLD), EMAIL, safe=True) == 1
@@ -505,8 +559,9 @@ def test_the_check_of_an_account_that_is_not_there_is_an_error(engine: Engine, c
 
 # ─── the admin's view of what landed ─────────────────────────────────────────
 
+
 def land_for_alice(app: webtest.TestApp, engine: Engine) -> None:
-    """ Alice, an admin, signed in, with OLD landed for her. """
+    """Alice, an admin, signed in, with OLD landed for her."""
     sign_in_admin(app, engine)
     assert import_mysql.import_mysql(engine, FakeSource(OLD), "alice@example.com", LAND, dry_run=False) == 0
 
@@ -525,7 +580,12 @@ def test_an_admin_sees_the_old_tables(app: webtest.TestApp, engine: Engine) -> N
     land_for_alice(app, engine)
     found = app.get("/api/admin/legacy").json
     assert found["rows"] == ROWS
-    assert [(table["name"], table["rows"]) for table in found["tables"]] == [("TbIdPerson", 2), ("TbImage", 1), ("TbRsTag", 0), ("TbWkWork", 3)]
+    assert [(table["name"], table["rows"]) for table in found["tables"]] == [
+        ("TbIdPerson", 2),
+        ("TbImage", 1),
+        ("TbRsTag", 0),
+        ("TbWkWork", 3),
+    ]
     assert found["tables"][3]["definition"] == "CREATE TABLE `TbWkWork` (`id` int NOT NULL)"
     assert found["tables"][3]["states"] == {"landed": 3, "imported": 0, "merged": 0, "kept": 0}
     assert found["tables"][2]["states"] == {"landed": 0, "imported": 0, "merged": 0, "kept": 0}
@@ -536,7 +596,11 @@ def test_an_admin_sees_the_rows_of_an_old_table(app: webtest.TestApp, engine: En
     found = app.get("/api/admin/legacy/TbWkWork").json
     assert (found["table"], found["total"], found["page"], found["pages"]) == ("TbWkWork", 3, 1, 1)
     assert found["rows"][0] == {
-        "source_id": 3, "state": "landed", "target_table": "", "target_id": None, "target_key": "",
+        "source_id": 3,
+        "state": "landed",
+        "target_table": "",
+        "target_id": None,
+        "target_key": "",
         "data": {"id": 3, "name": "Brazil", "length": "8520.00", "nameCheckedDate": "2014-03-02 10:11:12"},
     }
     assert [row["source_id"] for row in found["rows"]] == [3, 5, 8]
@@ -580,8 +644,20 @@ def test_an_admin_sees_only_their_own_old_rows(app: webtest.TestApp, engine: Eng
 # the reference lists of a small old database: one row or two of each, and the works that say which kinds of work are used
 LISTS: dict[str, list[dict[str, Any]]] = {
     "TbExternalType": [
-        {"id": 1, "name": "imdb_title_id", "remark": None, "idname": "imdb title id", "template": "http://www.imdb.com/title/tt$external_id/"},
-        {"id": 8, "name": "linkedin_id", "remark": "of a person", "idname": "linkedin id", "template": "http://www.linkedin.com/in/$external_id"},
+        {
+            "id": 1,
+            "name": "imdb_title_id",
+            "remark": None,
+            "idname": "imdb title id",
+            "template": "http://www.imdb.com/title/tt$external_id/",
+        },
+        {
+            "id": 8,
+            "name": "linkedin_id",
+            "remark": "of a person",
+            "idname": "linkedin id",
+            "template": "http://www.linkedin.com/in/$external_id",
+        },
     ],
     "TbWkWorkContribType": [
         {"id": 6, "slug": "movie_director", "name": "Movie Director", "description": "Movie director"},
@@ -621,7 +697,7 @@ def run_reference(engine: Engine, *, dry_run: bool = False) -> int:
 
 
 def became(engine: Engine, table: str) -> dict[int, tuple[str, str, int | None, str]]:
-    """ What became of the rows of an old table: id -> (state, the table of ours, the id there, the key). """
+    """What became of the rows of an old table: id -> (state, the table of ours, the id there, the key)."""
     with Session(engine) as session:
         rows = session.scalars(select(LegacyRow).where(LegacyRow.source_table == table))
         return {row.source_id: (row.state, row.target_table, row.target_id, row.target_key) for row in rows}
@@ -629,18 +705,22 @@ def became(engine: Engine, table: str) -> dict[int, tuple[str, str, int | None, 
 
 @pytest.fixture(name="lists")
 def fixture_lists(engine: Engine, admin_id: int) -> int:
-    """ The reference lists landed, for an admin. """
+    """The reference lists landed, for an admin."""
     assert import_mysql.import_mysql(engine, FakeSource(LISTS), EMAIL, LAND, dry_run=False) == 0
     return admin_id
 
 
 @pytest.mark.usefixtures("lists")
-def test_the_site_kinds_the_roles_and_the_ways_of_knowing_become_shared_rows(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_site_kinds_the_roles_and_the_ways_of_knowing_become_shared_rows(
+    engine: Engine, capsys: pytest.CaptureFixture[str]
+) -> None:
     assert run_reference(engine) == 0
     with Session(engine) as session:
         kinds = {kind.name: kind for kind in session.scalars(select(ExternalKind))}
         assert (kinds["imdb_title_id"].label, kinds["imdb_title_id"].template, kinds["imdb_title_id"].remark) == (
-            "imdb title id", "http://www.imdb.com/title/tt$external_id/", "",
+            "imdb title id",
+            "http://www.imdb.com/title/tt$external_id/",
+            "",
         )
         assert kinds["linkedin_id"].remark == "of a person"
         roles = {role.slug: role for role in session.scalars(select(CreditRole))}
@@ -680,7 +760,9 @@ def test_a_rating_is_merged_into_the_number_it_is(engine: Engine) -> None:
     assert became(engine, "TbRating") == {1: (LEGACY_MERGED, "", None, "rating 1"), 10: (LEGACY_MERGED, "", None, "rating 10")}
 
 
-def test_a_rating_that_is_not_a_number_of_ours_stops_the_stage(engine: Engine, admin_id: int, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_rating_that_is_not_a_number_of_ours_stops_the_stage(
+    engine: Engine, admin_id: int, capsys: pytest.CaptureFixture[str]
+) -> None:
     old = {"TbRating": [{"id": 11, "name": 11, "value": 11}]}
     assert import_mysql.import_mysql(engine, FakeSource(old), EMAIL, LAND, dry_run=False) == 0
     assert import_mysql.import_mysql(engine, FakeSource(old), EMAIL, REFERENCE, dry_run=False) == 1

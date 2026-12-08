@@ -29,11 +29,11 @@ HEADER = (
 )
 EXPORT = HEADER + (
     '234225,"Dune (Dune, #1)",Frank Herbert,"Herbert, Frank",,"=""0441172717""","=""9780441172719""",0,4.27,Ace,Paperback,'
-    '658,1990,1965,,2019/03/12,to-read,to-read (#1),to-read,,,,0,0\n'
+    "658,1990,1965,,2019/03/12,to-read,to-read (#1),to-read,,,,0,0\n"
     '5907,The Hobbit,J.R.R. Tolkien,"Tolkien, J.R.R.",,"=""""","=""""",0,4.29,Houghton,Paperback,366,2002,1937,'
-    ',2020/01/05,to-read,to-read (#2),to-read,,,,0,0\n'
+    ",2020/01/05,to-read,to-read (#2),to-read,,,,0,0\n"
     '11,Kitchen Confidential,Anthony Bourdain,"Bourdain, Anthony",,"=""""","=""""",0,4.1,Ecco,Paperback,312,2000,,'
-    ',2021/07/01,to-read,to-read (#3),to-read,,,,0,0\n'
+    ",2021/07/01,to-read,to-read (#3),to-read,,,,0,0\n"
     '42,Read Already,Some One,"One, Some",,"=""""","=""""",5,4.0,X,Paperback,100,2001,2001,'
     '2001/05/01,2001/04/01,,,read,"A private review",,,1,0\n'
 )
@@ -50,12 +50,15 @@ class FakeCovers:
 
 @pytest.fixture(autouse=True)
 def fixture_inline_jobs(monkeypatch: pytest.MonkeyPatch) -> None:
-    """ A run's job is done right away, inside the request that starts it. """
+    """A run's job is done right away, inside the request that starts it."""
+
     def dispatcher(engine: Engine) -> Any:
         def dispatch(run_id: int) -> str:
             core.execute(engine, run_id)
             return f"run-{run_id}"
+
         return dispatch
+
     monkeypatch.setattr(jobs, "dispatcher", dispatcher)
 
 
@@ -67,7 +70,9 @@ def fixture_fake(monkeypatch: pytest.MonkeyPatch) -> FakeCovers:
 
 
 def run(app: webtest.TestApp, export: Any, *, dry_run: bool = False, status: int = 202) -> Any:
-    return app.post_json("/api/importers/goodreads-to-read/runs", {"params": {"export": export}, "dry_run": dry_run}, status=status).json
+    return app.post_json(
+        "/api/importers/goodreads-to-read/runs", {"params": {"export": export}, "dry_run": dry_run}, status=status
+    ).json
 
 
 def alice(engine: Engine) -> User:
@@ -83,7 +88,13 @@ def test_the_series_comes_off_the_title() -> None:
 
 def test_an_export_is_read_as_the_books_of_a_shelf() -> None:
     dune, hobbit, kitchen = goodreads.parse_export(EXPORT, "to-read")
-    assert (dune.goodreads_id, dune.title, dune.author, dune.isbn, dune.year) == ("234225", "Dune (Dune, #1)", "Frank Herbert", "9780441172719", 1965)
+    assert (dune.goodreads_id, dune.title, dune.author, dune.isbn, dune.year) == (
+        "234225",
+        "Dune (Dune, #1)",
+        "Frank Herbert",
+        "9780441172719",
+        1965,
+    )
     # the export has no covers: Open Library's, by ISBN
     assert dune.image_url == "https://covers.openlibrary.org/b/isbn/9780441172719-L.jpg?default=false"
     assert dune.added is not None
@@ -110,7 +121,10 @@ def test_the_importer_takes_a_file(app: webtest.TestApp) -> None:
 def test_the_to_read_shelf_comes_in_as_wanted_books(app: webtest.TestApp, engine: Engine, fake: FakeCovers) -> None:
     sign_in(app)
     # a book the library has already: left as it is, given its Goodreads id
-    hobbit = app.post_json("/api/library-entries", {"kind": "book", "title": "The Hobbit", "creator": "J.R.R. Tolkien", "year": 1937, "status": "done"}).json
+    hobbit = app.post_json(
+        "/api/library-entries",
+        {"kind": "book", "title": "The Hobbit", "creator": "J.R.R. Tolkien", "year": 1937, "status": "done"},
+    ).json
     # the profession a new author is given, when the account keeps it
     app.post_json("/api/person-types", {"name": "Book Author"})
     dry = run(app, EXPORT, dry_run=True)
@@ -127,7 +141,13 @@ def test_the_to_read_shelf_comes_in_as_wanted_books(app: webtest.TestApp, engine
     entries = {e["title"]: e for e in app.get("/api/library-entries").json}
     assert set(entries) == {"Dune", "The Hobbit", "Kitchen Confidential"}
     dune = entries["Dune"]
-    assert (dune["status"], dune["creator"], dune["year"], dune["isbn"], dune["goodreads_id"]) == ("wishlist", "Frank Herbert", 1965, "9780441172719", "234225")
+    assert (dune["status"], dune["creator"], dune["year"], dune["isbn"], dune["goodreads_id"]) == (
+        "wishlist",
+        "Frank Herbert",
+        1965,
+        "9780441172719",
+        "234225",
+    )
     assert [a["name"] for a in dune["authors"]] == ["Frank Herbert"]
     assert dune["image"]
     assert entries["Kitchen Confidential"]["image"] is None

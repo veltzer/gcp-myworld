@@ -68,15 +68,15 @@ FILE_MAX_CHARS = 20 * 1024 * 1024
 
 
 class ImporterError(Exception):
-    """ An import that cannot go on: it is rolled back, and the run says why. """
+    """An import that cannot go on: it is rolled back, and the run says why."""
 
 
 class ParamError(ImporterError):
-    """ A parameter given wrong: nothing is run. """
+    """A parameter given wrong: nothing is run."""
 
 
 class LimitError(ImporterError):
-    """ The user has started as many runs this month as they may. """
+    """The user has started as many runs this month as they may."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -99,7 +99,7 @@ class Param:
 
 
 def stamped(line: str) -> str:
-    """ A line of a run's log, with the time (UTC) it was said: "10:04:05 Countries". """
+    """A line of a run's log, with the time (UTC) it was said: "10:04:05 Countries"."""
     return f"{utcnow():%H:%M:%S} {line}"
 
 
@@ -162,7 +162,7 @@ class Importer:
 
 
 def for_admins(importer: Importer) -> bool:
-    """ Whether only admins see and run importer: one made for them, or one that writes the shared data. """
+    """Whether only admins see and run importer: one made for them, or one that writes the shared data."""
     return importer.admin_only or importer.shared
 
 
@@ -188,7 +188,7 @@ def register(importer: Importer) -> Importer:
 
 
 def parse_params(session: Session, owner: User, importer: Importer, given: Any) -> dict[str, Any]:
-    """ The parameters of a run, checked against what the importer takes; ParamError when one is wrong. """
+    """The parameters of a run, checked against what the importer takes; ParamError when one is wrong."""
     if not isinstance(given, dict):
         raise ParamError("params: expected an object")
     names = {param.name for param in importer.params}
@@ -220,7 +220,7 @@ def parse_params(session: Session, owner: User, importer: Importer, given: Any) 
 
 
 def _read_file(param: Param, value: Any) -> Any:
-    """ An uploaded file's text as what the run keeps of it; ParamError when it is missing, too large or not what is wanted. """
+    """An uploaded file's text as what the run keeps of it; ParamError when it is missing, too large or not what is wanted."""
     if value is None or value == "":
         if param.required:
             raise ParamError(f"{param.title}: choose a file")
@@ -234,25 +234,25 @@ def _read_file(param: Param, value: Any) -> Any:
 
 
 def runs_allowed(owner: User) -> int | None:
-    """ How many runs owner may start a month; None for no limit (an admin). """
+    """How many runs owner may start a month; None for no limit (an admin)."""
     if owner.role == ROLE_ADMIN:
         return None
     return int(os.environ.get("IMPORT_RUNS_PER_MONTH", RUNS_PER_MONTH))
 
 
 def _month() -> dt.date:
-    """ The first day of this calendar month (UTC). """
+    """The first day of this calendar month (UTC)."""
     return utcnow().date().replace(day=1)
 
 
 def runs_used(session: Session, owner: User) -> int:
-    """ How many runs owner started this calendar month (UTC), whatever became of them, deleted ones too (models.ImportUsage). """
+    """How many runs owner started this calendar month (UTC), whatever became of them, deleted ones too (models.ImportUsage)."""
     usage = session.get(ImportUsage, (owner.id, _month()))
     return usage.runs if usage is not None else 0
 
 
 def _count_run(session: Session, owner: User) -> None:
-    """ One more run started by owner this month. """
+    """One more run started by owner this month."""
     usage = session.get(ImportUsage, (owner.id, _month()))
     if usage is None:
         session.add(ImportUsage(owner_id=owner.id, month=_month(), runs=1))
@@ -260,7 +260,9 @@ def _count_run(session: Session, owner: User) -> None:
         usage.runs += 1
 
 
-def start(session: Session, owner: User, importer: Importer, given: Any, *, dry_run: bool, dispatch: Callable[[int], str]) -> ImportRun:
+def start(
+    session: Session, owner: User, importer: Importer, given: Any, *, dry_run: bool, dispatch: Callable[[int], str]
+) -> ImportRun:
     """
     Queue a run of importer as owner and have its job started (dispatch,
     which says the job's execution). ParamError when it cannot be run (its
@@ -276,7 +278,16 @@ def start(session: Session, owner: User, importer: Importer, given: Any, *, dry_
     allowed = runs_allowed(owner)
     if allowed is not None and runs_used(session, owner) >= allowed:
         raise LimitError(f"You have started your {allowed} import runs of this month; more may be started on the 1st")
-    record = ImportRun(owner_id=owner.id, importer=importer.name, params=params, dry_run=dry_run, status="queued", counts={}, log="", started_at=utcnow())
+    record = ImportRun(
+        owner_id=owner.id,
+        importer=importer.name,
+        params=params,
+        dry_run=dry_run,
+        status="queued",
+        counts={},
+        log="",
+        started_at=utcnow(),
+    )
     session.add(record)
     _count_run(session, owner)
     session.commit()
@@ -286,7 +297,8 @@ def start(session: Session, owner: User, importer: Importer, given: Any, *, dry_
     except (requests.RequestException, ImporterError) as e:
         logger.exception("the job of import run %s could not be started", run_id)
         session.execute(
-            update(ImportRun).where(ImportRun.id == run_id, ImportRun.status == "queued")
+            update(ImportRun)
+            .where(ImportRun.id == run_id, ImportRun.status == "queued")
             .values(status="failed", log=stamped(f"Failed: its job could not be started: {e}"), finished_at=utcnow())
         )
         session.commit()
@@ -301,7 +313,7 @@ def start(session: Session, owner: User, importer: Importer, given: Any, *, dry_
 
 
 class Heartbeat(threading.Thread):
-    """ While a run goes: every HEARTBEAT_SECONDS, that it is alive and what it has done so far, in a session of its own. """
+    """While a run goes: every HEARTBEAT_SECONDS, that it is alive and what it has done so far, in a session of its own."""
 
     def __init__(self, engine: Engine, run_id: int, report: Report) -> None:
         super().__init__(name=f"import-run-{run_id}-heartbeat", daemon=True)
@@ -316,7 +328,8 @@ class Heartbeat(threading.Thread):
             try:
                 with Session(self.engine) as session:
                     session.execute(
-                        update(ImportRun).where(ImportRun.id == self.run_id, ImportRun.status == "running")
+                        update(ImportRun)
+                        .where(ImportRun.id == self.run_id, ImportRun.status == "running")
                         .values(heartbeat_at=utcnow(), log="\n".join(list(self.report.lines)), counts=dict(self.report.counts))
                     )
                     session.commit()
@@ -330,7 +343,7 @@ class Heartbeat(threading.Thread):
 
 
 def _said(importer: Importer | None, key: str, value: Any) -> str:
-    """ A parameter of a run as its log says it: "playlists = a, b"; a file as its importer says it ("file = 12 books"). """
+    """A parameter of a run as its log says it: "playlists = a, b"; a file as its importer says it ("file = 12 books")."""
     param = next((p for p in importer.params if p.name == key), None) if importer else None
     if param is not None and param.said is not None:
         return f"{key} = {param.said(value)}"
@@ -365,12 +378,19 @@ def execute(engine: Engine, run_id: int) -> None:
         started = time.monotonic()
         # how it began: which importer, for whom, with what (the log says the rest as it goes)
         given = ", ".join(_said(importer, key, value) for key, value in params.items() if value not in (None, "", []))
-        report.say(" ".join(filter(None, (
-            f"Started {importer.title if importer else record.importer}",
-            f"for {owner.email}" if owner else "",
-            "(a dry run: nothing will be kept)" if dry_run else "",
-            f"with {given}" if given else "",
-        ))))
+        report.say(
+            " ".join(
+                filter(
+                    None,
+                    (
+                        f"Started {importer.title if importer else record.importer}",
+                        f"for {owner.email}" if owner else "",
+                        "(a dry run: nothing will be kept)" if dry_run else "",
+                        f"with {given}" if given else "",
+                    ),
+                )
+            )
+        )
         try:
             if importer is None or owner is None:
                 raise ImporterError(f"there is no importer {record.importer} any more")
@@ -383,7 +403,10 @@ def execute(engine: Engine, run_id: int) -> None:
                 session.commit()
             # how it ended, last (the runs table shows the last line): whether it was kept, and everything it counted
             kept = "a dry run, nothing kept" if dry_run else "saved"
-            report.say(f"Done in {time.monotonic() - started:.1f}s ({kept}): " + ("; ".join(f"{n} {what}" for what, n in report.counts.items()) or "nothing to change"))
+            report.say(
+                f"Done in {time.monotonic() - started:.1f}s ({kept}): "
+                + ("; ".join(f"{n} {what}" for what, n in report.counts.items()) or "nothing to change")
+            )
         except IntegrityError:
             status = "failed"
             report.say("Failed: another import added the same rows meanwhile; run it again")
@@ -399,23 +422,34 @@ def execute(engine: Engine, run_id: int) -> None:
             beat.stop()
         session.rollback()
         session.execute(
-            update(ImportRun).where(ImportRun.id == run_id).values(
-                status=status, counts=dict(report.counts) if status == "done" else {}, log="\n".join(report.lines),
-                heartbeat_at=utcnow(), finished_at=utcnow(),
+            update(ImportRun)
+            .where(ImportRun.id == run_id)
+            .values(
+                status=status,
+                counts=dict(report.counts) if status == "done" else {},
+                log="\n".join(report.lines),
+                heartbeat_at=utcnow(),
+                finished_at=utcnow(),
             )
         )
         session.commit()
 
 
 def settle(session: Session) -> None:
-    """ Fail the runs whose jobs stopped: running ones no longer saying they are alive, queued ones never started. """
+    """Fail the runs whose jobs stopped: running ones no longer saying they are alive, queued ones never started."""
     now = utcnow()
     session.execute(
-        update(ImportRun).where(ImportRun.status == "running", ImportRun.heartbeat_at < now - dt.timedelta(seconds=STALE_SECONDS))
-        .values(status="failed", log=ImportRun.log + "\n" + stamped("Failed: its job stopped answering (it died, ran out of time or was cancelled)"), finished_at=now)
+        update(ImportRun)
+        .where(ImportRun.status == "running", ImportRun.heartbeat_at < now - dt.timedelta(seconds=STALE_SECONDS))
+        .values(
+            status="failed",
+            log=ImportRun.log + "\n" + stamped("Failed: its job stopped answering (it died, ran out of time or was cancelled)"),
+            finished_at=now,
+        )
     )
     session.execute(
-        update(ImportRun).where(ImportRun.status == "queued", ImportRun.started_at < now - dt.timedelta(seconds=QUEUED_SECONDS))
+        update(ImportRun)
+        .where(ImportRun.status == "queued", ImportRun.started_at < now - dt.timedelta(seconds=QUEUED_SECONDS))
         .values(status="failed", log=stamped("Failed: its job never started"), finished_at=now)
     )
     session.commit()
@@ -426,7 +460,7 @@ def ended(record: ImportRun) -> bool:
 
 
 def run_json(record: ImportRun, owner: User | None = None) -> dict[str, Any]:
-    """ A run, as the page shows it; with owner (an admin's list of everyone's runs), whose it is. """
+    """A run, as the page shows it; with owner (an admin's list of everyone's runs), whose it is."""
     importer = IMPORTERS.get(record.importer)
     out: dict[str, Any] = {
         "id": record.id,

@@ -29,17 +29,25 @@ COVER = b"\xff\xd8\xffcover"
 
 
 def item(n: int, **more: str) -> str:
-    """ An episode of the feed: n-th, published on the n-th of March 2020. """
+    """An episode of the feed: n-th, published on the n-th of March 2020."""
     fields = {
-        "title": f"{n}. Episode {n}", "description": f"About {n}", "pubDate": f"Sun, {n:02d} Mar 2020 10:00:00 +0200", "guid": f"g{n}", "itunes:episode": str(n), "itunes:duration": "1:02:03",
-        "itunes:episodeType": "full", "itunes:explicit": "no", "itunes:author": "Goalhanger", **more,
+        "title": f"{n}. Episode {n}",
+        "description": f"About {n}",
+        "pubDate": f"Sun, {n:02d} Mar 2020 10:00:00 +0200",
+        "guid": f"g{n}",
+        "itunes:episode": str(n),
+        "itunes:duration": "1:02:03",
+        "itunes:episodeType": "full",
+        "itunes:explicit": "no",
+        "itunes:author": "Goalhanger",
+        **more,
     }
     inner = "".join(f"<{tag}>{value}</{tag}>" for tag, value in fields.items() if value)
     return f'<item>{inner}<enclosure url="https://audio.example.com/{n}.mp3" type="audio/mpeg"/><itunes:image href="https://img.example.com/{n}.jpg"/></item>'
 
 
 def feed(*numbers: int) -> bytes:
-    """ A feed of the episodes numbered, newest first as feeds list them. """
+    """A feed of the episodes numbered, newest first as feeds list them."""
     items = "".join(item(n) for n in sorted(numbers, reverse=True))
     return (
         '<?xml version="1.0"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>'
@@ -63,12 +71,15 @@ class FakeWeb:
 
 @pytest.fixture(autouse=True)
 def fixture_inline_jobs(monkeypatch: pytest.MonkeyPatch) -> None:
-    """ A run's job is done right away, inside the request that starts it. """
+    """A run's job is done right away, inside the request that starts it."""
+
     def dispatcher(engine: Engine) -> Any:
         def dispatch(run_id: int) -> str:
             core.execute(engine, run_id)
             return f"projects/p/locations/r/jobs/myworld-import/executions/run-{run_id}"
+
         return dispatch
+
     monkeypatch.setattr(jobs, "dispatcher", dispatcher)
 
 
@@ -105,7 +116,7 @@ def heard(engine: Engine) -> list[EpisodeHeard]:
 
 
 def history(app: webtest.TestApp, engine: Engine) -> int:
-    """ The shared podcast History with its feed, added by an admin, who stays signed in. """
+    """The shared podcast History with its feed, added by an admin, who stays signed in."""
     sign_in_admin(app, engine)
     return int(app.post_json("/api/podcasts", {"name": "History", "rss_feed": FEED_URL}, status=201).json["id"])
 
@@ -116,19 +127,37 @@ def test_what_a_feed_says() -> None:
     first = said.episodes[0]
     assert [e.guid for e in said.episodes] == ["g1", "g2"]
     assert first == podcasts.Episode(
-        name="1. Episode 1", description="About 1", published_utcz=naive_utc(2020, 3, 1, 8), number=1, duration=3723,
-        episode_type="full", explicit="no", enclosure_url="https://audio.example.com/1.mp3", image_url="https://img.example.com/1.jpg",
-        author="Goalhanger", guid="g1",
+        name="1. Episode 1",
+        description="About 1",
+        published_utcz=naive_utc(2020, 3, 1, 8),
+        number=1,
+        duration=3723,
+        episode_type="full",
+        explicit="no",
+        enclosure_url="https://audio.example.com/1.mp3",
+        image_url="https://img.example.com/1.jpg",
+        author="Goalhanger",
+        guid="g1",
     )
     for wrong in (b"not xml", b"<feed/>"):
         with pytest.raises(podcasts.FeedError):
             podcasts.parse_feed(wrong)
     # a description in HTML is kept as its text
-    assert podcasts.plain('<div class="x"><p>How did <b>certain</b> people &amp; ideas</p><p>come?</p></div>') == "How did certain people & ideas come?"
+    assert (
+        podcasts.plain('<div class="x"><p>How did <b>certain</b> people &amp; ideas</p><p>come?</p></div>')
+        == "How did certain people & ideas come?"
+    )
     assert podcasts.plain("  Plain\n text ") == "Plain text"
     html = feed(1).replace(b"<description>About 1</description>", b"<description><![CDATA[<p>About <i>1</i></p>]]></description>")
     assert podcasts.parse_feed(html).episodes[0].description == "About 1"
-    assert [podcasts.duration_seconds(v) for v in ("286", "32:55", "1:02:03.5", "", "x", "1:2:3:4")] == [286, 1975, 3723, None, None, None]
+    assert [podcasts.duration_seconds(v) for v in ("286", "32:55", "1:02:03.5", "", "x", "1:2:3:4")] == [
+        286,
+        1975,
+        3723,
+        None,
+        None,
+        None,
+    ]
 
 
 def test_only_http_is_read() -> None:
@@ -171,16 +200,29 @@ def test_a_feed_brings_every_episode_and_fills_what_is_empty(app: webtest.TestAp
     # one typed in by an admin before, with a title of their own
     app.post_json("/api/podcast-episodes", {"podcast_id": podcast, "name": "My own name", "guid": "g1"}, status=201)
     record = feeds(app)
-    assert record["counts"] == {"podcast episodes added": 4, "episodes given the feed's details": 1, "covers added": 1, "podcasts given their page": 1}
+    assert record["counts"] == {
+        "podcast episodes added": 4,
+        "episodes given the feed's details": 1,
+        "covers added": 1,
+        "podcasts given their page": 1,
+    }
     first, *_ = episodes(engine)
     # what was typed is kept; what was empty is the feed's
-    assert (first.name, first.description, first.duration, first.published_utcz) == ("My own name", "About 1", 3723, naive_utc(2020, 3, 1, 8))
+    assert (first.name, first.description, first.duration, first.published_utcz) == (
+        "My own name",
+        "About 1",
+        3723,
+        naive_utc(2020, 3, 1, 8),
+    )
     assert [e.guid for e in episodes(engine)] == ["g1", "g2", "g3", "g4", "g5"]
     with Session(engine) as session:
         shared = session.scalars(select(Podcast)).one()
         assert shared.url == "https://history.example.com"
         assert shared.image is not None
-        assert (storage.current().get(storage.name(shared.image)), shared.image.filename) == (COVER, f"podcast-feed-{shared.id}.jpg")
+        assert (storage.current().get(storage.name(shared.image)), shared.image.filename) == (
+            COVER,
+            f"podcast-feed-{shared.id}.jpg",
+        )
     # the cover is everyone's to see
     sign_in(app, sub="someone")
     assert app.get(app.get("/api/podcasts").json[0]["image"]).body == COVER
@@ -209,13 +251,23 @@ def test_the_next_episodes_are_added_as_heard_now(app: webtest.TestApp, engine: 
     # heard where and on what the last one was
     device = app.post_json("/api/devices", {"name": "Samsung S25"}, status=201).json["id"]
     second = next(e for e in app.get("/api/podcast-episodes").json if e["guid"] == "g2")
-    app.post_json("/api/episodes-heard", {"episode_id": second["id"], "date": "2026-03-02", "date_timezone": "Asia/Jerusalem",
-                                          "listened_at": "Night Walks", "device_id": device}, status=201)
+    app.post_json(
+        "/api/episodes-heard",
+        {
+            "episode_id": second["id"],
+            "date": "2026-03-02",
+            "date_timezone": "Asia/Jerusalem",
+            "listened_at": "Night Walks",
+            "device_id": device,
+        },
+        status=201,
+    )
     before = dt.datetime.now(dt.UTC).replace(tzinfo=None, microsecond=0)
     assert next_heard(app, podcast, "2")["counts"] == {"episodes heard added": 2}
     added = heard(engine)[1:]
     assert [(e.episode.guid, e.listened_at, e.date_timezone, e.device_id) for e in added] == [
-        ("g3", "Night Walks", "Asia/Jerusalem", device), ("g4", "Night Walks", "Asia/Jerusalem", device),
+        ("g3", "Night Walks", "Asia/Jerusalem", device),
+        ("g4", "Night Walks", "Asia/Jerusalem", device),
     ]
     assert all(e.date_utcz is not None and e.date_utcz >= before for e in added)
     # the next after those, as many as there are; then none
@@ -268,7 +320,12 @@ def test_a_feed_that_cannot_be_read_is_skipped(app: webtest.TestApp, engine: Eng
     good = history(app, engine)
     gone = app.post_json("/api/podcasts", {"name": "Gone", "rss_feed": "https://feeds.example.com/gone"}, status=201).json["id"]
     record = feeds(app)
-    assert record["counts"] == {"feeds that could not be read": 1, "covers added": 1, "podcasts given their page": 1, "podcast episodes added": 5}
+    assert record["counts"] == {
+        "feeds that could not be read": 1,
+        "covers added": 1,
+        "podcasts given their page": 1,
+        "podcast episodes added": 5,
+    }
     assert "Gone: https://feeds.example.com/gone answered 404" in record["log"]
     # only the podcasts chosen
     assert feeds(app, chosen=[str(gone)])["counts"] == {"feeds that could not be read": 1}

@@ -37,7 +37,12 @@ def _create_tables() -> None:
         op.create_table(
             "audio_book_versions",
             sa.Column("id", sa.Integer(), primary_key=True),
-            sa.Column("book_id", sa.Integer(), sa.ForeignKey("audio_books.id", ondelete="CASCADE", name="fk_audio_book_versions_book_id"), nullable=False),
+            sa.Column(
+                "book_id",
+                sa.Integer(),
+                sa.ForeignKey("audio_books.id", ondelete="CASCADE", name="fk_audio_book_versions_book_id"),
+                nullable=False,
+            ),
             sa.Column("kind", sa.String(length=20), nullable=False),
             sa.Column("narrators", sa.String(length=1000), nullable=False, server_default=""),
             sa.Column("minutes", sa.Integer(), nullable=True),
@@ -56,7 +61,12 @@ def _create_tables() -> None:
             "audio_books_heard",
             sa.Column("id", sa.Integer(), primary_key=True),
             sa.Column("owner_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
-            sa.Column("book_id", sa.Integer(), sa.ForeignKey("audio_books.id", ondelete="RESTRICT", name="fk_audio_books_heard_book_id"), nullable=False),
+            sa.Column(
+                "book_id",
+                sa.Integer(),
+                sa.ForeignKey("audio_books.id", ondelete="RESTRICT", name="fk_audio_books_heard_book_id"),
+                nullable=False,
+            ),
             sa.Column("rating", sa.Integer(), nullable=True),
             sa.Column("review", sa.Text(), nullable=False, server_default=""),
             sa.UniqueConstraint("owner_id", "book_id", name="uq_audio_book_heard"),
@@ -70,15 +80,22 @@ def _create_tables() -> None:
             sa.Column("id", sa.Integer(), primary_key=True),
             sa.Column("owner_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
             sa.Column(
-                "version_id", sa.Integer(),
-                sa.ForeignKey("audio_book_versions.id", ondelete="RESTRICT", name="fk_audio_book_listens_version_id"), nullable=False,
+                "version_id",
+                sa.Integer(),
+                sa.ForeignKey("audio_book_versions.id", ondelete="RESTRICT", name="fk_audio_book_listens_version_id"),
+                nullable=False,
             ),
             sa.Column("finished", sa.Boolean(), nullable=False, server_default=sa.false()),
             sa.Column("percent_heard", sa.Double(), nullable=True),
             sa.Column("started_utcz", sa.DateTime(), nullable=True),
             sa.Column("progress", sa.String(length=20), nullable=False, server_default=""),
             sa.Column("listened_at", sa.String(length=100), nullable=False, server_default=""),
-            sa.Column("device_id", sa.Integer(), sa.ForeignKey("devices.id", ondelete="SET NULL", name="fk_audio_book_listens_device_id"), nullable=True),
+            sa.Column(
+                "device_id",
+                sa.Integer(),
+                sa.ForeignKey("devices.id", ondelete="SET NULL", name="fk_audio_book_listens_device_id"),
+                nullable=True,
+            ),
             sa.Column("added_utcz", sa.DateTime(), nullable=True),
             sa.Column("purchased_utcz", sa.DateTime(), nullable=True),
             sa.Column("date_utcz", sa.DateTime(), nullable=True),
@@ -93,7 +110,7 @@ def _create_tables() -> None:
 
 
 def _genres(value: object) -> list[str]:
-    """ A JSON column read by plain SQL: text on SQLite, the list itself on PostgreSQL. """
+    """A JSON column read by plain SQL: text on SQLite, the list itself on PostgreSQL."""
     if isinstance(value, str):
         value = json.loads(value)
     return list(value) if isinstance(value, list) else []
@@ -108,20 +125,39 @@ def _copy() -> None:
     """
     bind = op.get_bind()
     done = {row[0] for row in bind.execute(sa.text("SELECT book_id FROM audio_book_versions")).all()}
-    books = bind.execute(sa.text(
-        "SELECT id, owner_id, source, source_id, narrators, minutes, genres, source_rating, source_ratings, released, cover_url,"
-        " rating, review, finished, percent_heard, started_utcz, progress, listened_at, device_id, added_utcz, purchased_utcz,"
-        " date_utcz, date_ymd, date_my, date_y, date_timezone FROM audio_books WHERE owner_id IS NOT NULL ORDER BY id"
-    )).mappings().all()
+    books = (
+        bind.execute(
+            sa.text(
+                "SELECT id, owner_id, source, source_id, narrators, minutes, genres, source_rating, source_ratings, released, cover_url,"
+                " rating, review, finished, percent_heard, started_utcz, progress, listened_at, device_id, added_utcz, purchased_utcz,"
+                " date_utcz, date_ymd, date_my, date_y, date_timezone FROM audio_books WHERE owner_id IS NOT NULL ORDER BY id"
+            )
+        )
+        .mappings()
+        .all()
+    )
     versions = sa.table(
-        "audio_book_versions", sa.column("id", sa.Integer()), sa.column("book_id", sa.Integer()), sa.column("kind", sa.String()),
-        sa.column("narrators", sa.String()), sa.column("minutes", sa.Integer()), sa.column("asin", sa.String()), sa.column("genres", sa.JSON()),
-        sa.column("source_rating", sa.Double()), sa.column("source_ratings", sa.Integer()), sa.column("released", sa.Date()),
+        "audio_book_versions",
+        sa.column("id", sa.Integer()),
+        sa.column("book_id", sa.Integer()),
+        sa.column("kind", sa.String()),
+        sa.column("narrators", sa.String()),
+        sa.column("minutes", sa.Integer()),
+        sa.column("asin", sa.String()),
+        sa.column("genres", sa.JSON()),
+        sa.column("source_rating", sa.Double()),
+        sa.column("source_ratings", sa.Integer()),
+        sa.column("released", sa.Date()),
         sa.column("cover_url", sa.String()),
     )
-    by_asin = {asin: (version, book) for version, book, asin in bind.execute(sa.text(
-        "SELECT id, book_id, asin FROM audio_book_versions WHERE asin IS NOT NULL",
-    )).all()}
+    by_asin = {
+        asin: (version, book)
+        for version, book, asin in bind.execute(
+            sa.text(
+                "SELECT id, book_id, asin FROM audio_book_versions WHERE asin IS NOT NULL",
+            )
+        ).all()
+    }
     for book in books:
         if book["id"] in done:
             continue
@@ -131,40 +167,75 @@ def _copy() -> None:
             print(f"0026: audio_books row {book['id']} is the Audible book {book['source_id']} of row {of}: its version")
             _heard_and_listen(bind, book, version, of)
             continue
-        version = bind.execute(versions.insert().returning(versions.c.id).values(
-            book_id=book["id"], kind="audible" if audible else "mp3", narrators=book["narrators"] or "", minutes=book["minutes"],
-            asin=book["source_id"] if audible else None, genres=_genres(book["genres"]),
-            source_rating=book["source_rating"], source_ratings=book["source_ratings"], released=book["released"], cover_url=book["cover_url"] or "",
-        )).scalar_one()
+        version = bind.execute(
+            versions.insert()
+            .returning(versions.c.id)
+            .values(
+                book_id=book["id"],
+                kind="audible" if audible else "mp3",
+                narrators=book["narrators"] or "",
+                minutes=book["minutes"],
+                asin=book["source_id"] if audible else None,
+                genres=_genres(book["genres"]),
+                source_rating=book["source_rating"],
+                source_ratings=book["source_ratings"],
+                released=book["released"],
+                cover_url=book["cover_url"] or "",
+            )
+        ).scalar_one()
         if audible and book["source_id"]:
             by_asin[book["source_id"]] = (version, book["id"])
         _heard_and_listen(bind, book, version, book["id"])
 
 
 def _heard_and_listen(bind: sa.Connection, book: sa.RowMapping, version: int, of: int) -> None:
-    """ The account's audio_books_heard row of the book of (once) and its audio_book_listens row of version, from its old row book. """
-    had = bind.execute(sa.text("SELECT id FROM audio_books_heard WHERE owner_id = :owner AND book_id = :book"), {"owner": book["owner_id"], "book": of}).first()
+    """The account's audio_books_heard row of the book of (once) and its audio_book_listens row of version, from its old row book."""
+    had = bind.execute(
+        sa.text("SELECT id FROM audio_books_heard WHERE owner_id = :owner AND book_id = :book"),
+        {"owner": book["owner_id"], "book": of},
+    ).first()
     if had is None:
-        bind.execute(sa.text(
-            "INSERT INTO audio_books_heard (owner_id, book_id, rating, review) VALUES (:owner, :book, :rating, :review)"
-        ), {"owner": book["owner_id"], "book": of, "rating": book["rating"], "review": book["review"] or ""})
-    bind.execute(sa.text(
-        "INSERT INTO audio_book_listens (owner_id, version_id, finished, percent_heard, started_utcz, progress, listened_at, device_id,"
-        " added_utcz, purchased_utcz, date_utcz, date_ymd, date_my, date_y, date_timezone) VALUES (:owner, :version, :finished, :percent,"
-        " :started, :progress, :where, :device, :added, :purchased, :date_utcz, :date_ymd, :date_my, :date_y, :date_timezone)"
-    ), {
-        "owner": book["owner_id"], "version": version, "finished": bool(book["finished"]), "percent": book["percent_heard"],
-        "started": book["started_utcz"], "progress": book["progress"] or "", "where": book["listened_at"] or "", "device": book["device_id"],
-        "added": book["added_utcz"], "purchased": book["purchased_utcz"], "date_utcz": book["date_utcz"], "date_ymd": book["date_ymd"],
-        "date_my": book["date_my"] or "", "date_y": book["date_y"], "date_timezone": book["date_timezone"] or "",
-    })
+        bind.execute(
+            sa.text("INSERT INTO audio_books_heard (owner_id, book_id, rating, review) VALUES (:owner, :book, :rating, :review)"),
+            {"owner": book["owner_id"], "book": of, "rating": book["rating"], "review": book["review"] or ""},
+        )
+    bind.execute(
+        sa.text(
+            "INSERT INTO audio_book_listens (owner_id, version_id, finished, percent_heard, started_utcz, progress, listened_at, device_id,"
+            " added_utcz, purchased_utcz, date_utcz, date_ymd, date_my, date_y, date_timezone) VALUES (:owner, :version, :finished, :percent,"
+            " :started, :progress, :where, :device, :added, :purchased, :date_utcz, :date_ymd, :date_my, :date_y, :date_timezone)"
+        ),
+        {
+            "owner": book["owner_id"],
+            "version": version,
+            "finished": bool(book["finished"]),
+            "percent": book["percent_heard"],
+            "started": book["started_utcz"],
+            "progress": book["progress"] or "",
+            "where": book["listened_at"] or "",
+            "device": book["device_id"],
+            "added": book["added_utcz"],
+            "purchased": book["purchased_utcz"],
+            "date_utcz": book["date_utcz"],
+            "date_ymd": book["date_ymd"],
+            "date_my": book["date_my"] or "",
+            "date_y": book["date_y"],
+            "date_timezone": book["date_timezone"] or "",
+        },
+    )
 
 
 def _merge() -> None:
-    """ The books of the same title, subtitle and authors become the first of them. """
+    """The books of the same title, subtitle and authors become the first of them."""
     bind = op.get_bind()
     first: dict[tuple[str, str, str], dict[str, object]] = {}
-    for book in bind.execute(sa.text("SELECT id, name, authors, subtitle, series, series_sequence, image_id FROM audio_books ORDER BY id")).mappings().all():
+    for book in (
+        bind.execute(
+            sa.text("SELECT id, name, authors, subtitle, series, series_sequence, image_id FROM audio_books ORDER BY id")
+        )
+        .mappings()
+        .all()
+    ):
         key = (book["name"], book["subtitle"] or "", book["authors"] or "")
         if key not in first:
             first[key] = dict(book)
@@ -174,19 +245,38 @@ def _merge() -> None:
         ids = {"kept": kept["id"], "gone": book["id"]}
         bind.execute(sa.text("UPDATE audio_book_versions SET book_id = :kept WHERE book_id = :gone"), ids)
         # an account that heard both keeps one row of the book: the first's, with the other's rating and review where it has none
-        for owner, rating, review in bind.execute(sa.text("SELECT owner_id, rating, review FROM audio_books_heard WHERE book_id = :gone"), ids).all():
-            mine = bind.execute(sa.text("SELECT id, rating, review FROM audio_books_heard WHERE book_id = :kept AND owner_id = :owner"),
-                                {**ids, "owner": owner}).first()
+        for owner, rating, review in bind.execute(
+            sa.text("SELECT owner_id, rating, review FROM audio_books_heard WHERE book_id = :gone"), ids
+        ).all():
+            mine = bind.execute(
+                sa.text("SELECT id, rating, review FROM audio_books_heard WHERE book_id = :kept AND owner_id = :owner"),
+                {**ids, "owner": owner},
+            ).first()
             if mine is None:
-                bind.execute(sa.text("UPDATE audio_books_heard SET book_id = :kept WHERE book_id = :gone AND owner_id = :owner"), {**ids, "owner": owner})
+                bind.execute(
+                    sa.text("UPDATE audio_books_heard SET book_id = :kept WHERE book_id = :gone AND owner_id = :owner"),
+                    {**ids, "owner": owner},
+                )
                 continue
-            bind.execute(sa.text("UPDATE audio_books_heard SET rating = :rating, review = :review WHERE id = :id"), {
-                "id": mine[0], "rating": mine[1] if mine[1] is not None else rating, "review": mine[2] or review or "",
-            })
-            bind.execute(sa.text("DELETE FROM audio_books_heard WHERE book_id = :gone AND owner_id = :owner"), {**ids, "owner": owner})
-        filled = {column: book[column] for column in ("series", "series_sequence", "image_id") if not kept[column] and book[column]}
+            bind.execute(
+                sa.text("UPDATE audio_books_heard SET rating = :rating, review = :review WHERE id = :id"),
+                {
+                    "id": mine[0],
+                    "rating": mine[1] if mine[1] is not None else rating,
+                    "review": mine[2] or review or "",
+                },
+            )
+            bind.execute(
+                sa.text("DELETE FROM audio_books_heard WHERE book_id = :gone AND owner_id = :owner"), {**ids, "owner": owner}
+            )
+        filled = {
+            column: book[column] for column in ("series", "series_sequence", "image_id") if not kept[column] and book[column]
+        }
         if filled:
-            bind.execute(sa.text(f"UPDATE audio_books SET {', '.join(f'{c} = :{c}' for c in filled)} WHERE id = :kept"), {**filled, "kept": kept["id"]})
+            bind.execute(
+                sa.text(f"UPDATE audio_books SET {', '.join(f'{c} = :{c}' for c in filled)} WHERE id = :kept"),
+                {**filled, "kept": kept["id"]},
+            )
             kept.update(filled)
         bind.execute(sa.text("DELETE FROM audio_books WHERE id = :gone"), ids)
 

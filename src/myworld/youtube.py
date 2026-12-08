@@ -56,7 +56,7 @@ IMPORTS_PAGE = "/library#imports"
 
 
 class YouTubeError(Exception):
-    """ YouTube or Google did not answer usefully, or the connection is gone. """
+    """YouTube or Google did not answer usefully, or the connection is gone."""
 
 
 def client_id() -> str:
@@ -72,6 +72,7 @@ def configured() -> bool:
 
 
 # ─── the kept token ─────────────────────────────────────────────────────────
+
 
 def _fernet() -> Fernet:
     secret = flask.current_app.config["SECRET_KEY"] if flask.has_app_context() else os.environ.get("SECRET_KEY", "")
@@ -99,8 +100,9 @@ def connection(session: Session, owner: User) -> YouTubeConnection | None:
 
 # ─── calls (the tests replace these two) ────────────────────────────────────
 
+
 def token_post(data: dict[str, str]) -> dict[str, Any]:
-    """ One call of Google's token endpoint. """
+    """One call of Google's token endpoint."""
     response = requests.post(TOKEN_URL, data=data, timeout=HTTP_TIMEOUT)
     answer = response.json() if response.headers.get("Content-Type", "").startswith("application/json") else {}
     if not response.ok:
@@ -111,12 +113,14 @@ def token_post(data: dict[str, str]) -> dict[str, Any]:
 
 
 def api_get(access_token: str, path: str, params: dict[str, str]) -> dict[str, Any]:
-    """ One call of the YouTube Data API. """
-    response = requests.get(f"{API}/{path}", params=params, headers={"Authorization": f"Bearer {access_token}"}, timeout=HTTP_TIMEOUT)
+    """One call of the YouTube Data API."""
+    response = requests.get(
+        f"{API}/{path}", params=params, headers={"Authorization": f"Bearer {access_token}"}, timeout=HTTP_TIMEOUT
+    )
     if not response.ok:
         try:
             message = response.json()["error"]["message"]
-        except (ValueError, KeyError, TypeError):
+        except ValueError, KeyError, TypeError:
             message = response.reason
         raise YouTubeError(f"YouTube answered {response.status_code} to {path}: {message}")
     data = response.json()
@@ -126,15 +130,16 @@ def api_get(access_token: str, path: str, params: dict[str, str]) -> dict[str, A
 
 
 def revoke(token: str) -> None:
-    """ Tell Google the token is no longer wanted; best effort, the tests replace it. """
+    """Tell Google the token is no longer wanted; best effort, the tests replace it."""
     with contextlib.suppress(requests.RequestException):
         requests.post(REVOKE_URL, data={"token": token}, timeout=HTTP_TIMEOUT)
 
 
 # ─── reading the account ────────────────────────────────────────────────────
 
+
 class Client:
-    """ The YouTube Data API as one user, with an access token traded for their refresh token. """
+    """The YouTube Data API as one user, with an access token traded for their refresh token."""
 
     def __init__(self, access_token: str) -> None:
         self.access_token = access_token
@@ -143,7 +148,7 @@ class Client:
         return api_get(self.access_token, path, params)
 
     def items(self, path: str, **params: str) -> Iterator[dict[str, Any]]:
-        """ Every item of a listing, page after page. """
+        """Every item of a listing, page after page."""
         page = ""
         while True:
             data = self.get(path, maxResults=str(PAGE), **params, **({"pageToken": page} if page else {}))
@@ -154,18 +159,20 @@ class Client:
 
 
 def client_for(session: Session, owner: User) -> Client:
-    """ The API as owner, who connected YouTube; YouTubeError when they did not, or it no longer works. """
+    """The API as owner, who connected YouTube; YouTubeError when they did not, or it no longer works."""
     if not configured():
         raise YouTubeError("connecting YouTube is not set up on this site (GOOGLE_CLIENT_SECRET)")
     kept = connection(session, owner)
     if kept is None:
         raise YouTubeError("YouTube is not connected: connect it first")
-    answer = token_post({
-        "client_id": client_id(),
-        "client_secret": client_secret(),
-        "refresh_token": unseal(kept.refresh_token),
-        "grant_type": "refresh_token",
-    })
+    answer = token_post(
+        {
+            "client_id": client_id(),
+            "client_secret": client_secret(),
+            "refresh_token": unseal(kept.refresh_token),
+            "grant_type": "refresh_token",
+        }
+    )
     token = answer.get("access_token")
     if not isinstance(token, str) or not token:
         raise YouTubeError("Google did not issue an access token")
@@ -177,7 +184,7 @@ LIKES = "likes"
 
 
 def my_playlists(client: Client) -> list[tuple[str, str]]:
-    """ The user's playlists, (id, title), by title; their liked videos first, as "Liked videos". """
+    """The user's playlists, (id, title), by title; their liked videos first, as "Liked videos"."""
     found: list[tuple[str, str]] = []
     for channel in client.items("channels", part="contentDetails", mine="true"):
         likes = ((channel.get("contentDetails") or {}).get("relatedPlaylists") or {}).get(LIKES)
@@ -197,7 +204,7 @@ def channel_title(client: Client) -> str:
 
 
 def playlist_video_ids(client: Client, playlist_id: str) -> list[str]:
-    """ The ids of the videos of a playlist, in its order, each once. """
+    """The ids of the videos of a playlist, in its order, each once."""
     ids: dict[str, None] = {}
     for item in client.items("playlistItems", part="contentDetails", playlistId=playlist_id):
         video = (item.get("contentDetails") or {}).get("videoId")
@@ -210,7 +217,7 @@ ISO_DURATION = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?"
 
 
 def seconds(duration: str) -> int | None:
-    """ An ISO 8601 duration as YouTube gives it ("PT1H2M3S") in seconds; None for none or nought (a live stream). """
+    """An ISO 8601 duration as YouTube gives it ("PT1H2M3S") in seconds; None for none or nought (a live stream)."""
     found = ISO_DURATION.fullmatch(duration or "")
     if found is None:
         return None
@@ -227,7 +234,7 @@ def video_details(client: Client, ids: list[str]) -> dict[str, dict[str, Any]]:
     """
     found: dict[str, dict[str, Any]] = {}
     for start in range(0, len(ids), PAGE):
-        chunk = ids[start:start + PAGE]
+        chunk = ids[start : start + PAGE]
         for item in client.get("videos", part="snippet,contentDetails,statistics", id=",".join(chunk)).get("items") or []:
             snippet = item.get("snippet") or {}
             published = snippet.get("publishedAt") or ""
@@ -244,7 +251,9 @@ def video_details(client: Client, ids: list[str]) -> dict[str, dict[str, Any]]:
     numbers = sorted({d["category"] for d in found.values() if d["category"]})
     names: dict[str, str] = {}
     for start in range(0, len(numbers), PAGE):
-        for item in client.get("videoCategories", part="snippet", id=",".join(numbers[start:start + PAGE]), hl="en").get("items") or []:
+        for item in (
+            client.get("videoCategories", part="snippet", id=",".join(numbers[start : start + PAGE]), hl="en").get("items") or []
+        ):
             names[item["id"]] = (item.get("snippet") or {}).get("title") or ""
     for details in found.values():
         details["category"] = names.get(details["category"], "")[:100]
@@ -253,8 +262,9 @@ def video_details(client: Client, ids: list[str]) -> dict[str, dict[str, Any]]:
 
 # ─── connecting ─────────────────────────────────────────────────────────────
 
+
 def _callback_url() -> str:
-    """ The callback registered with Google: always on the canonical host, as GitHub's is (auth._callback_url). """
+    """The callback registered with Google: always on the canonical host, as GitHub's is (auth._callback_url)."""
     path = flask.url_for("youtube.callback")
     canonical = flask.current_app.config["CANONICAL_HOST"]
     if canonical:
@@ -264,7 +274,7 @@ def _callback_url() -> str:
 
 
 def _back(error: str = "") -> werkzeug.Response:
-    """ To the Imports page, saying what went wrong when something did. """
+    """To the Imports page, saying what went wrong when something did."""
     if not error:
         return flask.redirect(IMPORTS_PAGE)
     return flask.redirect(f"/library?{urllib.parse.urlencode({'youtube_error': error})}#imports")
@@ -313,13 +323,15 @@ def callback() -> werkzeug.Response:
     if not code:
         return _back("Connecting YouTube was cancelled")
     try:
-        answer = token_post({
-            "client_id": client_id(),
-            "client_secret": client_secret(),
-            "code": code,
-            "redirect_uri": _callback_url(),
-            "grant_type": "authorization_code",
-        })
+        answer = token_post(
+            {
+                "client_id": client_id(),
+                "client_secret": client_secret(),
+                "code": code,
+                "redirect_uri": _callback_url(),
+                "grant_type": "authorization_code",
+            }
+        )
         refresh = answer.get("refresh_token")
         if not isinstance(refresh, str) or not refresh:
             raise YouTubeError("Google did not give a refresh token")
@@ -354,7 +366,7 @@ def disconnect() -> tuple[str, int]:
 
 
 def status_json(session: Session, owner: User) -> dict[str, Any]:
-    """ What the Imports page shows of the connection. """
+    """What the Imports page shows of the connection."""
     kept = connection(session, owner)
     return {
         "configured": configured(),

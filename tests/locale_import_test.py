@@ -37,7 +37,32 @@ CITIES = [
 
 def _cities_zip() -> bytes:
     lines = [
-        "\t".join(map(str, [gid, name, ascii_name, others, lat, lon, "P", code, country, "", region, "", "", "", population, "", "", "UTC", "2024-01-01"]))
+        "\t".join(
+            map(
+                str,
+                [
+                    gid,
+                    name,
+                    ascii_name,
+                    others,
+                    lat,
+                    lon,
+                    "P",
+                    code,
+                    country,
+                    "",
+                    region,
+                    "",
+                    "",
+                    "",
+                    population,
+                    "",
+                    "",
+                    "UTC",
+                    "2024-01-01",
+                ],
+            )
+        )
         for gid, name, ascii_name, others, lat, lon, code, country, region, population in CITIES
     ]
     out = io.BytesIO()
@@ -48,7 +73,7 @@ def _cities_zip() -> bytes:
 
 @pytest.fixture(autouse=True)
 def fixture_geonames(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """ GeoNames' files, from here; and a run's job done right away, inside the request that starts it. """
+    """GeoNames' files, from here; and a run's job done right away, inside the request that starts it."""
     fetched: list[str] = []
 
     def fetch(name: str) -> bytes:
@@ -59,6 +84,7 @@ def fixture_geonames(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         def dispatch(run_id: int) -> str:
             core.execute(engine, run_id)
             return ""
+
         return dispatch
 
     monkeypatch.setattr(locale_importer, "fetch", fetch)
@@ -70,27 +96,48 @@ EVERYTHING = {"what": ["currencies", "languages", "countries", "cities"], "citie
 
 
 def _snapshot(engine: Engine) -> dict[str, Any]:
-    """ Every row the importer writes, as it is: a second run must leave it so. """
+    """Every row the importer writes, as it is: a second run must leave it so."""
     with Session(engine) as session:
         return {
-            "countries": sorted((c.id, c.name, c.code, c.code3, c.latitude, c.longitude, tuple(x.code for x in c.currencies), tuple(x.code for x in c.languages)) for c in session.scalars(select(Country))),
+            "countries": sorted(
+                (
+                    c.id,
+                    c.name,
+                    c.code,
+                    c.code3,
+                    c.latitude,
+                    c.longitude,
+                    tuple(x.code for x in c.currencies),
+                    tuple(x.code for x in c.languages),
+                )
+                for c in session.scalars(select(Country))
+            ),
             "currencies": sorted((c.id, c.code, c.name, c.symbol, c.digits) for c in session.scalars(select(Currency))),
             "languages": sorted((x.code, x.name, x.script, x.position, x.native) for x in session.scalars(select(Language))),
             "regions": sorted((r.id, r.name, r.code, r.country_id) for r in session.scalars(select(Region))),
-            "cities": sorted((c.id, c.name, c.region_id, c.country_id, c.geonames_id, c.population, c.latitude, c.longitude) for c in session.scalars(select(City))),
+            "cities": sorted(
+                (c.id, c.name, c.region_id, c.country_id, c.geonames_id, c.population, c.latitude, c.longitude)
+                for c in session.scalars(select(City))
+            ),
         }
 
 
 def _existing(app: webtest.TestApp) -> dict[str, int]:
-    """ What an admin added by hand before any import: countries by their own names, cities the way they wrote them. """
+    """What an admin added by hand before any import: countries by their own names, cities the way they wrote them."""
     usa = app.post_json("/api/countries", {"name": "United States of America"}, status=201).json["id"]
     israel = app.post_json("/api/countries", {"name": "Israel"}, status=201).json["id"]
     ukraine = app.post_json("/api/countries", {"name": "Ukraine"}, status=201).json["id"]
     return {
-        "usa": usa, "israel": israel, "ukraine": ukraine,
+        "usa": usa,
+        "israel": israel,
+        "ukraine": ukraine,
         "kiev": app.post_json("/api/cities", {"name": "Kiev", "country_id": ukraine}, status=201).json["id"],
-        "tel-aviv": app.post_json("/api/cities", {"name": "Tel Aviv", "region": "Tel Aviv District", "country_id": israel}, status=201).json["id"],
-        "concord": app.post_json("/api/cities", {"name": "Concord", "region": "Massachusetts", "country_id": usa}, status=201).json["id"],
+        "tel-aviv": app.post_json(
+            "/api/cities", {"name": "Tel Aviv", "region": "Tel Aviv District", "country_id": israel}, status=201
+        ).json["id"],
+        "concord": app.post_json(
+            "/api/cities", {"name": "Concord", "region": "Massachusetts", "country_id": usa}, status=201
+        ).json["id"],
     }
 
 
@@ -157,7 +204,9 @@ def test_a_second_run_adds_nothing_and_changes_nothing(app: webtest.TestApp, eng
     again = _run(app, EVERYTHING)
     assert again["status"] == "done", again["log"]
     assert _snapshot(engine) == first
-    assert not any(what.endswith(("added", "matched", "filled in", "put on the map")) for what in again["counts"]), again["counts"]
+    assert not any(what.endswith(("added", "matched", "filled in", "put on the map")) for what in again["counts"]), again[
+        "counts"
+    ]
 
 
 def test_a_dry_run_keeps_nothing(app: webtest.TestApp, engine: Engine) -> None:
@@ -188,12 +237,15 @@ def test_an_admin_runs_it_with_the_shared_data_locked(app: webtest.TestApp, engi
         assert session.scalars(select(Country).where(Country.code == "IL")).one().name == "Israel"
 
 
-@pytest.mark.parametrize(("here", "there", "same"), [
-    ("Tel Aviv District", "Tel Aviv", True),
-    ("Haifa District", "Haifa", True),
-    ("Central District", "Central District", True),
-    ("Massachusetts", "California", False),
-    ("District", "Region", False),
-])
+@pytest.mark.parametrize(
+    ("here", "there", "same"),
+    [
+        ("Tel Aviv District", "Tel Aviv", True),
+        ("Haifa District", "Haifa", True),
+        ("Central District", "Central District", True),
+        ("Massachusetts", "California", False),
+        ("District", "Region", False),
+    ],
+)
 def test_region_like(here: str, there: str, *, same: bool) -> None:
     assert locale_importer.region_like(here, there) is same

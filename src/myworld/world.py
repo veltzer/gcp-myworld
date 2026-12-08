@@ -119,7 +119,7 @@ bp = flask.Blueprint("world", __name__)
 
 
 def date_json(row: Any) -> dict[str, Any]:
-    """ The date as precisely as it is known, and a sortable key for it. """
+    """The date as precisely as it is known, and a sortable key for it."""
     if row.date_utcz is not None:
         utc = row.date_utcz.replace(tzinfo=dt.UTC)
         return {"date": utc.isoformat().replace("+00:00", "Z"), "date_precision": "time", "date_sort": utc.date().isoformat()}
@@ -133,15 +133,13 @@ def date_json(row: Any) -> dict[str, Any]:
     return {"date": None, "date_precision": None, "date_sort": ""}
 
 
-
-
 def shown_name(person: Person) -> str:
-    """ What a person is called to the signed-in account: their name in the language it prefers (Settings) when they have one in it, else their English name. """
+    """What a person is called to the signed-in account: their name in the language it prefers (Settings) when they have one in it, else their English name."""
     return person.name_in(flask.g.user.language)
 
 
 def _name(row: Any) -> str:
-    """ What a row is called: a person as shown_name says, anything else by its name. """
+    """What a row is called: a person as shown_name says, anything else by its name."""
     name: str = shown_name(row) if isinstance(row, Person) else row.name
     return name
 
@@ -150,8 +148,20 @@ def _names(people: list[Person]) -> list[str]:
     return sorted(shown_name(p) for p in people)
 
 
-def _refs(rows: list[Person] | list[Organization] | list[PersonType] | list[OrganizationType] | list[RelationType] | list[Group] | list[Concert] | list[Place] | list[City] | list[PlaceKind] | list[Country]) -> list[dict[str, Any]]:
-    """ Names with the ids the People and Organizations views link to, each row once (a person may be linked to one organization twice). """
+def _refs(
+    rows: list[Person]
+    | list[Organization]
+    | list[PersonType]
+    | list[OrganizationType]
+    | list[RelationType]
+    | list[Group]
+    | list[Concert]
+    | list[Place]
+    | list[City]
+    | list[PlaceKind]
+    | list[Country],
+) -> list[dict[str, Any]]:
+    """Names with the ids the People and Organizations views link to, each row once (a person may be linked to one organization twice)."""
     unique = {row.id: row for row in rows}.values()
     return sorted(({"id": row.id, "name": _name(row)} for row in unique), key=lambda ref: ref["name"])
 
@@ -185,10 +195,10 @@ def country_ref(country: Country | None) -> dict[str, Any] | None:
 
 
 def city_ref(city: City | None) -> dict[str, Any] | None:
-    """ A city as other rows show it: its id, name, region and country; None for no city. """
-    return None if city is None else {"id": city.id, "name": city.name, "region": city.region, "country": country_ref(city.country)}
-
-
+    """A city as other rows show it: its id, name, region and country; None for no city."""
+    return (
+        None if city is None else {"id": city.id, "name": city.name, "region": city.region, "country": country_ref(city.country)}
+    )
 
 
 def currency_ref(currency: Currency) -> dict[str, Any]:
@@ -221,7 +231,7 @@ def country_json(country: Country) -> dict[str, Any]:
 
 
 def _mine[R](rows: list[R]) -> list[R]:
-    """ Of a shared row's rows (a city's organizations, a place's concerts), the signed-in user's own. """
+    """Of a shared row's rows (a city's organizations, a place's concerts), the signed-in user's own."""
     return [row for row in rows if getattr(row, "owner_id", None) == flask.g.user.id]
 
 
@@ -287,7 +297,10 @@ def group_json(group: Group) -> dict[str, Any]:
         **picture_json(group),
         "members": _refs(group.members),
         # the concerts it performed at, newest first
-        "concerts": [{"id": c["id"], "name": c["name"]} for c in _newest_first([{"id": c.id, "name": c.name, **date_json(c)} for c in group.concerts])],
+        "concerts": [
+            {"id": c["id"], "name": c["name"]}
+            for c in _newest_first([{"id": c.id, "name": c.name, **date_json(c)} for c in group.concerts])
+        ],
     }
 
 
@@ -307,7 +320,7 @@ def _visit_json(visit: Visit) -> dict[str, Any]:
 
 
 def museum_json(museum: Place, mine: list[Visit]) -> dict[str, Any]:
-    """ A museum (a shared place) with the signed-in user's visits to it, as their Museum visits page shows it: its id is the place's. """
+    """A museum (a shared place) with the signed-in user's visits to it, as their Museum visits page shows it: its id is the place's."""
     # the visits, the latest first (one with no date last)
     visits = sorted((_visit_json(visit) for visit in mine), key=lambda visit: (visit["date_sort"], visit["id"]), reverse=True)
     rated = [visit["rating"] for visit in visits if visit["rating"] is not None]
@@ -366,7 +379,7 @@ def audio_course_json(course: AudioCourse) -> dict[str, Any]:
 
 
 def _course_url(course: AudioCourse) -> str:
-    """ The course's page: where it is sold (The Great Courses, Audible), or else any page about it. """
+    """The course's page: where it is sold (The Great Courses, Audible), or else any page about it."""
     if course.great_courses_slug:
         return f"https://www.thegreatcourses.com/courses/{course.great_courses_slug}"
     if course.audible_asin:
@@ -375,7 +388,7 @@ def _course_url(course: AudioCourse) -> str:
 
 
 def audio_book_json(book: AudioBook) -> dict[str, Any]:
-    """ An audio book, shared: the same for everyone, with its versions (what a user heard of it is in Your audio books). """
+    """An audio book, shared: the same for everyone, with its versions (what a user heard of it is in Your audio books)."""
     return {
         "id": book.id,
         "name": book.name,
@@ -393,7 +406,7 @@ def audio_book_json(book: AudioBook) -> dict[str, Any]:
 
 
 def _cover(versions: Any) -> str | None:
-    """ What a book shows: the cover of the first of versions that has one (each version has its own). """
+    """What a book shows: the cover of the first of versions that has one (each version has its own)."""
     return image_url(next((v.image_id for v in versions if v.image_id is not None), None))
 
 
@@ -406,19 +419,19 @@ BOOK_IDS = (
 
 
 def _version_url(version: AudioBookVersion) -> str:
-    """ The version's page at its source: an Audible one's at Audible. """
+    """The version's page at its source: an Audible one's at Audible."""
     if version.kind == "audible" and version.asin:
         return f"https://www.audible.com/pd/{version.asin}"
     return ""
 
 
 def version_name(version: AudioBookVersion) -> str:
-    """ "Letter to a Christian Nation (MP3)": the book, and which version. """
+    """ "Letter to a Christian Nation (MP3)": the book, and which version."""
     return f"{version.book.name} ({AUDIO_BOOK_KINDS.get(version.kind, version.kind)})"
 
 
 def _version_fields(version: AudioBookVersion) -> dict[str, Any]:
-    """ What a version is, as its card and a listen's show it. """
+    """What a version is, as its card and a listen's show it."""
     book = version.book
     return {
         "book": _ref(book),
@@ -441,7 +454,7 @@ def _version_fields(version: AudioBookVersion) -> dict[str, Any]:
 
 
 def audio_book_version_json(version: AudioBookVersion, mine: AudioBookListen | None = None) -> dict[str, Any]:
-    """ A version, shared; the signed-in user's listen of it (mine), when said, or else looked for. """
+    """A version, shared; the signed-in user's listen of it (mine), when said, or else looked for."""
     if mine is None:
         mine = next((listen for listen in version.listens if listen.owner_id == flask.g.user.id), None)
     return {
@@ -453,21 +466,23 @@ def audio_book_version_json(version: AudioBookVersion, mine: AudioBookListen | N
 
 
 def _listen_status(listen: AudioBookListen) -> str:
-    """ Finished when it says so or has the day it was; in progress when heard some, or started. """
+    """Finished when it says so or has the day it was; in progress when heard some, or started."""
     if listen.finished or date_json(listen)["date"]:
         return "done"
     return "in_progress" if listen.percent_heard or listen.started_utcz else ""
 
 
 def _listen_sort(listen: AudioBookListen) -> str:
-    """ What the sorting goes by: when it was finished, else when it came into the library (one only started goes last). """
+    """What the sorting goes by: when it was finished, else when it came into the library (one only started goes last)."""
     return date_json(listen)["date_sort"] or _stamp_json(listen.added_utcz)
 
 
 def audio_book_heard_json(row: AudioBookHeard) -> dict[str, Any]:
-    """ An audio book the user heard: what they think of it, and the versions of it they heard, each a link to their listen. """
+    """An audio book the user heard: what they think of it, and the versions of it they heard, each a link to their listen."""
     book = row.book
-    listens = sorted((listen for v in book.versions for listen in v.listens if listen.owner_id == row.owner_id), key=_listen_sort, reverse=True)
+    listens = sorted(
+        (listen for v in book.versions for listen in v.listens if listen.owner_id == row.owner_id), key=_listen_sort, reverse=True
+    )
     statuses = {_listen_status(listen) for listen in listens}
     return {
         "id": row.id,
@@ -482,7 +497,9 @@ def audio_book_heard_json(row: AudioBookHeard) -> dict[str, Any]:
         "review": row.review,
         # finished when one of the versions is; in progress when one is
         "status": "done" if "done" in statuses else ("in_progress" if "in_progress" in statuses else ""),
-        "listens": [{"id": listen.id, "name": AUDIO_BOOK_KINDS.get(listen.version.kind, listen.version.kind)} for listen in listens],
+        "listens": [
+            {"id": listen.id, "name": AUDIO_BOOK_KINDS.get(listen.version.kind, listen.version.kind)} for listen in listens
+        ],
         "date_sort": _listen_sort(listens[0]) if listens else "",
     }
 
@@ -514,7 +531,7 @@ def _ref(row: Any) -> dict[str, Any] | None:
 
 
 def podcast_json(podcast: Podcast) -> dict[str, Any]:
-    """ A podcast, shared: the same for everyone (what a user heard of it is in Your podcasts). """
+    """A podcast, shared: the same for everyone (what a user heard of it is in Your podcasts)."""
     return {
         "id": podcast.id,
         "name": podcast.name,
@@ -528,7 +545,7 @@ def podcast_json(podcast: Podcast) -> dict[str, Any]:
 
 
 def _episode_fields(episode: PodcastEpisode) -> dict[str, Any]:
-    """ What the feed says of an episode, as an episode's card and a heard one's show it. """
+    """What the feed says of an episode, as an episode's card and a heard one's show it."""
     return {
         "podcast": _ref(episode.podcast),
         "description": episode.description,
@@ -548,7 +565,7 @@ def _episode_fields(episode: PodcastEpisode) -> dict[str, Any]:
 
 
 def podcast_episode_json(episode: PodcastEpisode, mine: EpisodeHeard | None = None) -> dict[str, Any]:
-    """ An episode, shared; heard, the signed-in user's hearing of it (mine), when said, or else looked for. """
+    """An episode, shared; heard, the signed-in user's hearing of it (mine), when said, or else looked for."""
     if mine is None:
         mine = next((heard for heard in episode.heard if heard.owner_id == flask.g.user.id), None)
     return {
@@ -560,11 +577,12 @@ def podcast_episode_json(episode: PodcastEpisode, mine: EpisodeHeard | None = No
 
 
 def podcast_heard_json(row: PodcastHeard) -> dict[str, Any]:
-    """ A podcast the user listens to: what they think of it, and the episodes of it they heard, the latest first. """
+    """A podcast the user listens to: what they think of it, and the episodes of it they heard, the latest first."""
     podcast = row.podcast
     heard = sorted(
         (h for e in podcast.episodes for h in e.heard if h.owner_id == row.owner_id),
-        key=lambda h: (date_json(h)["date_sort"], _stamp_json(h.episode.published_utcz)), reverse=True,
+        key=lambda h: (date_json(h)["date_sort"], _stamp_json(h.episode.published_utcz)),
+        reverse=True,
     )
     return {
         "id": row.id,
@@ -629,7 +647,7 @@ IMDB_TYPED = re.compile(r"(?:tt)?(\d{7,9})")
 
 
 def imdb_id(value: str) -> str:
-    """ A film's IMDb id ("tt0816692") from what was typed: the id, its number, or a link to the film at IMDb; "" for nothing. """
+    """A film's IMDb id ("tt0816692") from what was typed: the id, its number, or a link to the film at IMDb; "" for nothing."""
     if not value:
         return ""
     found = IMDB_TYPED.search(value.rsplit("/title/", 1)[-1])
@@ -639,7 +657,7 @@ def imdb_id(value: str) -> str:
 
 
 def _film_fields(film: Film) -> dict[str, Any]:
-    """ What a film is, as its card and a watch of it show it. """
+    """What a film is, as its card and a watch of it show it."""
     return {
         "film": _ref(film),
         "kind": film.kind,
@@ -658,25 +676,27 @@ def _film_fields(film: Film) -> dict[str, Any]:
 
 
 def _watch_name(watch: FilmWatch) -> str:
-    """ What a watch is called in a list of a film's: the day it was watched, else its status. """
+    """What a watch is called in a list of a film's: the day it was watched, else its status."""
     return _shown_date(watch) or FILM_WATCH_STATUSES.get(watch.status, watch.status)
 
 
 def _shown_date(row: Any) -> str:
-    """ The date as a card shows it: the day (of a timestamp too), the month or the year; "" for none. """
+    """The date as a card shows it: the day (of a timestamp too), the month or the year; "" for none."""
     date = date_json(row)["date"]
     return date[:10] if date else ""
 
 
 def film_json(film: Film, mine: list[FilmWatch] | None = None) -> dict[str, Any]:
-    """ A film, shared; the signed-in user's watches of it (mine), when said, or else looked for. """
+    """A film, shared; the signed-in user's watches of it (mine), when said, or else looked for."""
     if mine is None:
         mine = [watch for watch in film.watches if watch.owner_id == flask.g.user.id]
     return {
         "id": film.id,
         "name": film.name,
         **_film_fields(film),
-        "watches": [{"id": w.id, "name": _watch_name(w)} for w in sorted(mine, key=lambda w: date_json(w)["date_sort"], reverse=True)],
+        "watches": [
+            {"id": w.id, "name": _watch_name(w)} for w in sorted(mine, key=lambda w: date_json(w)["date_sort"], reverse=True)
+        ],
     }
 
 
@@ -693,7 +713,9 @@ def film_watch_json(watch: FilmWatch) -> dict[str, Any]:
         "review": watch.review,
         "watched_at": watch.watched_at,
         "device": _ref(watch.device),
-        "recommended_by": None if watch.recommended_by is None else {"id": watch.recommended_by.id, "name": shown_name(watch.recommended_by)},
+        "recommended_by": None
+        if watch.recommended_by is None
+        else {"id": watch.recommended_by.id, "name": shown_name(watch.recommended_by)},
         "seasons_seen": watch.seasons_seen,
         "seasons_not_seen": watch.seasons_not_seen,
         "with": _names(watch.people),
@@ -703,15 +725,35 @@ def film_watch_json(watch: FilmWatch) -> dict[str, Any]:
 
 # what the list of games says of each: every column but the game's text, which only one game opened needs
 CHESS_LISTED = (
-    ChessGame.id, ChessGame.date_utcz, ChessGame.date_ymd, ChessGame.date_my, ChessGame.date_y, ChessGame.date_timezone,
-    ChessGame.color, ChessGame.white, ChessGame.black, ChessGame.opponent, ChessGame.outcome, ChessGame.white_elo, ChessGame.black_elo, ChessGame.result,
-    ChessGame.termination, ChessGame.time_control, ChessGame.eco, ChessGame.opening, ChessGame.event, ChessGame.site,
-    ChessGame.link, ChessGame.plies, ChessGame.final_position, ChessGame.remark,
+    ChessGame.id,
+    ChessGame.date_utcz,
+    ChessGame.date_ymd,
+    ChessGame.date_my,
+    ChessGame.date_y,
+    ChessGame.date_timezone,
+    ChessGame.color,
+    ChessGame.white,
+    ChessGame.black,
+    ChessGame.opponent,
+    ChessGame.outcome,
+    ChessGame.white_elo,
+    ChessGame.black_elo,
+    ChessGame.result,
+    ChessGame.termination,
+    ChessGame.time_control,
+    ChessGame.eco,
+    ChessGame.opening,
+    ChessGame.event,
+    ChessGame.site,
+    ChessGame.link,
+    ChessGame.plies,
+    ChessGame.final_position,
+    ChessGame.remark,
 )
 
 
 def chess_game_json(game: Any) -> dict[str, Any]:
-    """ A game as the list has it: of a ChessGame, or of a row of CHESS_LISTED (60,000 games are read as rows, not as objects). """
+    """A game as the list has it: of a ChessGame, or of a row of CHESS_LISTED (60,000 games are read as rows, not as objects)."""
     return {
         "id": game.id,
         "name": pgn.name(game.white, game.black, game.opponent),
@@ -755,7 +797,14 @@ def person_json(person: Person) -> dict[str, Any]:
         "surname": person.surname,
         # their name in other languages ("he": "חיים שפירא"), each in its parts; the English one is the name parts above
         "names": [
-            {"language": n.language, "name": n.name, "honorific": n.honorific, "first_name": n.first_name, "middle_name": n.middle_name, "surname": n.surname}
+            {
+                "language": n.language,
+                "name": n.name,
+                "honorific": n.honorific,
+                "first_name": n.first_name,
+                "middle_name": n.middle_name,
+                "surname": n.surname,
+            }
             for n in person.names
         ],
         # their photos, each with its credit: the first is the default, the one their card shows
@@ -765,8 +814,12 @@ def person_json(person: Person) -> dict[str, Any]:
         # each organization they are linked to, once; and the links, each of a kind ("Worked at Schema")
         "organizations": _refs(person.organizations),
         "organization_links": [
-            {"type_id": link.relation_type.id, "type": link.relation_type.name, "organization": {"id": link.organization.id, "name": link.organization.name},
-             "name": f"{link.relation_type.name} {link.organization.name}"}
+            {
+                "type_id": link.relation_type.id,
+                "type": link.relation_type.name,
+                "organization": {"id": link.organization.id, "name": link.organization.name},
+                "name": f"{link.relation_type.name} {link.organization.name}",
+            }
             for link in person.organization_links
         ],
         # how they are related to other people, each read from their side:
@@ -778,7 +831,12 @@ def person_json(person: Person) -> dict[str, Any]:
 
 
 def _relation_json(type_id: int, phrase: str, other: Person) -> dict[str, Any]:
-    return {"type_id": type_id, "type": phrase, "person": {"id": other.id, "name": shown_name(other)}, "name": f"{phrase} {shown_name(other)}"}
+    return {
+        "type_id": type_id,
+        "type": phrase,
+        "person": {"id": other.id, "name": shown_name(other)},
+        "name": f"{phrase} {shown_name(other)}",
+    }
 
 
 def organization_json(organization: Organization) -> dict[str, Any]:
@@ -805,8 +863,12 @@ def organization_json(organization: Organization) -> dict[str, Any]:
         "people": _refs(organization.people),
         # how each is linked to it: "Dana Cohen (Worked at)"
         "person_links": [
-            {"type_id": link.relation_type.id, "type": link.relation_type.name, "person": {"id": link.person.id, "name": shown_name(link.person)},
-             "name": f"{shown_name(link.person)} ({link.relation_type.name})"}
+            {
+                "type_id": link.relation_type.id,
+                "type": link.relation_type.name,
+                "person": {"id": link.person.id, "name": shown_name(link.person)},
+                "name": f"{shown_name(link.person)} ({link.relation_type.name})",
+            }
             for link in sorted(organization.person_links, key=lambda link: (shown_name(link.person), link.relation_type.name))
         ],
     }
@@ -846,7 +908,7 @@ def website_json(website: Website) -> dict[str, Any]:
 
 
 def _period_json(row: Job | Degree) -> dict[str, Any]:
-    """ From when to when, and a sortable key: when it began, or ended when that is all that is known. """
+    """From when to when, and a sortable key: when it began, or ended when that is all that is known."""
     return {"started": row.started, "ended": row.ended, "date_sort": row.started or row.ended}
 
 
@@ -918,7 +980,7 @@ def course_json(course: Course) -> dict[str, Any]:
 
 
 def _company_json(row: Trip | Lecture | Rally) -> dict[str, Any]:
-    """ Who came along, or that the user went alone. """
+    """Who came along, or that the user went alone."""
     return {"alone": row.alone, "with": _names(row.people), "people": _refs(row.people)}
 
 
@@ -974,8 +1036,15 @@ def _newest_first(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 @bp.route("/api/concert-visits", methods=["GET"])
 @auth.login_required
 def api_concerts() -> flask.Response:
-    query = select(Concert).where(Concert.owner_id == flask.g.user.id).options(
-        selectinload(Concert.people), selectinload(Concert.performers), selectinload(Concert.place).selectinload(Place.city).selectinload(City.country), selectinload(Concert.groups),
+    query = (
+        select(Concert)
+        .where(Concert.owner_id == flask.g.user.id)
+        .options(
+            selectinload(Concert.people),
+            selectinload(Concert.performers),
+            selectinload(Concert.place).selectinload(Place.city).selectinload(City.country),
+            selectinload(Concert.groups),
+        )
     )
     concerts = flask.g.db.execute(query).scalars().all()
     return flask.jsonify(_newest_first([concert_json(c) for c in concerts]))
@@ -984,7 +1053,11 @@ def api_concerts() -> flask.Response:
 @bp.route("/api/audio-courses", methods=["GET"])
 @auth.login_required
 def api_audio_courses() -> flask.Response:
-    query = select(AudioCourse).where(AudioCourse.owner_id == flask.g.user.id).options(selectinload(AudioCourse.lecturers), selectinload(AudioCourse.device))
+    query = (
+        select(AudioCourse)
+        .where(AudioCourse.owner_id == flask.g.user.id)
+        .options(selectinload(AudioCourse.lecturers), selectinload(AudioCourse.device))
+    )
     courses = flask.g.db.execute(query).scalars().all()
     # finished ones newest first; those in progress (no date yet) after them
     return flask.jsonify(_newest_first([audio_course_json(c) for c in courses]))
@@ -993,7 +1066,7 @@ def api_audio_courses() -> flask.Response:
 @bp.route("/api/audio-books", methods=["GET"])
 @auth.login_required
 def api_audio_books() -> flask.Response:
-    """ Every audio book (shared), by title. """
+    """Every audio book (shared), by title."""
     query = select(AudioBook).options(selectinload(AudioBook.versions)).order_by(AudioBook.name, AudioBook.id)
     return flask.jsonify([audio_book_json(b) for b in flask.g.db.scalars(query)])
 
@@ -1001,9 +1074,17 @@ def api_audio_books() -> flask.Response:
 @bp.route("/api/audio-book-versions", methods=["GET"])
 @auth.login_required
 def api_audio_book_versions() -> flask.Response:
-    """ Every version of every audio book (shared), by the book's title, each saying whether the user heard it. """
-    mine = {listen.version_id: listen for listen in flask.g.db.scalars(select(AudioBookListen).where(AudioBookListen.owner_id == flask.g.user.id))}
-    query = select(AudioBookVersion).join(AudioBook).options(selectinload(AudioBookVersion.book)).order_by(AudioBook.name, AudioBookVersion.id)
+    """Every version of every audio book (shared), by the book's title, each saying whether the user heard it."""
+    mine = {
+        listen.version_id: listen
+        for listen in flask.g.db.scalars(select(AudioBookListen).where(AudioBookListen.owner_id == flask.g.user.id))
+    }
+    query = (
+        select(AudioBookVersion)
+        .join(AudioBook)
+        .options(selectinload(AudioBookVersion.book))
+        .order_by(AudioBook.name, AudioBookVersion.id)
+    )
     return flask.jsonify([audio_book_version_json(v, mine.get(v.id)) for v in flask.g.db.scalars(query)])
 
 
@@ -1018,8 +1099,12 @@ def api_audio_books_heard() -> flask.Response:
     heard again.
     """
     heard_of = select(AudioBookVersion.book_id).join(AudioBookListen).where(AudioBookListen.owner_id == flask.g.user.id)
-    query = select(AudioBookHeard).where(AudioBookHeard.owner_id == flask.g.user.id, AudioBookHeard.book_id.in_(heard_of)).options(
-        selectinload(AudioBookHeard.book).selectinload(AudioBook.versions).selectinload(AudioBookVersion.listens),
+    query = (
+        select(AudioBookHeard)
+        .where(AudioBookHeard.owner_id == flask.g.user.id, AudioBookHeard.book_id.in_(heard_of))
+        .options(
+            selectinload(AudioBookHeard.book).selectinload(AudioBook.versions).selectinload(AudioBookVersion.listens),
+        )
     )
     # the latest finished, or come into the library, first
     return flask.jsonify(_newest_first([audio_book_heard_json(row) for row in flask.g.db.scalars(query)]))
@@ -1028,8 +1113,13 @@ def api_audio_books_heard() -> flask.Response:
 @bp.route("/api/audio-book-listens", methods=["GET"])
 @auth.login_required
 def api_audio_book_listens() -> flask.Response:
-    query = select(AudioBookListen).where(AudioBookListen.owner_id == flask.g.user.id).options(
-        selectinload(AudioBookListen.version).selectinload(AudioBookVersion.book), selectinload(AudioBookListen.device),
+    query = (
+        select(AudioBookListen)
+        .where(AudioBookListen.owner_id == flask.g.user.id)
+        .options(
+            selectinload(AudioBookListen.version).selectinload(AudioBookVersion.book),
+            selectinload(AudioBookListen.device),
+        )
     )
     # the latest finished, or come into the library, first
     return flask.jsonify(_newest_first([audio_book_listen_json(listen) for listen in flask.g.db.scalars(query)]))
@@ -1038,7 +1128,7 @@ def api_audio_book_listens() -> flask.Response:
 @bp.route("/api/podcasts", methods=["GET"])
 @auth.login_required
 def api_podcasts() -> flask.Response:
-    """ Every podcast (shared), by name. """
+    """Every podcast (shared), by name."""
     query = select(Podcast).options(selectinload(Podcast.episodes)).order_by(Podcast.name)
     return flask.jsonify([podcast_json(p) for p in flask.g.db.scalars(query)])
 
@@ -1046,9 +1136,16 @@ def api_podcasts() -> flask.Response:
 @bp.route("/api/podcast-episodes", methods=["GET"])
 @auth.login_required
 def api_podcast_episodes() -> flask.Response:
-    """ Every episode of every podcast (shared), the latest published first, each saying whether the user heard it. """
-    mine = {heard.episode_id: heard for heard in flask.g.db.scalars(select(EpisodeHeard).where(EpisodeHeard.owner_id == flask.g.user.id))}
-    query = select(PodcastEpisode).options(selectinload(PodcastEpisode.podcast)).order_by(PodcastEpisode.published_utcz.desc(), PodcastEpisode.id.desc())
+    """Every episode of every podcast (shared), the latest published first, each saying whether the user heard it."""
+    mine = {
+        heard.episode_id: heard
+        for heard in flask.g.db.scalars(select(EpisodeHeard).where(EpisodeHeard.owner_id == flask.g.user.id))
+    }
+    query = (
+        select(PodcastEpisode)
+        .options(selectinload(PodcastEpisode.podcast))
+        .order_by(PodcastEpisode.published_utcz.desc(), PodcastEpisode.id.desc())
+    )
     return flask.jsonify([podcast_episode_json(e, mine.get(e.id)) for e in flask.g.db.scalars(query)])
 
 
@@ -1063,8 +1160,15 @@ def api_podcasts_heard() -> flask.Response:
     heard again.
     """
     heard_of = select(PodcastEpisode.podcast_id).join(EpisodeHeard).where(EpisodeHeard.owner_id == flask.g.user.id)
-    query = select(PodcastHeard).where(PodcastHeard.owner_id == flask.g.user.id, PodcastHeard.podcast_id.in_(heard_of)).options(
-        selectinload(PodcastHeard.podcast).selectinload(Podcast.episodes).selectinload(PodcastEpisode.heard).selectinload(EpisodeHeard.episode),
+    query = (
+        select(PodcastHeard)
+        .where(PodcastHeard.owner_id == flask.g.user.id, PodcastHeard.podcast_id.in_(heard_of))
+        .options(
+            selectinload(PodcastHeard.podcast)
+            .selectinload(Podcast.episodes)
+            .selectinload(PodcastEpisode.heard)
+            .selectinload(EpisodeHeard.episode),
+        )
     )
     # the one heard last first
     return flask.jsonify(_newest_first([podcast_heard_json(p) for p in flask.g.db.scalars(query)]))
@@ -1073,8 +1177,13 @@ def api_podcasts_heard() -> flask.Response:
 @bp.route("/api/episodes-heard", methods=["GET"])
 @auth.login_required
 def api_episodes_heard() -> flask.Response:
-    query = select(EpisodeHeard).where(EpisodeHeard.owner_id == flask.g.user.id).options(
-        selectinload(EpisodeHeard.episode).selectinload(PodcastEpisode.podcast), selectinload(EpisodeHeard.device),
+    query = (
+        select(EpisodeHeard)
+        .where(EpisodeHeard.owner_id == flask.g.user.id)
+        .options(
+            selectinload(EpisodeHeard.episode).selectinload(PodcastEpisode.podcast),
+            selectinload(EpisodeHeard.device),
+        )
     )
     # the latest heard first; of those heard the same day, the latest published first
     episodes = [episode_heard_json(e) for e in flask.g.db.scalars(query)]
@@ -1082,7 +1191,7 @@ def api_episodes_heard() -> flask.Response:
 
 
 def _films(kind: str) -> flask.Response:
-    """ Every film of kind (shared), by title, each with the user's watches of it. """
+    """Every film of kind (shared), by title, each with the user's watches of it."""
     mine: dict[int, list[FilmWatch]] = {}
     for watch in flask.g.db.scalars(select(FilmWatch).where(FilmWatch.owner_id == flask.g.user.id)):
         mine.setdefault(watch.film_id, []).append(watch)
@@ -1091,9 +1200,17 @@ def _films(kind: str) -> flask.Response:
 
 
 def _film_watches(kind: str) -> flask.Response:
-    """ The user's watches of the films of kind, the latest watched first; those still to see (no date) after them. """
-    query = select(FilmWatch).join(Film).where(FilmWatch.owner_id == flask.g.user.id, Film.kind == kind).options(
-        selectinload(FilmWatch.film), selectinload(FilmWatch.device), selectinload(FilmWatch.people), selectinload(FilmWatch.recommended_by),
+    """The user's watches of the films of kind, the latest watched first; those still to see (no date) after them."""
+    query = (
+        select(FilmWatch)
+        .join(Film)
+        .where(FilmWatch.owner_id == flask.g.user.id, Film.kind == kind)
+        .options(
+            selectinload(FilmWatch.film),
+            selectinload(FilmWatch.device),
+            selectinload(FilmWatch.people),
+            selectinload(FilmWatch.recommended_by),
+        )
     )
     return flask.jsonify(_newest_first([film_watch_json(w) for w in flask.g.db.scalars(query)]))
 
@@ -1157,12 +1274,14 @@ def api_chess_game(row_id: int) -> flask.Response:
     """
     game = owned(ChessGame, row_id)
     moves = pgn.parse(game.pgn).moves if game.pgn else []
-    return flask.jsonify({
-        **chess_game_json(game),
-        "pgn": game.pgn,
-        "moves": [move.san for move in moves],
-        "clocks": [move.clock for move in moves] if any(move.clock for move in moves) else [],
-    })
+    return flask.jsonify(
+        {
+            **chess_game_json(game),
+            "pgn": game.pgn,
+            "moves": [move.san for move in moves],
+            "clocks": [move.clock for move in moves] if any(move.clock for move in moves) else [],
+        }
+    )
 
 
 def _museum_visit_type() -> VisitType:
@@ -1173,9 +1292,11 @@ def _museum_visit_type() -> VisitType:
 
 
 def _museum_visits(place_id: int | None = None) -> dict[Place, list[Visit]]:
-    """ The signed-in user's museum visits, by the museum (a place) each was to. """
+    """The signed-in user's museum visits, by the museum (a place) each was to."""
     query = (
-        select(Visit).join(VisitType).where(Visit.owner_id == flask.g.user.id, VisitType.name == MUSEUM_VISIT, Visit.place_id.is_not(None))
+        select(Visit)
+        .join(VisitType)
+        .where(Visit.owner_id == flask.g.user.id, VisitType.name == MUSEUM_VISIT, Visit.place_id.is_not(None))
         .options(selectinload(Visit.people), selectinload(Visit.place).selectinload(Place.city).selectinload(City.country))
         .order_by(Visit.id)
     )
@@ -1191,17 +1312,21 @@ def _museum_visits(place_id: int | None = None) -> dict[Place, list[Visit]]:
 @bp.route("/api/museum-visits", methods=["GET"])
 @auth.login_required
 def api_museums() -> flask.Response:
-    """ The museums the user visited (shared places), each with their visits to it. """
+    """The museums the user visited (shared places), each with their visits to it."""
     return flask.jsonify(_newest_first([museum_json(place, visits) for place, visits in _museum_visits().items()]))
 
 
 def _museum(body: dict[str, Any] | None, place_id: int | None = None) -> Place:
-    """ The museum a request is about: the place of place_id (a route's) or body's place_id, which must be a museum. """
+    """The museum a request is about: the place of place_id (a route's) or body's place_id, which must be a museum."""
     place = flask.g.db.get(Place, place_id) if place_id is not None else owned_ref(body or {}, "place_id", Place, "place")
     if place is None:
-        raise ApiError(404 if place_id is not None else 400, "no such museum" if place_id is not None else "place_id: choose the museum")
+        raise ApiError(
+            404 if place_id is not None else 400, "no such museum" if place_id is not None else "place_id: choose the museum"
+        )
     if not any(kind.name == MUSEUM_KIND for kind in place.kinds):
-        raise ApiError(400, f"{place.name} is not a museum (a place of the kind {MUSEUM_KIND}): an admin can say it is, on the Places page")
+        raise ApiError(
+            400, f"{place.name} is not a museum (a place of the kind {MUSEUM_KIND}): an admin can say it is, on the Places page"
+        )
     return place
 
 
@@ -1234,7 +1359,7 @@ def _apply_museum_visits(place: Place, had: list[Visit], body: dict[str, Any]) -
 @bp.route("/api/museum-visits", methods=["POST"])
 @auth.login_required
 def api_museum_add() -> tuple[flask.Response, int]:
-    """ The user's visits to a museum they have none of yet: {"place_id": ..., "visits": [...]}. """
+    """The user's visits to a museum they have none of yet: {"place_id": ..., "visits": [...]}."""
     body = json_body()
     place = _museum(body)
     if _museum_visits(place.id):
@@ -1247,7 +1372,7 @@ def api_museum_add() -> tuple[flask.Response, int]:
 @bp.route("/api/museum-visits/<int:place_id>", methods=["PUT"])
 @auth.login_required
 def api_museum_update(place_id: int) -> flask.Response:
-    """ All the user's visits to the museum place_id: {"visits": [...]}. The museum itself is shared: an admin changes it on the Places page. """
+    """All the user's visits to the museum place_id: {"visits": [...]}. The museum itself is shared: an admin changes it on the Places page."""
     place = _museum(None, place_id)
     visits = _apply_museum_visits(place, _museum_visits(place.id).get(place, []), json_body())
     flask.g.db.commit()
@@ -1257,7 +1382,7 @@ def api_museum_update(place_id: int) -> flask.Response:
 @bp.route("/api/museum-visits/<int:place_id>", methods=["DELETE"])
 @auth.login_required
 def api_museum_delete(place_id: int) -> flask.Response:
-    """ The user's visits to the museum place_id; the museum stays, everyone's. """
+    """The user's visits to the museum place_id; the museum stays, everyone's."""
     for visit in _museum_visits(place_id).get(flask.g.db.get(Place, place_id), []):
         flask.g.db.delete(visit)
     flask.g.db.commit()
@@ -1273,9 +1398,14 @@ def api_person_connections(person_id: int) -> flask.Response:
     """
     person = owned(Person, person_id)
     shown = flask.g.get("view_datasets")
-    return flask.jsonify(connections.connections(
-        flask.g.db, person, lambda view: shown is None or view in shown, lambda row: date_json(row) if hasattr(row, "date_utcz") else {},
-    ))
+    return flask.jsonify(
+        connections.connections(
+            flask.g.db,
+            person,
+            lambda view: shown is None or view in shown,
+            lambda row: date_json(row) if hasattr(row, "date_utcz") else {},
+        )
+    )
 
 
 @bp.route("/api/people", methods=["GET"])
@@ -1285,11 +1415,15 @@ def api_people() -> flask.Response:
         select(Person)
         .where(Person.owner_id == flask.g.user.id)
         .options(
-            selectinload(Person.organizations), selectinload(Person.types), selectinload(Person.names),
+            selectinload(Person.organizations),
+            selectinload(Person.types),
+            selectinload(Person.names),
             selectinload(Person.organization_links).selectinload(PersonOrganization.relation_type),
             selectinload(Person.organization_links).selectinload(PersonOrganization.organization),
-            selectinload(Person.relations).selectinload(PersonRelation.relation_type), selectinload(Person.relations).selectinload(PersonRelation.other),
-            selectinload(Person.related).selectinload(PersonRelation.relation_type), selectinload(Person.related).selectinload(PersonRelation.person),
+            selectinload(Person.relations).selectinload(PersonRelation.relation_type),
+            selectinload(Person.relations).selectinload(PersonRelation.other),
+            selectinload(Person.related).selectinload(PersonRelation.relation_type),
+            selectinload(Person.related).selectinload(PersonRelation.person),
         )
         .order_by(Person.first_name, Person.surname, Person.id)
     )
@@ -1304,7 +1438,10 @@ def api_organizations() -> flask.Response:
         select(Organization)
         .where(Organization.owner_id == flask.g.user.id)
         .options(
-            selectinload(Organization.people), selectinload(Organization.types), selectinload(Organization.relations), selectinload(Organization.city).selectinload(City.country),
+            selectinload(Organization.people),
+            selectinload(Organization.types),
+            selectinload(Organization.relations),
+            selectinload(Organization.city).selectinload(City.country),
             selectinload(Organization.headquarters).selectinload(City.country),
             selectinload(Organization.person_links).selectinload(PersonOrganization.relation_type),
             selectinload(Organization.person_links).selectinload(PersonOrganization.person),
@@ -1318,7 +1455,9 @@ def api_organizations() -> flask.Response:
 @bp.route("/api/certifications", methods=["GET"])
 @auth.login_required
 def api_certifications() -> flask.Response:
-    query = select(Certification).where(Certification.owner_id == flask.g.user.id).options(selectinload(Certification.organization))
+    query = (
+        select(Certification).where(Certification.owner_id == flask.g.user.id).options(selectinload(Certification.organization))
+    )
     # the latest given first; those of no known date after them
     return flask.jsonify(_newest_first([certification_json(c) for c in flask.g.db.scalars(query)]))
 
@@ -1336,7 +1475,9 @@ def api_loans() -> flask.Response:
 def api_websites() -> flask.Response:
     query = select(Website).where(Website.owner_id == flask.g.user.id)
     # by name, whatever its case
-    return flask.jsonify(sorted((website_json(w) for w in flask.g.db.scalars(query)), key=lambda w: (w["name"].casefold(), w["url"])))
+    return flask.jsonify(
+        sorted((website_json(w) for w in flask.g.db.scalars(query)), key=lambda w: (w["name"].casefold(), w["url"]))
+    )
 
 
 @bp.route("/api/jobs", methods=["GET"])
@@ -1358,9 +1499,15 @@ def api_degrees() -> flask.Response:
 @bp.route("/api/spoken-languages", methods=["GET"])
 @auth.login_required
 def api_spoken_languages() -> flask.Response:
-    query = select(SpokenLanguage).where(SpokenLanguage.owner_id == flask.g.user.id).options(selectinload(SpokenLanguage.language_row))
+    query = (
+        select(SpokenLanguage)
+        .where(SpokenLanguage.owner_id == flask.g.user.id)
+        .options(selectinload(SpokenLanguage.language_row))
+    )
     # the best spoken first, then by name
-    return flask.jsonify(sorted((spoken_language_json(s) for s in flask.g.db.scalars(query)), key=lambda s: (-s["level_sort"], s["name"])))
+    return flask.jsonify(
+        sorted((spoken_language_json(s) for s in flask.g.db.scalars(query)), key=lambda s: (-s["level_sort"], s["name"]))
+    )
 
 
 @bp.route("/api/skills", methods=["GET"])
@@ -1368,14 +1515,22 @@ def api_spoken_languages() -> flask.Response:
 def api_skills() -> flask.Response:
     query = select(Skill).where(Skill.owner_id == flask.g.user.id)
     # by area, then by name, whatever their case
-    return flask.jsonify(sorted((skill_json(s) for s in flask.g.db.scalars(query)), key=lambda s: (s["area"].casefold(), s["name"].casefold())))
+    return flask.jsonify(
+        sorted((skill_json(s) for s in flask.g.db.scalars(query)), key=lambda s: (s["area"].casefold(), s["name"].casefold()))
+    )
 
 
 @bp.route("/api/courses", methods=["GET"])
 @auth.login_required
 def api_courses() -> flask.Response:
-    query = select(Course).where(Course.owner_id == flask.g.user.id).options(
-        selectinload(Course.provider), selectinload(Course.school), selectinload(Course.lecturers),
+    query = (
+        select(Course)
+        .where(Course.owner_id == flask.g.user.id)
+        .options(
+            selectinload(Course.provider),
+            selectinload(Course.school),
+            selectinload(Course.lecturers),
+        )
     )
     # the latest finished first; those of no known date after them
     return flask.jsonify(_newest_first([course_json(c) for c in flask.g.db.scalars(query)]))
@@ -1392,8 +1547,14 @@ def api_trips() -> flask.Response:
 @bp.route("/api/lectures", methods=["GET"])
 @auth.login_required
 def api_lectures() -> flask.Response:
-    query = select(Lecture).where(Lecture.owner_id == flask.g.user.id).options(
-        selectinload(Lecture.country), selectinload(Lecture.lecturers), selectinload(Lecture.people),
+    query = (
+        select(Lecture)
+        .where(Lecture.owner_id == flask.g.user.id)
+        .options(
+            selectinload(Lecture.country),
+            selectinload(Lecture.lecturers),
+            selectinload(Lecture.people),
+        )
     )
     return flask.jsonify(_newest_first([lecture_json(lecture) for lecture in flask.g.db.scalars(query)]))
 
@@ -1401,16 +1562,25 @@ def api_lectures() -> flask.Response:
 @bp.route("/api/rallies", methods=["GET"])
 @auth.login_required
 def api_rallies() -> flask.Response:
-    query = select(Rally).where(Rally.owner_id == flask.g.user.id).options(selectinload(Rally.country), selectinload(Rally.people))
+    query = (
+        select(Rally).where(Rally.owner_id == flask.g.user.id).options(selectinload(Rally.country), selectinload(Rally.people))
+    )
     return flask.jsonify(_newest_first([rally_json(r) for r in flask.g.db.scalars(query)]))
 
 
 @bp.route("/api/places", methods=["GET"])
 @auth.login_required
 def api_places() -> flask.Response:
-    query = select(Place).options(
-        selectinload(Place.concerts), selectinload(Place.visits), selectinload(Place.kinds), selectinload(Place.city).selectinload(City.country),
-    ).order_by(Place.name, Place.id)
+    query = (
+        select(Place)
+        .options(
+            selectinload(Place.concerts),
+            selectinload(Place.visits),
+            selectinload(Place.kinds),
+            selectinload(Place.city).selectinload(City.country),
+        )
+        .order_by(Place.name, Place.id)
+    )
     places = flask.g.db.execute(query).scalars().all()
     return flask.jsonify([place_json(p) for p in places])
 
@@ -1418,7 +1588,12 @@ def api_places() -> flask.Response:
 @bp.route("/api/groups", methods=["GET"])
 @auth.login_required
 def api_groups() -> flask.Response:
-    query = select(Group).where(Group.owner_id == flask.g.user.id).options(selectinload(Group.members), selectinload(Group.concerts)).order_by(Group.name)
+    query = (
+        select(Group)
+        .where(Group.owner_id == flask.g.user.id)
+        .options(selectinload(Group.members), selectinload(Group.concerts))
+        .order_by(Group.name)
+    )
     groups = flask.g.db.execute(query).scalars().all()
     return flask.jsonify([group_json(g) for g in groups])
 
@@ -1429,8 +1604,12 @@ def api_cities() -> flask.Response:
     query = (
         select(City)
         .options(
-            selectinload(City.places).selectinload(Place.kinds), selectinload(City.organizations), selectinload(City.headquarters_of), selectinload(City.country),
-            selectinload(City.region_row), selectinload(City.more_photos),
+            selectinload(City.places).selectinload(Place.kinds),
+            selectinload(City.organizations),
+            selectinload(City.headquarters_of),
+            selectinload(City.country),
+            selectinload(City.region_row),
+            selectinload(City.more_photos),
         )
         .order_by(City.name, City.id)
     )
@@ -1453,18 +1632,24 @@ def _listed(listed: list[dict[str, Any]]) -> flask.Response:
 @bp.route("/api/regions", methods=["GET"])
 @auth.login_required
 def api_regions() -> flask.Response:
-    """ The regions the cities say, each with its country and its cities: what the city form offers. """
+    """The regions the cities say, each with its country and its cities: what the city form offers."""
     query = select(Region).options(selectinload(Region.cities), selectinload(Region.country)).order_by(Region.name, Region.id)
-    return flask.jsonify([
-        {"id": region.id, "name": region.name, "country": country_ref(region.country), "cities": _refs(region.cities)}
-        for region in flask.g.db.execute(query).scalars().all()
-    ])
+    return flask.jsonify(
+        [
+            {"id": region.id, "name": region.name, "country": country_ref(region.country), "cities": _refs(region.cities)}
+            for region in flask.g.db.execute(query).scalars().all()
+        ]
+    )
 
 
 @bp.route("/api/countries", methods=["GET"])
 @auth.login_required
 def api_countries() -> flask.Response:
-    query = select(Country).options(selectinload(Country.cities), selectinload(Country.currencies), selectinload(Country.languages)).order_by(Country.name)
+    query = (
+        select(Country)
+        .options(selectinload(Country.cities), selectinload(Country.currencies), selectinload(Country.languages))
+        .order_by(Country.name)
+    )
     return flask.jsonify([country_json(c) for c in flask.g.db.execute(query).scalars().all()])
 
 
@@ -1475,13 +1660,25 @@ def api_currencies() -> flask.Response:
     return flask.jsonify([currency_json(c) for c in flask.g.db.execute(query).scalars().all()])
 
 
-
-
 # ─── adding ──────────────────────────────────────────────────────────────────
 
 
-
-def _apply_dates(row: Concert | Visit | AudioCourse | AudioBookListen | EpisodeHeard | FilmWatch | YouTubeVideo | Certification | Course | Loan | Trip | Lecture | Rally, body: dict[str, Any]) -> None:
+def _apply_dates(
+    row: Concert
+    | Visit
+    | AudioCourse
+    | AudioBookListen
+    | EpisodeHeard
+    | FilmWatch
+    | YouTubeVideo
+    | Certification
+    | Course
+    | Loan
+    | Trip
+    | Lecture
+    | Rally,
+    body: dict[str, Any],
+) -> None:
     """
     The date as typed: YYYY, YYYY-MM or YYYY-MM-DD, stored at that precision,
     or nothing. date_timezone is where it happened (an IANA name). A date
@@ -1514,20 +1711,8 @@ def _apply_dates(row: Concert | Visit | AudioCourse | AudioBookListen | EpisodeH
     row.date_utcz, row.date_ymd, row.date_my, row.date_y = utcz, ymd, my, y
 
 
-
-
 def _owned_people(body: dict[str, Any]) -> list[Person]:
     return owned_list(body, "people", Person)
-
-
-
-
-
-
-
-
-
-
 
 
 def _apply_concert(concert: Concert, body: dict[str, Any]) -> None:
@@ -1550,12 +1735,6 @@ def _apply_concert(concert: Concert, body: dict[str, Any]) -> None:
     _apply_dates(concert, body)
 
 
-
-
-
-
-
-
 def _apply_country(country: Country, body: dict[str, Any]) -> None:
     name = text(body, "name", required=True)
     clash = flask.g.db.execute(select(Country.id).where(Country.name == name, Country.id != country.id)).first()
@@ -1564,7 +1743,10 @@ def _apply_country(country: Country, body: dict[str, Any]) -> None:
     code = text(body, "code").upper() or None
     if code is not None and not re.fullmatch(r"[A-Z]{2}", code):
         raise ApiError(400, "code: a country's code is its two letters, as ISO 3166 names it (IL, US, FR)")
-    if code is not None and flask.g.db.execute(select(Country.id).where(Country.code == code, Country.id != country.id)).first() is not None:
+    if (
+        code is not None
+        and flask.g.db.execute(select(Country.id).where(Country.code == code, Country.id != country.id)).first() is not None
+    ):
         raise ApiError(409, f"code: {code} is another country's")
     code3 = text(body, "code3").upper()
     if code3 and not re.fullmatch(r"[A-Z]{3}", code3):
@@ -1576,10 +1758,6 @@ def _apply_country(country: Country, body: dict[str, Any]) -> None:
     apply_picture(country, body)
 
 
-
-
-
-
 def _apply_city(city: City, body: dict[str, Any]) -> None:
     name = text(body, "name", required=True)
     country = owned_ref(body, "country_id", Country, "country")
@@ -1589,7 +1767,8 @@ def _apply_city(city: City, body: dict[str, Any]) -> None:
         select(City.id).where(
             City.name == name,
             City.region_id == region.id if region is not None and region.id is not None else City.region_id.is_(None),
-            City.country_id == country.id if country else City.country_id.is_(None), City.id != city.id,
+            City.country_id == country.id if country else City.country_id.is_(None),
+            City.id != city.id,
         )
     ).first()
     # (a region made just now has no city in it yet)
@@ -1613,7 +1792,9 @@ def _apply_place(place: Place, body: dict[str, Any]) -> None:
     city = owned_ref(body, "city_id", City, "city")
     clash = flask.g.db.execute(
         select(Place.id).where(
-            Place.name == name, Place.city_id == city.id if city else Place.city_id.is_(None), Place.id != place.id,
+            Place.name == name,
+            Place.city_id == city.id if city else Place.city_id.is_(None),
+            Place.id != place.id,
         )
     ).first()
     if clash is not None:
@@ -1629,7 +1810,9 @@ def _apply_place(place: Place, body: dict[str, Any]) -> None:
 
 def _apply_group(group: Group, body: dict[str, Any]) -> None:
     name = text(body, "name", required=True)
-    clash = flask.g.db.execute(select(Group.id).where(Group.owner_id == flask.g.user.id, Group.name == name, Group.id != group.id)).first()
+    clash = flask.g.db.execute(
+        select(Group.id).where(Group.owner_id == flask.g.user.id, Group.name == name, Group.id != group.id)
+    ).first()
     if clash is not None:
         raise ApiError(409, f"{name} is already in Groups")
     # looked up before anything is set on a new group, which is not in the session yet
@@ -1687,7 +1870,7 @@ def evidence_kind_json(kind: EvidenceKind) -> dict[str, Any]:
 
 
 def _once(model: type[Any], column: Any, value: str, row: Any, what: str) -> str:
-    """ A value that is in a shared list once (its name, its slug): refused when another row has it. """
+    """A value that is in a shared list once (its name, its slug): refused when another row has it."""
     if flask.g.db.execute(select(model.id).where(column == value, model.id != row.id)).first() is not None:
         raise ApiError(409, f"{value} is already in {what}")
     return value
@@ -1712,17 +1895,19 @@ def _apply_evidence_kind(kind: EvidenceKind, body: dict[str, Any]) -> None:
 
 
 def _apply_named(model: type[PlaceKind | VisitType], what: str) -> Callable[[Any, dict[str, Any]], None]:
-    """ How a body is applied to a shared list of names (place kinds, visit types): a name once in it. """
+    """How a body is applied to a shared list of names (place kinds, visit types): a name once in it."""
+
     def apply(row: Any, body: dict[str, Any]) -> None:
         name = text(body, "name", required=True)
         if flask.g.db.execute(select(model.id).where(model.name == name, model.id != row.id)).first() is not None:
             raise ApiError(409, f"{name} is already in {what}")
         row.name = name
+
     return apply
 
 
 def _stamp(body: dict[str, Any], key: str, current: dt.datetime | None) -> dt.datetime | None:
-    """ A moment as YYYY-MM-DD or a full UTC timestamp; sent back as shown, it is kept as it was. """
+    """A moment as YYYY-MM-DD or a full UTC timestamp; sent back as shown, it is kept as it was."""
     value = text(body, key)
     if not value:
         return None
@@ -1758,9 +1943,13 @@ def _apply_audio_course(course: AudioCourse, body: dict[str, Any]) -> None:
 
 def _apply_certification(certification: Certification, body: dict[str, Any]) -> None:
     name = text(body, "name", required=True)
-    clash = flask.g.db.execute(select(Certification.id).where(
-        Certification.owner_id == flask.g.user.id, Certification.name == name, Certification.id != certification.id,
-    )).first()
+    clash = flask.g.db.execute(
+        select(Certification.id).where(
+            Certification.owner_id == flask.g.user.id,
+            Certification.name == name,
+            Certification.id != certification.id,
+        )
+    ).first()
     if clash is not None:
         raise ApiError(409, f"{name} is already in Certifications")
     kind = text(body, "kind")
@@ -1785,7 +1974,9 @@ def _apply_website(website: Website, body: dict[str, Any]) -> None:
     url = text(body, "url", required=True)
     if not re.match(r"https?://[^\s/]+", url):
         raise ApiError(400, "url: a website's address, starting with http:// or https://")
-    clash = flask.g.db.execute(select(Website.id).where(Website.owner_id == flask.g.user.id, Website.url == url, Website.id != website.id)).first()
+    clash = flask.g.db.execute(
+        select(Website.id).where(Website.owner_id == flask.g.user.id, Website.url == url, Website.id != website.id)
+    ).first()
     if clash is not None:
         raise ApiError(409, f"{url} is already in Websites")
     website.name = text(body, "name", required=True)
@@ -1795,7 +1986,7 @@ def _apply_website(website: Website, body: dict[str, Any]) -> None:
 
 
 def _apply_period(row: Job | Degree, body: dict[str, Any]) -> None:
-    """ From when to when, each as typed: YYYY, YYYY-MM or YYYY-MM-DD, or nothing; it cannot end before it began. """
+    """From when to when, each as typed: YYYY, YYYY-MM or YYYY-MM-DD, or nothing; it cannot end before it began."""
     started, ended = text(body, "started"), text(body, "ended")
     for key, value in (("started", started), ("ended", ended)):
         if value and not is_point(value):
@@ -1836,9 +2027,13 @@ def _apply_spoken_language(spoken: SpokenLanguage, body: dict[str, Any]) -> None
     code = text(body, "language", required=True)
     if code not in languages.known(flask.g.db):
         raise ApiError(400, f"language: no language {code!r} (the Languages page lists them)")
-    clash = flask.g.db.execute(select(SpokenLanguage.id).where(
-        SpokenLanguage.owner_id == flask.g.user.id, SpokenLanguage.language == code, SpokenLanguage.id != spoken.id,
-    )).first()
+    clash = flask.g.db.execute(
+        select(SpokenLanguage.id).where(
+            SpokenLanguage.owner_id == flask.g.user.id,
+            SpokenLanguage.language == code,
+            SpokenLanguage.id != spoken.id,
+        )
+    ).first()
     if clash is not None:
         raise ApiError(409, f"{languages.known(flask.g.db)[code].name} is already in Spoken languages")
     level = text(body, "level")
@@ -1851,7 +2046,9 @@ def _apply_spoken_language(spoken: SpokenLanguage, body: dict[str, Any]) -> None
 
 def _apply_skill(skill: Skill, body: dict[str, Any]) -> None:
     name = text(body, "name", required=True)
-    clash = flask.g.db.execute(select(Skill.id).where(Skill.owner_id == flask.g.user.id, Skill.name == name, Skill.id != skill.id)).first()
+    clash = flask.g.db.execute(
+        select(Skill.id).where(Skill.owner_id == flask.g.user.id, Skill.name == name, Skill.id != skill.id)
+    ).first()
     if clash is not None:
         raise ApiError(409, f"{name} is already in Skills")
     skill.name = name
@@ -1861,7 +2058,9 @@ def _apply_skill(skill: Skill, body: dict[str, Any]) -> None:
 
 def _apply_course(course: Course, body: dict[str, Any]) -> None:
     name = text(body, "name", required=True)
-    clash = flask.g.db.execute(select(Course.id).where(Course.owner_id == flask.g.user.id, Course.name == name, Course.id != course.id)).first()
+    clash = flask.g.db.execute(
+        select(Course.id).where(Course.owner_id == flask.g.user.id, Course.name == name, Course.id != course.id)
+    ).first()
     if clash is not None:
         raise ApiError(409, f"{name} is already in Courses")
     course.name = name
@@ -1913,7 +2112,7 @@ def _apply_rally(rally: Rally, body: dict[str, Any]) -> None:
 
 
 def _opt_number(body: dict[str, Any], key: str, low: float, high: float) -> float | None:
-    """ A number from low to high, or None when empty. """
+    """A number from low to high, or None when empty."""
     value = body.get(key)
     if value in (None, ""):
         return None
@@ -1928,11 +2127,18 @@ def _opt_number(body: dict[str, Any], key: str, low: float, high: float) -> floa
 
 def _apply_audio_book(book: AudioBook, body: dict[str, Any]) -> None:
     name, subtitle, authors = text(body, "name", required=True), text(body, "subtitle"), text(body, "authors")
-    clash = flask.g.db.execute(select(AudioBook.id).where(
-        AudioBook.name == name, AudioBook.subtitle == subtitle, AudioBook.authors == authors, AudioBook.id != book.id,
-    )).first()
+    clash = flask.g.db.execute(
+        select(AudioBook.id).where(
+            AudioBook.name == name,
+            AudioBook.subtitle == subtitle,
+            AudioBook.authors == authors,
+            AudioBook.id != book.id,
+        )
+    ).first()
     if clash is not None:
-        raise ApiError(409, f"{name}{f': {subtitle}' if subtitle else ''}{f' by {authors}' if authors else ''} is already in Audio books")
+        raise ApiError(
+            409, f"{name}{f': {subtitle}' if subtitle else ''}{f' by {authors}' if authors else ''} is already in Audio books"
+        )
     book.name = name
     book.subtitle = subtitle
     book.authors = authors
@@ -1956,7 +2162,9 @@ def _apply_audio_book_version(version: AudioBookVersion, body: dict[str, Any]) -
     if asin and kind != "audible":
         raise ApiError(400, "asin: only an Audible version has an ASIN")
     if asin:
-        clash = flask.g.db.execute(select(AudioBookVersion.id).where(AudioBookVersion.asin == asin, AudioBookVersion.id != version.id)).first()
+        clash = flask.g.db.execute(
+            select(AudioBookVersion.id).where(AudioBookVersion.asin == asin, AudioBookVersion.id != version.id)
+        ).first()
         if clash is not None:
             raise ApiError(409, f"asin: {asin} is in Audio book versions already")
     genres = body.get("genres", [])
@@ -1981,7 +2189,7 @@ def _apply_audio_book_version(version: AudioBookVersion, body: dict[str, Any]) -
 
 
 def hearing(owner_id: int, book: AudioBook) -> AudioBookHeard:
-    """ owner's AudioBookHeard of book, made when they have none: a version heard is of a book they heard. """
+    """owner's AudioBookHeard of book, made when they have none: a version heard is of a book they heard."""
     found = next((row for row in book.heard if row.owner_id == owner_id), None)
     if found is None:
         found = AudioBookHeard(owner_id=owner_id, book=book)
@@ -1989,10 +2197,17 @@ def hearing(owner_id: int, book: AudioBook) -> AudioBookHeard:
 
 
 def _listens_of(row: AudioBookHeard) -> int:
-    """ How many versions of row's book its user heard. """
-    return len(flask.g.db.scalars(select(AudioBookListen.id).join(AudioBookVersion).where(
-        AudioBookListen.owner_id == row.owner_id, AudioBookVersion.book_id == row.book_id,
-    )).all())
+    """How many versions of row's book its user heard."""
+    return len(
+        flask.g.db.scalars(
+            select(AudioBookListen.id)
+            .join(AudioBookVersion)
+            .where(
+                AudioBookListen.owner_id == row.owner_id,
+                AudioBookVersion.book_id == row.book_id,
+            )
+        ).all()
+    )
 
 
 def _apply_audio_book_heard(row: AudioBookHeard, body: dict[str, Any]) -> None:
@@ -2002,9 +2217,13 @@ def _apply_audio_book_heard(row: AudioBookHeard, body: dict[str, Any]) -> None:
     if row.id is None:
         # Your audio books are the books the user heard a version of: hearing one adds it
         raise ApiError(409, f"{book.name} is in Your audio books once you heard a version of it: add it in Audio book listens")
-    clash = flask.g.db.execute(select(AudioBookHeard.id).where(
-        AudioBookHeard.owner_id == flask.g.user.id, AudioBookHeard.book_id == book.id, AudioBookHeard.id != row.id,
-    )).first()
+    clash = flask.g.db.execute(
+        select(AudioBookHeard.id).where(
+            AudioBookHeard.owner_id == flask.g.user.id,
+            AudioBookHeard.book_id == book.id,
+            AudioBookHeard.id != row.id,
+        )
+    ).first()
     if clash is not None:
         raise ApiError(409, f"{book.name} is already in Your audio books")
     if row.book_id is not None and row.book_id != book.id and _listens_of(row):
@@ -2018,9 +2237,13 @@ def _apply_audio_book_listen(listen: AudioBookListen, body: dict[str, Any]) -> N
     version = owned_ref(body, "version_id", AudioBookVersion, "audio book version")
     if version is None:
         raise ApiError(400, "version_id: choose the version heard")
-    clash = flask.g.db.execute(select(AudioBookListen.id).where(
-        AudioBookListen.owner_id == flask.g.user.id, AudioBookListen.version_id == version.id, AudioBookListen.id != listen.id,
-    )).first()
+    clash = flask.g.db.execute(
+        select(AudioBookListen.id).where(
+            AudioBookListen.owner_id == flask.g.user.id,
+            AudioBookListen.version_id == version.id,
+            AudioBookListen.id != listen.id,
+        )
+    ).first()
     if clash is not None:
         raise ApiError(409, f"{version_name(version)} is already in your Audio book listens")
     listen.version = version
@@ -2058,9 +2281,13 @@ def _apply_podcast_episode(episode: PodcastEpisode, body: dict[str, Any]) -> Non
         raise ApiError(400, "podcast_id: an episode is of a podcast")
     guid = text(body, "guid")
     if guid:
-        clash = flask.g.db.execute(select(PodcastEpisode.id).where(
-            PodcastEpisode.podcast_id == podcast.id, PodcastEpisode.guid == guid, PodcastEpisode.id != episode.id,
-        )).first()
+        clash = flask.g.db.execute(
+            select(PodcastEpisode.id).where(
+                PodcastEpisode.podcast_id == podcast.id,
+                PodcastEpisode.guid == guid,
+                PodcastEpisode.id != episode.id,
+            )
+        ).first()
         if clash is not None:
             raise ApiError(409, f"guid: that episode of {podcast.name} is in Podcast episodes already")
     episode.podcast = podcast
@@ -2078,7 +2305,7 @@ def _apply_podcast_episode(episode: PodcastEpisode, body: dict[str, Any]) -> Non
 
 
 def listening(owner_id: int, podcast: Podcast) -> PodcastHeard:
-    """ owner's PodcastHeard of podcast, made (and added) when they have none: an episode heard is of a podcast they listen to. """
+    """owner's PodcastHeard of podcast, made (and added) when they have none: an episode heard is of a podcast they listen to."""
     found = next((row for row in podcast.heard if row.owner_id == owner_id), None)
     if found is None:
         found = PodcastHeard(owner_id=owner_id, podcast=podcast)
@@ -2091,10 +2318,16 @@ def _apply_podcast_heard(row: PodcastHeard, body: dict[str, Any]) -> None:
         raise ApiError(400, "podcast_id: choose the podcast")
     if row.id is None:
         # Your podcasts are the podcasts the user heard an episode of: hearing one adds it
-        raise ApiError(409, f"{podcast.name} is in Your podcasts once you heard an episode of it: add the episode in Episodes heard")
-    clash = flask.g.db.execute(select(PodcastHeard.id).where(
-        PodcastHeard.owner_id == flask.g.user.id, PodcastHeard.podcast_id == podcast.id, PodcastHeard.id != row.id,
-    )).first()
+        raise ApiError(
+            409, f"{podcast.name} is in Your podcasts once you heard an episode of it: add the episode in Episodes heard"
+        )
+    clash = flask.g.db.execute(
+        select(PodcastHeard.id).where(
+            PodcastHeard.owner_id == flask.g.user.id,
+            PodcastHeard.podcast_id == podcast.id,
+            PodcastHeard.id != row.id,
+        )
+    ).first()
     if clash is not None:
         raise ApiError(409, f"{podcast.name} is already in your Podcasts heard")
     if row.podcast_id is not None and row.podcast_id != podcast.id and _heard_of(row):
@@ -2105,19 +2338,30 @@ def _apply_podcast_heard(row: PodcastHeard, body: dict[str, Any]) -> None:
 
 
 def _heard_of(row: PodcastHeard) -> int:
-    """ How many episodes of row's podcast its user heard. """
-    return len(flask.g.db.scalars(select(EpisodeHeard.id).join(PodcastEpisode).where(
-        EpisodeHeard.owner_id == row.owner_id, PodcastEpisode.podcast_id == row.podcast_id,
-    )).all())
+    """How many episodes of row's podcast its user heard."""
+    return len(
+        flask.g.db.scalars(
+            select(EpisodeHeard.id)
+            .join(PodcastEpisode)
+            .where(
+                EpisodeHeard.owner_id == row.owner_id,
+                PodcastEpisode.podcast_id == row.podcast_id,
+            )
+        ).all()
+    )
 
 
 def _apply_episode_heard(row: EpisodeHeard, body: dict[str, Any]) -> None:
     episode = owned_ref(body, "episode_id", PodcastEpisode, "episode")
     if episode is None:
         raise ApiError(400, "episode_id: choose the episode")
-    clash = flask.g.db.execute(select(EpisodeHeard.id).where(
-        EpisodeHeard.owner_id == flask.g.user.id, EpisodeHeard.episode_id == episode.id, EpisodeHeard.id != row.id,
-    )).first()
+    clash = flask.g.db.execute(
+        select(EpisodeHeard.id).where(
+            EpisodeHeard.owner_id == flask.g.user.id,
+            EpisodeHeard.episode_id == episode.id,
+            EpisodeHeard.id != row.id,
+        )
+    ).first()
     if clash is not None:
         raise ApiError(409, f"{episode.name} is already in your Episodes heard")
     row.episode = episode
@@ -2135,7 +2379,7 @@ YOUTUBE_LINK = re.compile(r"(?:[?&]v=|youtu\.be/|/(?:shorts|embed|live)/)([A-Za-
 
 
 def youtube_id(value: str) -> str:
-    """ The video id of what was typed: an id, or a link to the video. """
+    """The video id of what was typed: an id, or a link to the video."""
     found = YOUTUBE_LINK.search(value)
     if found:
         value = found.group(1)
@@ -2146,9 +2390,13 @@ def youtube_id(value: str) -> str:
 
 def _apply_youtube_video(video: YouTubeVideo, body: dict[str, Any]) -> None:
     video.youtube_id = youtube_id(text(body, "youtube_id", required=True))
-    clash = flask.g.db.execute(select(YouTubeVideo.id).where(
-        YouTubeVideo.owner_id == flask.g.user.id, YouTubeVideo.youtube_id == video.youtube_id, YouTubeVideo.id != video.id,
-    )).first()
+    clash = flask.g.db.execute(
+        select(YouTubeVideo.id).where(
+            YouTubeVideo.owner_id == flask.g.user.id,
+            YouTubeVideo.youtube_id == video.youtube_id,
+            YouTubeVideo.id != video.id,
+        )
+    ).first()
     if clash is not None:
         raise ApiError(409, "that video is in your list already")
     # one YouTube no longer has may have no name: only its id is known
@@ -2161,7 +2409,7 @@ def _apply_youtube_video(video: YouTubeVideo, body: dict[str, Any]) -> None:
 
 
 def _apply_film(film: Film, body: dict[str, Any], kind: str = "film") -> None:
-    """ A film, or a series (kind, which the body may change: a film then moves to the Series page). """
+    """A film, or a series (kind, which the body may change: a film then moves to the Series page)."""
     name = text(body, "name", required=True)
     kind = text(body, "kind") or kind
     if kind not in FILM_KINDS:
@@ -2196,7 +2444,7 @@ def _apply_series(film: Film, body: dict[str, Any]) -> None:
 
 
 def _seasons(body: dict[str, Any], key: str) -> list[int]:
-    """ Season numbers, as a list or as typed ("1, 2, 3"), each once, in order. """
+    """Season numbers, as a list or as typed ("1, 2, 3"), each once, in order."""
     value = body.get(key) or []
     if isinstance(value, str):
         value = [part.strip() for part in value.split(",") if part.strip()]
@@ -2262,9 +2510,13 @@ def _apply_chess_game(game: ChessGame, body: dict[str, Any]) -> None:
         except pgn.PgnError as e:
             raise ApiError(400, f"pgn: {e}") from e
         fields = pgn.fields(read)
-        clash = flask.g.db.execute(select(ChessGame.id).where(
-            ChessGame.owner_id == flask.g.user.id, ChessGame.source_key == fields["source_key"], ChessGame.id != game.id,
-        )).first()
+        clash = flask.g.db.execute(
+            select(ChessGame.id).where(
+                ChessGame.owner_id == flask.g.user.id,
+                ChessGame.source_key == fields["source_key"],
+                ChessGame.id != game.id,
+            )
+        ).first()
         if clash is not None:
             raise ApiError(409, "that game is in your list already")
         for column, value in fields.items():
@@ -2303,7 +2555,9 @@ def _apply_person(person: Person, body: dict[str, Any]) -> None:
     # one word each; the middle name holds whatever comes between
     for key, value in (("honorific", person.honorific), ("first_name", person.first_name), ("surname", person.surname)):
         if names.has_space(value):
-            raise ApiError(400, f"{key}: one word, without spaces (a surname of two words is hyphenated; more names go in the middle name)")
+            raise ApiError(
+                400, f"{key}: one word, without spaces (a surname of two words is hyphenated; more names go in the middle name)"
+            )
     if not person.first_name and not person.middle_name and not person.surname and not person.description:
         raise ApiError(400, "a person needs a name or a description")
     if "organization_links" in body:
@@ -2339,7 +2593,9 @@ def localized(key: str, value: Any, field: str, *, one_per_language: bool) -> li
         if not isinstance(words, str) or not words.strip():
             raise ApiError(400, f"{key}: a {field} is needed in {by_code[language].name}")
         if not languages.fits(by_code[language], words):
-            raise ApiError(400, f"{key}: {words.strip()!r} is not written in {by_code[language].name}: choose the language it is in")
+            raise ApiError(
+                400, f"{key}: {words.strip()!r} is not written in {by_code[language].name}: choose the language it is in"
+            )
         out[language, " ".join(words.split())] = None
     pairs = list(out)
     if one_per_language and len({language for language, _ in pairs}) != len(pairs):
@@ -2383,13 +2639,18 @@ def _apply_person_names(person: Person, value: Any) -> None:
         if not row.name:
             raise ApiError(400, f"names: a name is needed in {by_code[language].name}")
         # each part by itself: a surname in other letters does not hide behind the rest
-        strange = next((part for part in (row.honorific, row.first_name, row.middle_name, row.surname) if not languages.fits(by_code[language], part)), None)
+        strange = next(
+            (
+                part
+                for part in (row.honorific, row.first_name, row.middle_name, row.surname)
+                if not languages.fits(by_code[language], part)
+            ),
+            None,
+        )
         if strange is not None:
             raise ApiError(400, f"names: {strange!r} is not written in {by_code[language].name}: choose the language it is in")
         rows[language] = row
     person.names = list(rows.values())
-
-
 
 
 def _organization_links(person: Person, value: Any) -> list[PersonOrganization]:
@@ -2412,7 +2673,9 @@ def _organization_links(person: Person, value: Any) -> list[PersonOrganization]:
         organization = flask.g.db.get(Organization, organization_id)
         if organization is None or organization.owner_id != flask.g.user.id:
             raise ApiError(400, "organization_links: unknown organization")
-        out[type_id, organization_id] = kept.get((type_id, organization_id)) or PersonOrganization(relation_type=kind, organization=organization)
+        out[type_id, organization_id] = kept.get((type_id, organization_id)) or PersonOrganization(
+            relation_type=kind, organization=organization
+        )
     return list(out.values())
 
 
@@ -2427,7 +2690,11 @@ def _links_to(person: Person, organizations: list[Organization]) -> list[PersonO
     linked = {link.organization_id for link in links}
     missing = [o for o in organizations if o.id not in linked]
     if missing:
-        kinds = flask.g.db.execute(select(PersonOrganizationType).where(PersonOrganizationType.owner_id == flask.g.user.id)).scalars().all()
+        kinds = (
+            flask.g.db.execute(select(PersonOrganizationType).where(PersonOrganizationType.owner_id == flask.g.user.id))
+            .scalars()
+            .all()
+        )
         if not kinds:
             raise ApiError(400, "organizations: add a kind of link first (Types, Person-org relations)")
         kind = next((k for k in kinds if k.name == "Worked at"), min(kinds, key=lambda k: k.name))
@@ -2464,7 +2731,9 @@ def _person_relations(person: Person, value: Any) -> list[PersonRelation]:
 def _apply_organization(organization: Organization, body: dict[str, Any]) -> None:
     name = text(body, "name", required=True)
     clash = flask.g.db.execute(
-        select(Organization.id).where(Organization.owner_id == flask.g.user.id, Organization.name == name, Organization.id != organization.id)
+        select(Organization.id).where(
+            Organization.owner_id == flask.g.user.id, Organization.name == name, Organization.id != organization.id
+        )
     ).first()
     if clash is not None:
         raise ApiError(409, f"{name} is already in Organizations")
@@ -2494,9 +2763,11 @@ def _apply_organization(organization: Organization, body: dict[str, Any]) -> Non
 
 # ─── the routes that add, edit and delete ───────────────────────────────────
 
+
 @dataclasses.dataclass(frozen=True)
 class _View:
-    """ What the routes below need of a view: its rows, how a request body is applied to one, and what one looks like as JSON. """
+    """What the routes below need of a view: its rows, how a request body is applied to one, and what one looks like as JSON."""
+
     model: type[Any]
     apply: Callable[[Any, dict[str, Any]], None]
     json: Callable[[Any], dict[str, Any]]
@@ -2558,13 +2829,13 @@ def api_shared_names(what: str) -> flask.Response:
 
 
 def _may_change(model: type[Any]) -> None:
-    """ A shared row is everyone's: only an admin with Edit shared data turned on adds, changes or deletes one. """
+    """A shared row is everyone's: only an admin with Edit shared data turned on adds, changes or deletes one."""
     if is_shared(model):
         require_edit_shared()
 
 
 def drop_unused_regions() -> None:
-    """ A region no city says any more (its last city moved, or was deleted) goes too. """
+    """A region no city says any more (its last city moved, or was deleted) goes too."""
     used = select(City.region_id).where(City.region_id.is_not(None))
     for region in flask.g.db.scalars(select(Region).where(Region.id.not_in(used))):
         flask.g.db.delete(region)

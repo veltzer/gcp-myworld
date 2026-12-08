@@ -88,7 +88,7 @@ def dev_login_enabled() -> bool:
 
 
 def verify_google_token(token: str) -> dict[str, Any]:
-    """ Return the verified claims of a Google ID token, raising ValueError otherwise. """
+    """Return the verified claims of a Google ID token, raising ValueError otherwise."""
     audience = client_id()
     if not audience:
         raise ValueError("GOOGLE_CLIENT_ID is not configured")
@@ -96,7 +96,7 @@ def verify_google_token(token: str) -> dict[str, Any]:
 
 
 class UnverifiedEmailError(Exception):
-    """ The provider does not vouch for the person's email, so they get no account. """
+    """The provider does not vouch for the person's email, so they get no account."""
 
 
 def sign_in(session: Session, claims: dict[str, Any], password_hash: str | None = None) -> Login:
@@ -140,7 +140,7 @@ def sign_in(session: Session, claims: dict[str, Any], password_hash: str | None 
 
 
 def current_login() -> Login | None:
-    """ The login this session came through, or None when signed out. """
+    """The login this session came through, or None when signed out."""
     login_id = flask.session.get("login_id")
     if login_id is None:
         return None
@@ -166,11 +166,13 @@ def login_required(view: Callable[..., Any]) -> Callable[..., Any]:
             return flask.jsonify({"error": "sign in first"}), 401
         flask.g.user = user
         return view(*args, **kwargs)
+
     return wrapped
 
 
 def admin_required(view: Callable[..., Any]) -> Callable[..., Any]:
-    """ Like login_required, for what only an admin (users.role) may do. """
+    """Like login_required, for what only an admin (users.role) may do."""
+
     @functools.wraps(view)
     def wrapped(*args: Any, **kwargs: Any) -> Any:
         user = current_user()
@@ -180,10 +182,12 @@ def admin_required(view: Callable[..., Any]) -> Callable[..., Any]:
             return flask.jsonify({"error": "only an admin may do this"}), 403
         flask.g.user = user
         return view(*args, **kwargs)
+
     return wrapped
 
 
 # ─── google ──────────────────────────────────────────────────────────────────
+
 
 @bp.route("/login", methods=["POST"])
 def login() -> werkzeug.Response:
@@ -196,10 +200,16 @@ def login() -> werkzeug.Response:
     except ValueError:
         flask.abort(401, "Invalid Google sign-in token")
     try:
-        login = sign_in(flask.g.db, {
-            "sub": f"google:{claims['sub']}", "email": claims.get("email", ""), "name": claims.get("name", ""),
-            "picture": claims.get("picture", ""), "verified": bool(claims.get("email_verified")),
-        })
+        login = sign_in(
+            flask.g.db,
+            {
+                "sub": f"google:{claims['sub']}",
+                "email": claims.get("email", ""),
+                "name": claims.get("name", ""),
+                "picture": claims.get("picture", ""),
+                "verified": bool(claims.get("email_verified")),
+            },
+        )
     except UnverifiedEmailError:
         return flask.redirect(flask.url_for("views.index", error=UNVERIFIED.format(provider="Google")))
     start_session(login)
@@ -208,16 +218,17 @@ def login() -> werkzeug.Response:
 
 # ─── email and password ──────────────────────────────────────────────────────
 
+
 @bp.errorhandler(werkzeug.exceptions.HTTPException)
 def handle_http_error(error: werkzeug.exceptions.HTTPException) -> werkzeug.Response | tuple[flask.Response, int]:
-    """ The email forms talk JSON (fetch from app.js); the other routes are browser navigations. """
+    """The email forms talk JSON (fetch from app.js); the other routes are browser navigations."""
     if flask.request.path.startswith("/auth/email/"):
         return flask.jsonify({"error": error.description}), error.code or 500
     return error.get_response()
 
 
 def mailer() -> Mailer:
-    """ What mails the verification links (verification.IdentityPlatform on Cloud Run). """
+    """What mails the verification links (verification.IdentityPlatform on Cloud Run)."""
     sender: Mailer = flask.current_app.config["MAILER"]
     return sender
 
@@ -230,7 +241,7 @@ def _body() -> dict[str, Any]:
 
 
 def _email(body: dict[str, Any]) -> str:
-    """ The address in the body, validated for shape only. """
+    """The address in the body, validated for shape only."""
     email = body.get("email")
     if not isinstance(email, str):
         flask.abort(400, "an email address is required")
@@ -241,7 +252,7 @@ def _email(body: dict[str, Any]) -> str:
 
 
 def _age(moment: dt.datetime) -> dt.timedelta:
-    """ How long ago moment was; the database hands back UTC without its zone. """
+    """How long ago moment was; the database hands back UTC without its zone."""
     return utcnow() - (moment if moment.tzinfo else moment.replace(tzinfo=dt.UTC))
 
 
@@ -250,7 +261,7 @@ def _token_hash(token: str) -> str:
 
 
 def _pending(token: object) -> EmailVerification:
-    """ The verification a link's token belongs to, while the link still works; else 400. """
+    """The verification a link's token belongs to, while the link still works; else 400."""
     if not isinstance(token, str) or not token:
         flask.abort(400, "this link is not complete: open the one in the mail")
     pending: EmailVerification | None = flask.g.db.scalars(
@@ -298,7 +309,7 @@ def email_register() -> flask.Response:
 
 @bp.route("/email/verify", methods=["POST"])
 def email_verify() -> flask.Response:
-    """ Which address a link is for, so its page can say so before asking for the password. """
+    """Which address a link is for, so its page can say so before asking for the password."""
     return flask.jsonify({"email": _pending(_body().get("token")).email})
 
 
@@ -316,8 +327,11 @@ def email_password() -> flask.Response:
         flask.abort(400, f"use at least {PASSWORD_MIN_LENGTH} characters for the password")
     email = pending.email
     flask.g.db.delete(pending)
-    login = sign_in(flask.g.db, {"sub": f"email:{email}", "email": email, "name": email.split("@")[0], "verified": True},
-                    password_hash=generate_password_hash(password))
+    login = sign_in(
+        flask.g.db,
+        {"sub": f"email:{email}", "email": email, "name": email.split("@")[0], "verified": True},
+        password_hash=generate_password_hash(password),
+    )
     try:
         mailer().forget(email)
     except (VerificationError, requests.RequestException, ValueError) as error:
@@ -333,7 +347,12 @@ def email_login() -> flask.Response:
     password = body.get("password")
     login: Login | None = flask.g.db.scalars(select(Login).where(Login.subject == f"email:{email}")).one_or_none()
     # one message for every failure, so the form does not reveal which emails have accounts
-    if login is None or login.password_hash is None or not isinstance(password, str) or not check_password_hash(login.password_hash, password):
+    if (
+        login is None
+        or login.password_hash is None
+        or not isinstance(password, str)
+        or not check_password_hash(login.password_hash, password)
+    ):
         flask.abort(401, "wrong email or password (a new address signs in only after you open the link we mailed it)")
     login.last_login = login.user.last_login = utcnow()
     flask.g.db.commit()
@@ -342,6 +361,7 @@ def email_login() -> flask.Response:
 
 
 # ─── other providers (oauth 2.0 authorization code) ─────────────────────────
+
 
 @dataclasses.dataclass(frozen=True)
 class OAuthProvider:
@@ -405,7 +425,7 @@ def _callback_url(provider: OAuthProvider) -> str:
 
 
 def exchange_code(provider: OAuthProvider, code: str, redirect_uri: str) -> str:
-    """ Trade the authorization code for an access token. """
+    """Trade the authorization code for an access token."""
     response = requests.post(
         provider.token_url,
         data={
@@ -425,7 +445,7 @@ def exchange_code(provider: OAuthProvider, code: str, redirect_uri: str) -> str:
 
 
 def fetch_claims(provider: OAuthProvider, token: str) -> dict[str, Any]:
-    """ Ask the provider who the token belongs to, normalised to the Google claim names. """
+    """Ask the provider who the token belongs to, normalised to the Google claim names."""
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
     response = requests.get(provider.userinfo_url, headers=headers, timeout=HTTP_TIMEOUT)
     if not response.ok:
@@ -484,7 +504,7 @@ def oauth_callback(provider: str) -> werkzeug.Response:
     try:
         token = exchange_code(oauth, code, _callback_url(oauth))
         claims = fetch_claims(oauth, token)
-    except (OAuthError, requests.RequestException, ValueError, KeyError):
+    except OAuthError, requests.RequestException, ValueError, KeyError:
         return flask.redirect(flask.url_for("views.index", error=f"{oauth.name} sign-in failed, try again"))
     try:
         login = sign_in(flask.g.db, claims)
@@ -495,6 +515,7 @@ def oauth_callback(provider: str) -> werkzeug.Response:
 
 
 # ─── development ─────────────────────────────────────────────────────────────
+
 
 @bp.route("/dev-login", methods=["POST"])
 def dev_login() -> werkzeug.Response:

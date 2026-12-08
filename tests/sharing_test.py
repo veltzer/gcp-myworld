@@ -3,7 +3,6 @@ Views (doc/views.md): a user's named selections of their own data sets,
 opened by anyone at /view/<username>/<name>, read only.
 """
 
-
 import hashlib
 import json
 from typing import TYPE_CHECKING
@@ -18,7 +17,7 @@ JPEG = b"\xff\xd8\xff\xe0" + b"0" * 32
 
 
 def owner(app: webtest.TestApp) -> None:
-    """ veltzer, with a concert, a person with a photo, and a book. """
+    """veltzer, with a concert, a person with a photo, and a book."""
     sign_in(app)
     app.put_json("/api/account/username", {"username": "veltzer"})
     app.post_json("/api/concert-visits", {"name": "Jarrett", "date": "2003-07-14"}, status=201)
@@ -33,9 +32,17 @@ def test_the_owner_makes_changes_and_deletes_views(app: webtest.TestApp) -> None
     assert listed["views"] == []
     assert listed["username"] == "veltzer"
     assert {"book", "concerts", "people"} <= set(listed["datasets"])
-    made = app.post_json("/api/shared-views", {"name": "Music", "title": "My concerts", "datasets": ["people", "concerts"]}, status=201).json
+    made = app.post_json(
+        "/api/shared-views", {"name": "Music", "title": "My concerts", "datasets": ["people", "concerts"]}, status=201
+    ).json
     # the name is taken lowercase; the data sets in the page's order
-    assert (made["name"], made["title"], made["datasets"], made["url"], made["access"]) == ("music", "My concerts", ["concerts", "people"], "/view/veltzer/music", "public")
+    assert (made["name"], made["title"], made["datasets"], made["url"], made["access"]) == (
+        "music",
+        "My concerts",
+        ["concerts", "people"],
+        "/view/veltzer/music",
+        "public",
+    )
     changed = app.put_json(f"/api/shared-views/{made['id']}", {"name": "music", "title": "", "datasets": ["book"]}).json
     assert (changed["title"], changed["datasets"]) == ("", ["book"])
     assert [v["name"] for v in app.get("/api/shared-views").json["views"]] == ["music"]
@@ -47,10 +54,14 @@ def test_the_owner_makes_changes_and_deletes_views(app: webtest.TestApp) -> None
 def test_what_a_view_may_be(app: webtest.TestApp) -> None:
     owner(app)
     app.post_json("/api/shared-views", {"name": "music", "datasets": []}, status=201)
-    assert app.post_json("/api/shared-views", {"name": "MUSIC", "datasets": []}, status=409).json == {"error": "name: you have a view called music already"}
+    assert app.post_json("/api/shared-views", {"name": "MUSIC", "datasets": []}, status=409).json == {
+        "error": "name: you have a view called music already"
+    }
     for name in ("", "-x", "has space", "a" * 61, "a/b"):
         app.post_json("/api/shared-views", {"name": name, "datasets": []}, status=400)
-    assert app.post_json("/api/shared-views", {"name": "x", "datasets": ["users"]}, status=400).json == {"error": "datasets: no such data set: users"}
+    assert app.post_json("/api/shared-views", {"name": "x", "datasets": ["users"]}, status=400).json == {
+        "error": "datasets: no such data set: users"
+    }
 
 
 def test_a_view_needs_a_username(app: webtest.TestApp) -> None:
@@ -80,7 +91,13 @@ def test_anyone_opens_a_view_and_reads_what_it_enables_only(app: webtest.TestApp
     assert 'data-page="library"' in page.text
     config = app.get("/api/views/veltzer/music").json
     assert config["user"] is None
-    assert config["visit"] == {"username": "veltzer", "name": "music", "title": "My concerts", "description": "", "datasets": ["concerts", "people"]}
+    assert config["visit"] == {
+        "username": "veltzer",
+        "name": "music",
+        "title": "My concerts",
+        "description": "",
+        "datasets": ["concerts", "people"],
+    }
     assert "book" in config["kinds"]
     base = "/api/views/veltzer/music/data"
     assert [c["name"] for c in app.get(f"{base}/concert-visits").json] == ["Jarrett"]
@@ -92,7 +109,18 @@ def test_anyone_opens_a_view_and_reads_what_it_enables_only(app: webtest.TestApp
     # their types, for the type filter
     app.get(f"{base}/person-types")
     # not enabled, not an endpoint a view reads, or nothing to change
-    for path in ("library-entries?kind=book", "library-entries", "groups", "organization-types", "stats", "config", "shared-views", "import-runs", "users", "nothing"):
+    for path in (
+        "library-entries?kind=book",
+        "library-entries",
+        "groups",
+        "organization-types",
+        "stats",
+        "config",
+        "shared-views",
+        "import-runs",
+        "users",
+        "nothing",
+    ):
         assert app.get(f"{base}/{path}", status=404).json == {"error": "not part of this view"}, path
     app.post_json(f"{base}/concert-visits", {"name": "Evil"}, status=405)
 

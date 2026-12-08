@@ -41,9 +41,17 @@ MUSEUM_VISIT = "Museum visit"
 SHARED: tuple[tuple[str, tuple[str, ...], tuple[tuple[str, str], ...]], ...] = (
     ("countries", ("name",), (("cities", "country_id"), ("regions", "country_id"))),
     ("regions", ("name", "country_id"), (("cities", "region_id"),)),
-    ("cities", ("name", "region_id", "country_id"), (
-        ("places", "city_id"), ("museum_sites", "city_id"), ("organizations", "city_id"), ("organizations", "headquarters_id"), ("city_photos", "city_id"),
-    )),
+    (
+        "cities",
+        ("name", "region_id", "country_id"),
+        (
+            ("places", "city_id"),
+            ("museum_sites", "city_id"),
+            ("organizations", "city_id"),
+            ("organizations", "headquarters_id"),
+            ("city_photos", "city_id"),
+        ),
+    ),
     ("places", ("name", "city_id"), (("concert_visits", "place_id"), ("visits", "place_id"))),
 )
 OLD_UNIQUE = {
@@ -128,7 +136,7 @@ def _create_tables() -> None:
 
 
 def _id_of(table: str, name: str) -> int:
-    """ The row of that name in place_kinds or visit_types, made when there is none. """
+    """The row of that name in place_kinds or visit_types, made when there is none."""
     bind = op.get_bind()
     found = bind.execute(sa.text(f"SELECT id FROM {table} WHERE name = :name"), {"name": name}).scalar()
     if found is None:
@@ -140,22 +148,30 @@ def _id_of(table: str, name: str) -> int:
 
 def _kind(place: int, kind: int) -> None:
     bind = op.get_bind()
-    there = bind.execute(sa.text("SELECT 1 FROM place_kind_links WHERE place_id = :p AND kind_id = :k"), {"p": place, "k": kind}).first()
+    there = bind.execute(
+        sa.text("SELECT 1 FROM place_kind_links WHERE place_id = :p AND kind_id = :k"), {"p": place, "k": kind}
+    ).first()
     if there is None:
         bind.execute(sa.text("INSERT INTO place_kind_links (place_id, kind_id) VALUES (:p, :k)"), {"p": place, "k": kind})
 
 
 def _museums_to_places(museum_kind: int, museum_visit: int) -> None:
-    """ Every museum becomes a place of the kind Museum, and its visits visits of the type Museum visit. """
+    """Every museum becomes a place of the kind Museum, and its visits visits of the type Museum visit."""
     bind = op.get_bind()
     if "museum_sites" not in _tables():
         return
     if bind.execute(sa.text("SELECT 1 FROM visits LIMIT 1")).first() is not None:
         # done already (a run stopped after this, and started again)
         return
-    museums = bind.execute(sa.text(
-        "SELECT id, owner_id, name, city_id, url, image_id, street, neighbourhood, postcode, latitude, longitude FROM museum_sites ORDER BY id"
-    )).mappings().all()
+    museums = (
+        bind.execute(
+            sa.text(
+                "SELECT id, owner_id, name, city_id, url, image_id, street, neighbourhood, postcode, latitude, longitude FROM museum_sites ORDER BY id"
+            )
+        )
+        .mappings()
+        .all()
+    )
     # (a database made from the models of today has places with neither)
     extra = [column for column in ("owner_id", "remark") if column in _columns("places")]
     values = {"owner_id": ":owner_id", "remark": "''"}
@@ -171,9 +187,16 @@ def _museums_to_places(museum_kind: int, museum_visit: int) -> None:
         )
         place = int(result.scalar_one())
         _kind(place, museum_kind)
-        visits = bind.execute(sa.text(
-            "SELECT id, rating, review, remark, tickets, alone, date_utcz, date_ymd, date_my, date_y, date_timezone FROM museum_visits WHERE museum_id = :m ORDER BY id"
-        ), {"m": museum["id"]}).mappings().all()
+        visits = (
+            bind.execute(
+                sa.text(
+                    "SELECT id, rating, review, remark, tickets, alone, date_utcz, date_ymd, date_my, date_y, date_timezone FROM museum_visits WHERE museum_id = :m ORDER BY id"
+                ),
+                {"m": museum["id"]},
+            )
+            .mappings()
+            .all()
+        )
         for visit in visits:
             new = bind.execute(
                 sa.text(
@@ -184,13 +207,15 @@ def _museums_to_places(museum_kind: int, museum_visit: int) -> None:
                 {**{str(key): visit[key] for key in visit}, "owner": museum["owner_id"], "place": place, "type": museum_visit},
             ).scalar_one()
             bind.execute(
-                sa.text("INSERT INTO visit_companions (visit_id, person_id) SELECT :new, person_id FROM museum_companions WHERE museum_id = :old"),
+                sa.text(
+                    "INSERT INTO visit_companions (visit_id, person_id) SELECT :new, person_id FROM museum_companions WHERE museum_id = :old"
+                ),
                 {"new": new, "old": visit["id"]},
             )
 
 
 def _remarks_to_concerts() -> None:
-    """ A place's remark is added to the remark of every concert there; the place keeps none. """
+    """A place's remark is added to the remark of every concert there; the place keeps none."""
     bind = op.get_bind()
     if "remark" not in _columns("places"):
         return
@@ -203,12 +228,15 @@ def _remarks_to_concerts() -> None:
             continue
         for concert, had in concerts:
             if said not in had:
-                bind.execute(sa.text("UPDATE concert_visits SET remark = :r WHERE id = :c"), {"r": f"{had}\n{said}" if had else said, "c": concert})
+                bind.execute(
+                    sa.text("UPDATE concert_visits SET remark = :r WHERE id = :c"),
+                    {"r": f"{had}\n{said}" if had else said, "c": concert},
+                )
         bind.execute(sa.text("UPDATE places SET remark = '' WHERE id = :p"), {"p": place})
 
 
 def _merge(table: str, keys: tuple[str, ...], pointers: tuple[tuple[str, str], ...]) -> None:
-    """ Rows of table alike in keys become the first of them: what pointed at the others points at it. """
+    """Rows of table alike in keys become the first of them: what pointed at the others points at it."""
     bind = op.get_bind()
     have = _tables()
     columns = ", ".join(keys)

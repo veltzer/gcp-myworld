@@ -41,10 +41,37 @@ from myworld.importers.core import (
 )
 
 # a module registers its importer as it is imported; the page lists them in this order
-for _module in ("youtube_playlists", "youtube_details", "audible_library", "goodreads_to_read", "podcast_feeds", "podcast_next", "audio_book_ids", "missing_covers", "locale", "sleep"):
+for _module in (
+    "youtube_playlists",
+    "youtube_details",
+    "audible_library",
+    "goodreads_to_read",
+    "podcast_feeds",
+    "podcast_next",
+    "audio_book_ids",
+    "missing_covers",
+    "locale",
+    "sleep",
+):
     importlib.import_module(f"myworld.importers.{_module}")
 
 __all__ = [
-    "IMPORTERS", "Importer", "ImporterError", "LimitError", "Param", "ParamError", "Report", "ended", "execute", "for_admins",
-    "parse_params", "register", "run_json", "runs_allowed", "runs_used", "settle", "start", "visible",
+    "IMPORTERS",
+    "Importer",
+    "ImporterError",
+    "LimitError",
+    "Param",
+    "ParamError",
+    "Report",
+    "ended",
+    "execute",
+    "for_admins",
+    "parse_params",
+    "register",
+    "run_json",
+    "runs_allowed",
+    "runs_used",
+    "settle",
+    "start",
+    "visible",
 ]

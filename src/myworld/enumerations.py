@@ -54,7 +54,7 @@ TYPES: dict[str, tuple[type[TypeModel], str]] = {
 
 
 def _type_links(what: str) -> Any:
-    """ One row per typed row of the user and one of its types: (type_id). """
+    """One row per typed row of the user and one of its types: (type_id)."""
     if what == "organization-types":
         return (
             select(organization_type_links.c.organization_type_id.label("type_id"))
@@ -63,11 +63,15 @@ def _type_links(what: str) -> Any:
         )
     if what == "devices":
         # audio courses, audio book listens, episodes heard, film watches and YouTube videos point to a device
-        return select(AudioCourse.device_id.label("type_id")).where(AudioCourse.owner_id == flask.g.user.id).union_all(
-            select(AudioBookListen.device_id.label("type_id")).where(AudioBookListen.owner_id == flask.g.user.id),
-            select(EpisodeHeard.device_id.label("type_id")).where(EpisodeHeard.owner_id == flask.g.user.id),
-            select(FilmWatch.device_id.label("type_id")).where(FilmWatch.owner_id == flask.g.user.id),
-            select(YouTubeVideo.device_id.label("type_id")).where(YouTubeVideo.owner_id == flask.g.user.id),
+        return (
+            select(AudioCourse.device_id.label("type_id"))
+            .where(AudioCourse.owner_id == flask.g.user.id)
+            .union_all(
+                select(AudioBookListen.device_id.label("type_id")).where(AudioBookListen.owner_id == flask.g.user.id),
+                select(EpisodeHeard.device_id.label("type_id")).where(EpisodeHeard.owner_id == flask.g.user.id),
+                select(FilmWatch.device_id.label("type_id")).where(FilmWatch.owner_id == flask.g.user.id),
+                select(YouTubeVideo.device_id.label("type_id")).where(YouTubeVideo.owner_id == flask.g.user.id),
+            )
         )
     if what == "person-organization-types":
         return (
@@ -123,10 +127,13 @@ def _apply_type(model: type[TypeModel], kind: TypeModel, body: dict[str, Any]) -
         apply_picture(kind, body)
 
 
-@bp.route("/api/<any('organization-types', 'person-types', 'relation-types', 'person-relation-types', 'person-organization-types', devices):what>", methods=["GET"])
+@bp.route(
+    "/api/<any('organization-types', 'person-types', 'relation-types', 'person-relation-types', 'person-organization-types', devices):what>",
+    methods=["GET"],
+)
 @auth.login_required
 def api_types(what: str) -> flask.Response:
-    """ The user's enumeration, with how many rows are of each type. """
+    """The user's enumeration, with how many rows are of each type."""
     model = TYPES[what][0]
     links = _type_links(what).subquery()
     used = select(links.c.type_id, func.count().label("n")).group_by(links.c.type_id).subquery()
@@ -139,7 +146,10 @@ def api_types(what: str) -> flask.Response:
     return flask.jsonify([type_json(kind, n) for kind, n in rows])
 
 
-@bp.route("/api/<any('organization-types', 'person-types', 'relation-types', 'person-relation-types', 'person-organization-types', devices):what>", methods=["POST"])
+@bp.route(
+    "/api/<any('organization-types', 'person-types', 'relation-types', 'person-relation-types', 'person-organization-types', devices):what>",
+    methods=["POST"],
+)
 @auth.login_required
 def api_types_add(what: str) -> tuple[flask.Response, int]:
     model = TYPES[what][0]
@@ -150,7 +160,10 @@ def api_types_add(what: str) -> tuple[flask.Response, int]:
     return flask.jsonify(type_json(kind, 0)), 201
 
 
-@bp.route("/api/<any('organization-types', 'person-types', 'relation-types', 'person-relation-types', 'person-organization-types', devices):what>/<int:row_id>", methods=["PUT"])
+@bp.route(
+    "/api/<any('organization-types', 'person-types', 'relation-types', 'person-relation-types', 'person-organization-types', devices):what>/<int:row_id>",
+    methods=["PUT"],
+)
 @auth.login_required
 def api_types_update(what: str, row_id: int) -> flask.Response:
     model = TYPES[what][0]
@@ -160,10 +173,13 @@ def api_types_update(what: str, row_id: int) -> flask.Response:
     return flask.jsonify(type_json(kind, _type_uses(what, kind)))
 
 
-@bp.route("/api/<any('organization-types', 'person-types', 'relation-types', 'person-relation-types', 'person-organization-types', devices):what>/<int:row_id>", methods=["DELETE"])
+@bp.route(
+    "/api/<any('organization-types', 'person-types', 'relation-types', 'person-relation-types', 'person-organization-types', devices):what>/<int:row_id>",
+    methods=["DELETE"],
+)
 @auth.login_required
 def api_types_delete(what: str, row_id: int) -> flask.Response:
-    """ Only a type nothing is: a row never silently loses its type. """
+    """Only a type nothing is: a row never silently loses its type."""
     model, noun = TYPES[what]
     kind = owned(model, row_id)
     used = _type_uses(what, kind)

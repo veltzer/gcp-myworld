@@ -74,7 +74,7 @@ def opt_float(body: dict[str, Any], key: str, low: float, high: float) -> float 
 
 
 def coordinates(body: dict[str, Any]) -> tuple[float | None, float | None]:
-    """ latitude and longitude: both, or neither. """
+    """latitude and longitude: both, or neither."""
     latitude = opt_float(body, "latitude", -90, 90)
     longitude = opt_float(body, "longitude", -180, 180)
     if (latitude is None) != (longitude is None):
@@ -104,12 +104,12 @@ def require_edit_shared(what: str = "this is shared by everyone") -> None:
 
 
 def _theirs(model: Any, row: Any) -> bool:
-    """ Whether the signed-in user may point at row: their own, or a shared row (everyone's). """
+    """Whether the signed-in user may point at row: their own, or a shared row (everyone's)."""
     return is_shared(model) or row.owner_id == flask.g.user.id
 
 
 def owned[T](model: type[T], row_id: int) -> T:
-    """ The user's own row row_id of model (or a shared one): the one an address names (404 when there is none for them). """
+    """The user's own row row_id of model (or a shared one): the one an address names (404 when there is none for them)."""
     row: T | None = flask.g.db.get(model, row_id)
     if row is None or not _theirs(model, row):
         raise ApiError(404, "no such entry")
@@ -117,7 +117,7 @@ def owned[T](model: type[T], row_id: int) -> T:
 
 
 def owned_ref[T](body: dict[str, Any], key: str, model: type[T], what: str) -> T | None:
-    """ body[key], the id of one of the user's own rows of model (or of a shared one; what names it in the error), as that row; None when none is sent. """
+    """body[key], the id of one of the user's own rows of model (or of a shared one; what names it in the error), as that row; None when none is sent."""
     row_id = opt_int(body, key, 1, 2**31 - 1)
     if row_id is None:
         return None
@@ -128,7 +128,7 @@ def owned_ref[T](body: dict[str, Any], key: str, model: type[T], what: str) -> T
 
 
 def owned_list[T](body: dict[str, Any], key: str, model: type[T]) -> list[T]:
-    """ body[key], a list of ids of the user's own rows of model (or of shared ones), as those rows. """
+    """body[key], a list of ids of the user's own rows of model (or of shared ones), as those rows."""
     ids = body.get(key) or []
     if not isinstance(ids, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
         raise ApiError(400, f"{key}: expected a list of ids")

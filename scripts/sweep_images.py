@@ -57,7 +57,9 @@ def main() -> int:
         storage.remove(unnamed)
     for name in lost:
         print(f"image {rows[name]} has no bytes in the store ({name})")
-    print(f"{len(rows)} images named by rows, {len(unnamed)} named by none{'' if args.dry_run else ', deleted'}, {len(lost)} rows with no bytes")
+    print(
+        f"{len(rows)} images named by rows, {len(unnamed)} named by none{'' if args.dry_run else ', deleted'}, {len(lost)} rows with no bytes"
+    )
     return 1 if lost else 0
 
 

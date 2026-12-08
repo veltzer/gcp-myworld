@@ -27,11 +27,18 @@ if TYPE_CHECKING:
 
 # what a row is called after its edit, where the edit does not say a name
 NAMED = {
-    "people": "Dana Levi", "chess-games": "me vs Deeper Blue", "podcasts-heard": "Mindscape", "episodes-heard": "Trailer",
-    "audio-book-versions": "Free Will (MP3)", "audio-books-heard": "Free Will", "audio-book-listens": "Free Will",
-    "film-watches": "Interstellar", "series-watches": "The Leftovers",
+    "people": "Dana Levi",
+    "chess-games": "me vs Deeper Blue",
+    "podcasts-heard": "Mindscape",
+    "episodes-heard": "Trailer",
+    "audio-book-versions": "Free Will (MP3)",
+    "audio-books-heard": "Free Will",
+    "audio-book-listens": "Free Will",
+    "film-watches": "Interstellar",
+    "series-watches": "The Leftovers",
     # a job is named by what the user was there, a spoken language by the language
-    "jobs": "CTO", "spoken-languages": "Hebrew",
+    "jobs": "CTO",
+    "spoken-languages": "Hebrew",
 }
 
 # the least a row of each page can be added with, and what an edit changes it to
@@ -63,15 +70,24 @@ MINIMAL: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
     ),
     "certifications": ({"name": "AWS Instructor"}, {"name": "AWS Certified Instructor", "kind": "instructor", "date": "2014-02"}),
     "courses": ({"name": "Jazz"}, {"name": "Jazz Improvisation", "date": "2013", "remark": "via Coursera"}),
-    "jobs": ({"title": "CTO"}, {"title": "CTO", "kind": "employment", "started": "2005", "ended": "2016-08", "location": "Raanana, Israel"}),
+    "jobs": (
+        {"title": "CTO"},
+        {"title": "CTO", "kind": "employment", "started": "2005", "ended": "2016-08", "location": "Raanana, Israel"},
+    ),
     "degrees": ({"name": "BSc"}, {"name": "BSc", "field": "Mathematics", "started": "1990", "ended": "1993"}),
     "spoken-languages": ({"language": "he"}, {"language": "he", "level": "native"}),
     "skills": ({"name": "Terraform"}, {"name": "Terraform", "area": "Cloud architecture"}),
     "loans": ({"name": "The Hobbit"}, {"name": "The Hobbit", "returned": True, "date": "2010"}),
-    "websites": ({"name": "TED", "url": "http://www.ted.com"}, {"name": "TED Talks", "url": "https://www.ted.com", "topic": "Free study"}),
+    "websites": (
+        {"name": "TED", "url": "http://www.ted.com"},
+        {"name": "TED Talks", "url": "https://www.ted.com", "topic": "Free study"},
+    ),
     "trips": ({"name": "Kiev"}, {"name": "Kiev and Lviv", "days": 5, "date": "2016-05-04", "alone": True}),
     "lectures": ({"name": "Nietzsche"}, {"name": "Friedrich Nietzsche", "location": "TalkHouse", "rating": 8, "date": "2016-11"}),
-    "rallies": ({"name": "Memorial"}, {"name": "Rabin memorial", "location": "Kikar Rabin", "review": "Not very interesting", "date": "2016"}),
+    "rallies": (
+        {"name": "Memorial"},
+        {"name": "Rabin memorial", "location": "Kikar Rabin", "review": "Not very interesting", "date": "2016"},
+    ),
     "people": ({"first_name": "Dana"}, {"first_name": "Dana", "surname": "Levi"}),
     "organizations": ({"name": "ACME"}, {"name": "ACME Ltd"}),
     "places": ({"name": "Barby"}, {"name": "The Barby"}),
@@ -81,14 +97,20 @@ MINIMAL: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
     "currencies": ({"code": "ILS", "name": "Shekel"}, {"code": "ILS", "name": "New Shekel"}),
     "place-kinds": ({"name": "Lecture hall"}, {"name": "Auditorium"}),
     "visit-types": ({"name": "Lecture"}, {"name": "Talk"}),
-    "external-kinds": ({"name": "imdb_title_id"}, {"name": "imdb_title_id", "label": "imdb title id", "template": "http://www.imdb.com/title/tt$external_id/"}),
-    "credit-roles": ({"name": "Narrator", "slug": "narrator"}, {"name": "Narrator", "slug": "narrator", "description": "Audio work narrator"}),
+    "external-kinds": (
+        {"name": "imdb_title_id"},
+        {"name": "imdb_title_id", "label": "imdb title id", "template": "http://www.imdb.com/title/tt$external_id/"},
+    ),
+    "credit-roles": (
+        {"name": "Narrator", "slug": "narrator"},
+        {"name": "Narrator", "slug": "narrator", "description": "Audio work narrator"},
+    ),
     "evidence-kinds": ({"name": "view_cinema"}, {"name": "view_cinema", "description": "Saw it in a movie theater"}),
 }
 
 
 def minimal(app: webtest.TestApp, path: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    """ MINIMAL[path], with what the row needs there to be first (an episode's podcast, the shared podcast or episode heard). """
+    """MINIMAL[path], with what the row needs there to be first (an episode's podcast, the shared podcast or episode heard)."""
     first, changed = MINIMAL[path]
     if path in ("podcast-episodes", "podcasts-heard"):
         podcast = {"podcast_id": shared_episode(app).podcast_id}
@@ -109,7 +131,7 @@ def minimal(app: webtest.TestApp, path: str) -> tuple[dict[str, Any], dict[str, 
 
 
 def shared_film(app: webtest.TestApp, *, series: bool = False) -> Film:
-    """ The shared film Interstellar (or the series The Leftovers), put there as an admin's import would (once). """
+    """The shared film Interstellar (or the series The Leftovers), put there as an admin's import would (once)."""
     flask_app: Any = app.app
     name, imdb = ("The Leftovers", "tt2699128") if series else ("Interstellar", "tt0816692")
     with Session(flask_app.config["engine"], expire_on_commit=False) as session:
@@ -122,7 +144,7 @@ def shared_film(app: webtest.TestApp, *, series: bool = False) -> Film:
 
 
 def shared_version(app: webtest.TestApp) -> AudioBookVersion:
-    """ The shared audio book Free Will's Audible version, put there as an Audible library run would (once). """
+    """The shared audio book Free Will's Audible version, put there as an Audible library run would (once)."""
     flask_app: Any = app.app
     with Session(flask_app.config["engine"], expire_on_commit=False) as session:
         version = session.scalars(select(AudioBookVersion).where(AudioBookVersion.asin == "B00FW")).first()
@@ -135,10 +157,12 @@ def shared_version(app: webtest.TestApp) -> AudioBookVersion:
 
 
 def shared_episode(app: webtest.TestApp) -> PodcastEpisode:
-    """ The shared podcast Mindscape's episode Trailer, put there as an admin's Podcast feeds run would (once). """
+    """The shared podcast Mindscape's episode Trailer, put there as an admin's Podcast feeds run would (once)."""
     flask_app: Any = app.app
     with Session(flask_app.config["engine"], expire_on_commit=False) as session:
-        episode = session.scalars(select(PodcastEpisode).where(PodcastEpisode.name == "Trailer", PodcastEpisode.guid == "t1")).first()
+        episode = session.scalars(
+            select(PodcastEpisode).where(PodcastEpisode.name == "Trailer", PodcastEpisode.guid == "t1")
+        ).first()
         if episode is None:
             podcast = session.scalars(select(Podcast).where(Podcast.name == "Mindscape")).first() or Podcast(name="Mindscape")
             episode = PodcastEpisode(podcast=podcast, name="Trailer", guid="t1")
@@ -212,7 +236,7 @@ def test_signed_out(app: webtest.TestApp, path: str) -> None:
 
 
 def test_your_podcasts(app: webtest.TestApp) -> None:
-    """ The shared podcasts, filtered to those the user heard an episode of, with their rating and review. """
+    """The shared podcasts, filtered to those the user heard an episode of, with their rating and review."""
     sign_in(app)
     first, _ = minimal(app, "podcasts-heard")
     error = "Mindscape is in Your podcasts once you heard an episode of it: add the episode in Episodes heard"
@@ -232,7 +256,7 @@ def test_your_podcasts(app: webtest.TestApp) -> None:
 
 
 def test_your_audio_books(app: webtest.TestApp, engine: Engine) -> None:
-    """ The shared audio books, filtered to those the user heard a version of, with their rating and review; a book heard stays. """
+    """The shared audio books, filtered to those the user heard a version of, with their rating and review; a book heard stays."""
     sign_in(app)
     first, _ = minimal(app, "audio-books-heard")
     error = "Free Will is in Your audio books once you heard a version of it: add it in Audio book listens"
@@ -260,14 +284,23 @@ def test_your_audio_books(app: webtest.TestApp, engine: Engine) -> None:
 
 
 def test_film_watches(app: webtest.TestApp, engine: Engine) -> None:
-    """ A film is shared; each time the user watched it, or means to, is theirs, and a film watched stays. """
+    """A film is shared; each time the user watched it, or means to, is theirs, and a film watched stays."""
     sign_in(app)
     first, _ = minimal(app, "film-watches")
     person = app.post_json("/api/people", {"first_name": "Doron"}, status=201).json
-    seen = app.post_json("/api/film-watches", {**first, "date": "2020-12-31", "rating": 8, "review": "Good", "people": [person["id"]]}, status=201).json
+    seen = app.post_json(
+        "/api/film-watches", {**first, "date": "2020-12-31", "rating": 8, "review": "Good", "people": [person["id"]]}, status=201
+    ).json
     again = app.post_json("/api/film-watches", {**first, "date": "2022-07-23", "rating": 9}, status=201).json
-    wanted = app.post_json("/api/film-watches", {**first, "status": "wishlist", "recommended_by_id": person["id"]}, status=201).json
-    assert (seen["name"], seen["year"], seen["url"], seen["with"]) == ("Interstellar", 2014, "https://www.imdb.com/title/tt0816692/", ["Doron"])
+    wanted = app.post_json(
+        "/api/film-watches", {**first, "status": "wishlist", "recommended_by_id": person["id"]}, status=201
+    ).json
+    assert (seen["name"], seen["year"], seen["url"], seen["with"]) == (
+        "Interstellar",
+        2014,
+        "https://www.imdb.com/title/tt0816692/",
+        ["Doron"],
+    )
     assert (wanted["status_name"], wanted["recommended_by"]) == ("Want to see", {"id": person["id"], "name": "Doron"})
     # the latest watched first, the one still to see last
     assert [w["id"] for w in app.get("/api/film-watches").json] == [again["id"], seen["id"], wanted["id"]]
@@ -277,10 +310,16 @@ def test_film_watches(app: webtest.TestApp, engine: Engine) -> None:
     # a film someone watched stays; and two films are not one IMDb id
     sign_in_admin(app, engine)
     app.delete(f"/api/films/{first['film_id']}", status=409)
-    assert app.post_json("/api/films", {"name": "Interstellar", "imdb_id": "https://www.imdb.com/title/tt0816692/"}, status=409).json == {
+    assert app.post_json(
+        "/api/films", {"name": "Interstellar", "imdb_id": "https://www.imdb.com/title/tt0816692/"}, status=409
+    ).json == {
         "error": "imdb_id: tt0816692 is in Films already",
     }
-    added = app.post_json("/api/films", {"name": "Dune", "imdb_id": "1160419", "genres": "science fiction, drama, drama", "wikidata_id": "Q60834962"}, status=201).json
+    added = app.post_json(
+        "/api/films",
+        {"name": "Dune", "imdb_id": "1160419", "genres": "science fiction, drama, drama", "wikidata_id": "Q60834962"},
+        status=201,
+    ).json
     assert (added["imdb_id"], added["genres"]) == ("tt1160419", ["science fiction", "drama"])
     app.post_json("/api/films", {"name": "Dune", "rotten_tomatoes_id": "dune"}, status=400)
     # the other account sees the film, and none of the watches
@@ -290,22 +329,34 @@ def test_film_watches(app: webtest.TestApp, engine: Engine) -> None:
 
 
 def test_series_are_films_of_another_kind(app: webtest.TestApp, engine: Engine) -> None:
-    """ A series is listed on the Series pages, a film on the Films pages; a film made a series moves, with its watches. """
+    """A series is listed on the Series pages, a film on the Films pages; a film made a series moves, with its watches."""
     sign_in(app)
-    series_watch = app.post_json("/api/series-watches", {**minimal(app, "series-watches")[0], "seasons_seen": "3, 1, 2", "seasons_not_seen": "4"}, status=201).json
+    series_watch = app.post_json(
+        "/api/series-watches",
+        {**minimal(app, "series-watches")[0], "seasons_seen": "3, 1, 2", "seasons_not_seen": "4"},
+        status=201,
+    ).json
     film_watch = app.post_json("/api/film-watches", minimal(app, "film-watches")[0], status=201).json
-    assert (series_watch["kind_name"], series_watch["seasons_seen"], series_watch["seasons_not_seen"]) == ("Series", [1, 2, 3], [4])
+    assert (series_watch["kind_name"], series_watch["seasons_seen"], series_watch["seasons_not_seen"]) == (
+        "Series",
+        [1, 2, 3],
+        [4],
+    )
     assert [w["id"] for w in app.get("/api/series-watches").json] == [series_watch["id"]]
     assert [w["id"] for w in app.get("/api/film-watches").json] == [film_watch["id"]]
     assert [f["name"] for f in app.get("/api/series").json] == ["The Leftovers"]
-    app.post_json("/api/series-watches", {**minimal(app, "series-watches")[0], "seasons_seen": "1", "seasons_not_seen": "1"}, status=400)
+    app.post_json(
+        "/api/series-watches", {**minimal(app, "series-watches")[0], "seasons_seen": "1", "seasons_not_seen": "1"}, status=400
+    )
     app.post_json("/api/series-watches", {**minimal(app, "series-watches")[0], "seasons_seen": "one"}, status=400)
     sign_in_admin(app, engine)
     film = app.get("/api/films").json[0]
     app.put_json(f"/api/films/{film['id']}", {"name": film["name"], "imdb_id": film["imdb_id"], "kind": "series"})
     assert app.get("/api/films").json == []
     assert sorted(f["name"] for f in app.get("/api/series").json) == ["Interstellar", "The Leftovers"]
-    assert app.post_json("/api/series", {"name": "Fauda", "kind": "anime"}, status=400).json == {"error": "kind: expected one of film, series"}
+    assert app.post_json("/api/series", {"name": "Fauda", "kind": "anime"}, status=400).json == {
+        "error": "kind: expected one of film, series"
+    }
 
 
 def test_a_page_that_is_not_one(app: webtest.TestApp) -> None:
@@ -315,13 +366,18 @@ def test_a_page_that_is_not_one(app: webtest.TestApp) -> None:
     app.delete("/api/unicorns/1", status=404)
 
 
-@pytest.mark.parametrize("path", ["concert-visits", "audio-courses", "episodes-heard", "film-watches", "series-watches", "youtube-videos"])
-@pytest.mark.parametrize(("date", "precision", "sort"), [
-    ("2003", "year", "2003"),
-    ("2003-07", "month", "2003-07"),
-    ("2003-07-14", "day", "2003-07-14"),
-    ("", None, ""),
-])
+@pytest.mark.parametrize(
+    "path", ["concert-visits", "audio-courses", "episodes-heard", "film-watches", "series-watches", "youtube-videos"]
+)
+@pytest.mark.parametrize(
+    ("date", "precision", "sort"),
+    [
+        ("2003", "year", "2003"),
+        ("2003-07", "month", "2003-07"),
+        ("2003-07-14", "day", "2003-07-14"),
+        ("", None, ""),
+    ],
+)
 def test_a_date_is_as_exact_as_it_is_known(app: webtest.TestApp, path: str, date: str, precision: str | None, sort: str) -> None:
     sign_in(app)
     first = minimal(app, path)[0]
@@ -335,15 +391,18 @@ def test_a_date_is_as_exact_as_it_is_known(app: webtest.TestApp, path: str, date
     assert (cleared["date"], cleared["date_precision"], cleared["date_sort"]) == (None, None, "")
 
 
-@pytest.mark.parametrize(("body", "error"), [
-    ({"date": "2003-13"}, "date: no such month"),
-    ({"date": "2003-00"}, "date: no such month"),
-    ({"date": "2003-02-30"}, "date: expected YYYY, YYYY-MM or YYYY-MM-DD"),
-    ({"date": "July 2003"}, "date: expected YYYY, YYYY-MM or YYYY-MM-DD"),
-    ({"date": "03"}, "date: expected YYYY, YYYY-MM or YYYY-MM-DD"),
-    ({"date": 2003}, "date: expected a string"),
-    ({"date": "2003", "date_timezone": "Mars/Olympus"}, "date_timezone: unknown time zone 'Mars/Olympus'"),
-])
+@pytest.mark.parametrize(
+    ("body", "error"),
+    [
+        ({"date": "2003-13"}, "date: no such month"),
+        ({"date": "2003-00"}, "date: no such month"),
+        ({"date": "2003-02-30"}, "date: expected YYYY, YYYY-MM or YYYY-MM-DD"),
+        ({"date": "July 2003"}, "date: expected YYYY, YYYY-MM or YYYY-MM-DD"),
+        ({"date": "03"}, "date: expected YYYY, YYYY-MM or YYYY-MM-DD"),
+        ({"date": 2003}, "date: expected a string"),
+        ({"date": "2003", "date_timezone": "Mars/Olympus"}, "date_timezone: unknown time zone 'Mars/Olympus'"),
+    ],
+)
 def test_a_date_that_is_not_one(app: webtest.TestApp, body: dict[str, Any], error: str) -> None:
     sign_in(app)
     assert app.post_json("/api/concert-visits", {"name": "Jarrett", **body}, status=400).json == {"error": error}
@@ -391,8 +450,12 @@ def test_an_admin_changes_shared_data_only_with_edit_shared_on(app: webtest.Test
 def test_only_an_admin_turns_edit_shared_on(app: webtest.TestApp) -> None:
     sign_in(app)
     assert app.get("/api/config").json["user"]["edit_shared"] is False
-    assert app.put_json("/api/account/edit-shared", {"edit_shared": True}, status=403).json == {"error": "only an admin may change the shared data"}
-    assert app.put_json("/api/account/edit-shared", {"edit_shared": "yes"}, status=400).json == {"error": "edit_shared: expected true or false"}
+    assert app.put_json("/api/account/edit-shared", {"edit_shared": True}, status=403).json == {
+        "error": "only an admin may change the shared data"
+    }
+    assert app.put_json("/api/account/edit-shared", {"edit_shared": "yes"}, status=400).json == {
+        "error": "edit_shared: expected true or false"
+    }
 
 
 def test_a_users_rows_point_at_shared_ones(app: webtest.TestApp, engine: Engine) -> None:
@@ -432,15 +495,20 @@ def test_what_a_row_points_at_is_the_users_own(app: webtest.TestApp) -> None:
         assert app.get(f"/api/{path}").json == []
 
 
-@pytest.mark.parametrize(("path", "body", "error"), [
-    ("places", {"name": "Barby"}, "Barby is already in Places"),
-    ("groups", {"name": "Trio"}, "Trio is already in Groups"),
-    ("countries", {"name": "Israel"}, "Israel is already in Countries"),
-    ("cities", {"name": "Haifa"}, "Haifa is already in Cities"),
-    ("organizations", {"name": "ACME"}, "ACME is already in Organizations"),
-    ("youtube-videos", {"youtube_id": "dQw4w9WgXcQ", "name": "A song"}, "that video is in your list already"),
-])
-def test_what_is_there_is_not_added_again(app: webtest.TestApp, engine: Engine, path: str, body: dict[str, Any], error: str) -> None:
+@pytest.mark.parametrize(
+    ("path", "body", "error"),
+    [
+        ("places", {"name": "Barby"}, "Barby is already in Places"),
+        ("groups", {"name": "Trio"}, "Trio is already in Groups"),
+        ("countries", {"name": "Israel"}, "Israel is already in Countries"),
+        ("cities", {"name": "Haifa"}, "Haifa is already in Cities"),
+        ("organizations", {"name": "ACME"}, "ACME is already in Organizations"),
+        ("youtube-videos", {"youtube_id": "dQw4w9WgXcQ", "name": "A song"}, "that video is in your list already"),
+    ],
+)
+def test_what_is_there_is_not_added_again(
+    app: webtest.TestApp, engine: Engine, path: str, body: dict[str, Any], error: str
+) -> None:
     sign_in_admin(app, engine)
     first = app.post_json(f"/api/{path}", body, status=201).json
     assert app.post_json(f"/api/{path}", body, status=409).json == {"error": error}
@@ -459,10 +527,13 @@ def test_a_region_is_a_row_its_cities_share(app: webtest.TestApp, engine: Engine
     assert (austin["region"], dallas["region"]) == ("Texas", "Texas")
     # one row for the two of them; the same name in another country is another region
     london = app.post_json("/api/cities", {"name": "London", "region": "Ontario", "country_id": canada}, status=201).json
-    texas, = [region for region in app.get("/api/regions").json if region["name"] == "Texas"]
+    (texas,) = [region for region in app.get("/api/regions").json if region["name"] == "Texas"]
     assert texas["country"] == {"id": usa, "name": "USA"}
     assert [city["name"] for city in texas["cities"]] == ["Austin", "Dallas"]
-    assert [(region["name"], region["country"]["name"]) for region in app.get("/api/regions").json] == [("Ontario", "Canada"), ("Texas", "USA")]
+    assert [(region["name"], region["country"]["name"]) for region in app.get("/api/regions").json] == [
+        ("Ontario", "Canada"),
+        ("Texas", "USA"),
+    ]
     # a city is a name once in a region of a country, and once more in another region
     app.post_json("/api/cities", {"name": "Austin", "region": "Texas", "country_id": usa}, status=409)
     app.post_json("/api/cities", {"name": "Austin", "region": "Minnesota", "country_id": usa}, status=201)

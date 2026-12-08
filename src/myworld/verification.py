@@ -47,14 +47,14 @@ class VerificationError(Exception):
 
 class Mailer(Protocol):
     def send(self, email: str, continue_url: str) -> None:
-        """ Mail the address a link that leads to continue_url. """
+        """Mail the address a link that leads to continue_url."""
 
     def forget(self, email: str) -> None:
-        """ The address is verified: drop whatever sending it needed. """
+        """The address is verified: drop whatever sending it needed."""
 
 
 class IdentityPlatform:
-    """ The verification mail, sent through Identity Platform. """
+    """The verification mail, sent through Identity Platform."""
 
     def __init__(self, credentials: google.auth.credentials.Credentials, project_id: str) -> None:
         credentials = google.auth.credentials.with_scopes_if_required(credentials, SCOPES)
@@ -89,12 +89,17 @@ class IdentityPlatform:
         self.forget(email)
         password = secrets.token_urlsafe(32)
         self._post(f"{self.admin}/accounts", {"email": email, "password": password})
-        signed_in = self._post(f"{API}/accounts:signInWithPassword", {"email": email, "password": password, "returnSecureToken": True})
-        self._post(f"{API}/accounts:sendOobCode", {"requestType": "VERIFY_EMAIL", "idToken": signed_in["idToken"], "continueUrl": continue_url})
+        signed_in = self._post(
+            f"{API}/accounts:signInWithPassword", {"email": email, "password": password, "returnSecureToken": True}
+        )
+        self._post(
+            f"{API}/accounts:sendOobCode",
+            {"requestType": "VERIFY_EMAIL", "idToken": signed_in["idToken"], "continueUrl": continue_url},
+        )
 
 
 class LogMailer:
-    """ Local development: the link goes to the server log instead of a mailbox. """
+    """Local development: the link goes to the server log instead of a mailbox."""
 
     def send(self, email: str, continue_url: str) -> None:
         logger.warning("verification link for %s: %s", email, continue_url)

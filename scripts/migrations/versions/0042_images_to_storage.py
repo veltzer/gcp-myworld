@@ -41,7 +41,9 @@ def to_storage(bind: sa.Connection) -> int:
     while True:
         rows = bind.execute(
             sa.select(images.c.id, images.c.content_type, images.c.sha256, images.c.data)
-            .where(images.c.id > last, images.c.data.is_not(None)).order_by(images.c.id).limit(BATCH),
+            .where(images.c.id > last, images.c.data.is_not(None))
+            .order_by(images.c.id)
+            .limit(BATCH),
         ).all()
         if not rows:
             return count

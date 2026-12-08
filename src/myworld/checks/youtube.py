@@ -40,14 +40,14 @@ def check_youtube_ids(session: Session) -> Result:
 
 @check("youtube-dates", "Every YouTube video has a date", "YouTube videos", "youtube")
 def check_youtube_dates(session: Session) -> Result:
-    """ Every YouTube video, of every account, has the date it was watched (a day, a month, a year or a full time). """
+    """Every YouTube video, of every account, has the date it was watched (a day, a month, a year or a full time)."""
     videos = rows(session, YouTubeVideo)
     return Result(checked=len(videos), problems=[problem(v, "has no date") for v in videos if not dated(v)])
 
 
 @check("youtube-reviews", "Every YouTube video is rated and reviewed", "YouTube videos", "youtube")
 def check_youtube_reviews(session: Session) -> Result:
-    """ Every YouTube video, of every account, has a rating and a review. """
+    """Every YouTube video, of every account, has a rating and a review."""
     videos = rows(session, YouTubeVideo)
     problems = []
     for video in videos:
@@ -59,6 +59,6 @@ def check_youtube_reviews(session: Session) -> Result:
 
 @check("youtube-devices", "Every YouTube video has a device", "YouTube videos", "youtube")
 def check_youtube_devices(session: Session) -> Result:
-    """ Every YouTube video, of every account, has the device it was watched on. """
+    """Every YouTube video, of every account, has the device it was watched on."""
     videos = rows(session, YouTubeVideo)
     return Result(checked=len(videos), problems=[problem(v, "has no device") for v in videos if v.device_id is None])

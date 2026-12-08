@@ -2,8 +2,6 @@
 Checks of the small lists a user keeps: the types, the relations and the devices.
 """
 
-
-
 from typing import TYPE_CHECKING
 
 from myworld.checks.core import (
@@ -43,7 +41,7 @@ type _Enumeration = type[OrganizationType | PersonType | RelationType | PersonRe
 
 
 def _enumeration_checks(dataset: str, model: _Enumeration, used: Callable[[Session], set[int]]) -> None:
-    """ The checks every enumeration has: each value used, described, and not there twice. """
+    """The checks every enumeration has: each value used, described, and not there twice."""
     one = one_of(dataset)
     noun = f"{one}s"
 
@@ -53,11 +51,15 @@ def _enumeration_checks(dataset: str, model: _Enumeration, used: Callable[[Sessi
 
     def check_described(session: Session) -> Result:
         all_rows = rows(session, model)
-        return Result(checked=len(all_rows), problems=[problem(r, "has no description") for r in all_rows if not r.description.strip()])
+        return Result(
+            checked=len(all_rows), problems=[problem(r, "has no description") for r in all_rows if not r.description.strip()]
+        )
 
     def check_twice(session: Session) -> Result:
         all_rows = rows(session, model)
-        return Result(checked=len(all_rows), problems=twice(all_rows, lambda row: (row.owner_id, row.name.strip().lower()), "name", one))
+        return Result(
+            checked=len(all_rows), problems=twice(all_rows, lambda row: (row.owner_id, row.name.strip().lower()), "name", one)
+        )
 
     check_used.__doc__ = f"Every {one}, of every account, is used by at least one row; one used by nothing can go."
     check_described.__doc__ = f"Every {one}, of every account, has a description, so its tooltip and page say what it means."
@@ -70,23 +72,21 @@ def _enumeration_checks(dataset: str, model: _Enumeration, used: Callable[[Sessi
 
 @check("device-photos", "Every device has a photo", "devices", "devices")
 def check_device_photos(session: Session) -> Result:
-    """ Every device, of every account, has a photo (scripts/fetch_pictures.py --only devices takes Wikipedia's). """
+    """Every device, of every account, has a photo (scripts/fetch_pictures.py --only devices takes Wikipedia's)."""
     devices = rows(session, Device)
-    return Result(checked=len(devices), problems=[
-        problem(d, "has no photo") for d in devices if d.image_id is None
-    ])
+    return Result(checked=len(devices), problems=[problem(d, "has no photo") for d in devices if d.image_id is None])
 
 
 @check("person-type-photos", "Every profession has a photo", "professions", "person-types")
 def check_profession_photos(session: Session) -> Result:
-    """ Every profession, of every account, has a photo (scripts/fetch_pictures.py --only professions takes Wikipedia's). """
+    """Every profession, of every account, has a photo (scripts/fetch_pictures.py --only professions takes Wikipedia's)."""
     kinds = rows(session, PersonType)
-    return Result(checked=len(kinds), problems=[
-        problem(k, "has no photo") for k in kinds if k.image_id is None
-    ])
+    return Result(checked=len(kinds), problems=[problem(k, "has no photo") for k in kinds if k.image_id is None])
 
 
-_enumeration_checks("organization-types", OrganizationType, lambda session: ids(session, organization_type_links.c.organization_type_id))
+_enumeration_checks(
+    "organization-types", OrganizationType, lambda session: ids(session, organization_type_links.c.organization_type_id)
+)
 
 
 _enumeration_checks("person-types", PersonType, lambda session: ids(session, person_type_links.c.person_type_id))
@@ -98,7 +98,20 @@ _enumeration_checks("relation-types", RelationType, lambda session: ids(session,
 _enumeration_checks("person-relation-types", PersonRelationType, lambda session: ids(session, PersonRelation.relation_type_id))
 
 
-_enumeration_checks("person-organization-types", PersonOrganizationType, lambda session: ids(session, PersonOrganization.relation_type_id))
+_enumeration_checks(
+    "person-organization-types", PersonOrganizationType, lambda session: ids(session, PersonOrganization.relation_type_id)
+)
 
 
-_enumeration_checks("devices", Device, lambda session: ids(session, AudioCourse.device_id, AudioBookListen.device_id, EpisodeHeard.device_id, FilmWatch.device_id, YouTubeVideo.device_id))
+_enumeration_checks(
+    "devices",
+    Device,
+    lambda session: ids(
+        session,
+        AudioCourse.device_id,
+        AudioBookListen.device_id,
+        EpisodeHeard.device_id,
+        FilmWatch.device_id,
+        YouTubeVideo.device_id,
+    ),
+)

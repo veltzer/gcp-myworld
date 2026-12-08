@@ -107,13 +107,16 @@ def opponents(root: ET.Element) -> dict[str, tuple[str, str]]:
             raise ChessXmlError(f"opponent {field.get('id')} has no name and no description")
         category = field.get("category", "")
         category = CATEGORIES.get(category, category).replace("_", " ").replace("-", " ")
-        about = [f"opponent: {description}" if name and description else "", f"opponent's category: {category}" if category else ""]
+        about = [
+            f"opponent: {description}" if name and description else "",
+            f"opponent's category: {category}" if category else "",
+        ]
         found[field["id"]] = (name or description, "; ".join(part for part in about if part))
     return found
 
 
 def games(path: Path) -> list[dict[str, Any]]:
-    """ The games of the file, in order, as rows of chess_games (less whose they are). """
+    """The games of the file, in order, as rows of chess_games (less whose they are)."""
     root = ET.fromstring(re.sub(r"<!DOCTYPE[^>]*>", "", path.read_text(encoding="utf-8"), count=1))
     names = opponents(root)
     rows = []
@@ -129,31 +132,62 @@ def games(path: Path) -> list[dict[str, Any]]:
         date_ymd, date_y = when(field.get("date", UNKNOWN))
         # a day no calendar has is kept as the file wrote it
         name, about = names[field["opponentid"]]
-        remarks = [field.get("remark", ""), f"dated {field['date']} in chess.xml, a day its month does not have" if date_y else "",
-                   f"length: {length}" if length and length != time_control else "", about]
-        rows.append({
-            "source_key": KEY.format(place),
-            "color": "", "white": "", "black": "", "white_elo": None, "black_elo": None,
-            "opponent": name, "outcome": OUTCOMES[field["result"]],
-            "result": "*", "termination": "stalemate" if field["result"] == "pat" else "",
-            "time_control": time_control[:50], "eco": "", "opening": "", "event": "", "site": "Over the board", "link": "",
-            "plies": 0, "final_position": "", "pgn": "", "remark": "; ".join(part for part in remarks if part),
-            "date_utcz": None, "date_ymd": date_ymd, "date_my": "", "date_y": date_y, "date_timezone": "",
-        })
+        remarks = [
+            field.get("remark", ""),
+            f"dated {field['date']} in chess.xml, a day its month does not have" if date_y else "",
+            f"length: {length}" if length and length != time_control else "",
+            about,
+        ]
+        rows.append(
+            {
+                "source_key": KEY.format(place),
+                "color": "",
+                "white": "",
+                "black": "",
+                "white_elo": None,
+                "black_elo": None,
+                "opponent": name,
+                "outcome": OUTCOMES[field["result"]],
+                "result": "*",
+                "termination": "stalemate" if field["result"] == "pat" else "",
+                "time_control": time_control[:50],
+                "eco": "",
+                "opening": "",
+                "event": "",
+                "site": "Over the board",
+                "link": "",
+                "plies": 0,
+                "final_position": "",
+                "pgn": "",
+                "remark": "; ".join(part for part in remarks if part),
+                "date_utcz": None,
+                "date_ymd": date_ymd,
+                "date_my": "",
+                "date_y": date_y,
+                "date_timezone": "",
+            }
+        )
     return rows
 
 
 def import_chess_xml(session: Session, owner: User, path: Path) -> dict[str, int]:
-    """ Add the games of path that owner does not have yet. Does not commit. """
-    have = set(session.scalars(select(ChessGame.source_key).where(ChessGame.owner_id == owner.id, ChessGame.source_key.startswith("chess.xml:"))))
+    """Add the games of path that owner does not have yet. Does not commit."""
+    have = set(
+        session.scalars(
+            select(ChessGame.source_key).where(ChessGame.owner_id == owner.id, ChessGame.source_key.startswith("chess.xml:"))
+        )
+    )
     found = games(path)
     rows = [{**row, "owner_id": owner.id} for row in found if row["source_key"] not in have]
     for start in range(0, len(rows), BATCH):
-        session.execute(insert(ChessGame).values(rows[start:start + BATCH]))
+        session.execute(insert(ChessGame).values(rows[start : start + BATCH]))
     session.flush()
     return {
-        "games read": len(found), "added": len(rows), "already there": len(found) - len(rows),
-        "dated only by their year": sum(row["date_y"] is not None for row in rows), "with no date": sum(row["date_ymd"] is None and row["date_y"] is None for row in rows),
+        "games read": len(found),
+        "added": len(rows),
+        "already there": len(found) - len(rows),
+        "dated only by their year": sum(row["date_y"] is not None for row in rows),
+        "with no date": sum(row["date_ymd"] is None and row["date_y"] is None for row in rows),
     }
 
 
@@ -179,7 +213,9 @@ def main() -> int:
         else:
             session.commit()
     summary = ", ".join(f"{count} {what}" for what, count in counts.items())
-    print(f"{engine.url.render_as_string(hide_password=True)}: chess games of {args.file.name} for {who}: {summary}{' (dry run: rolled back)' if args.dry_run else ''}")
+    print(
+        f"{engine.url.render_as_string(hide_password=True)}: chess games of {args.file.name} for {who}: {summary}{' (dry run: rolled back)' if args.dry_run else ''}"
+    )
     return 0
 
 

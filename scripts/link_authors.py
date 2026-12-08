@@ -41,7 +41,7 @@ BOOK_AUTHOR = ("Book Author", "Someone who wrote a book I read or own")
 
 
 def author_names(creator: str) -> list[str]:
-    """ The names in a creator text, in order, each once. """
+    """The names in a creator text, in order, each once."""
     return list(dict.fromkeys(name for name in SEPARATOR.split(creator.strip()) if name))
 
 
@@ -54,8 +54,11 @@ def main() -> int:
     linked = added = skipped = 0
     with Session(engine) as session:
         entries = session.scalars(
-            select(UserWork).join(Work).where(Work.kind == "book", ~UserWork.authors.any())
-            .order_by(UserWork.owner_id, Work.title).options(selectinload(UserWork.work))
+            select(UserWork)
+            .join(Work)
+            .where(Work.kind == "book", ~UserWork.authors.any())
+            .order_by(UserWork.owner_id, Work.title)
+            .options(selectinload(UserWork.work))
         ).all()
         people: dict[int, dict[str, list[Person]]] = {}
         book_authors: dict[int, PersonType] = {}
@@ -65,7 +68,9 @@ def main() -> int:
                 people[owner] = {}
                 for person in session.scalars(select(Person).where(Person.owner_id == owner).options(selectinload(Person.types))):
                     people[owner].setdefault(naming.key(person.name), []).append(person)
-                kind = session.scalars(select(PersonType).where(PersonType.owner_id == owner, PersonType.name == BOOK_AUTHOR[0])).first()
+                kind = session.scalars(
+                    select(PersonType).where(PersonType.owner_id == owner, PersonType.name == BOOK_AUTHOR[0])
+                ).first()
                 if kind is None:
                     kind = PersonType(owner_id=owner, name=BOOK_AUTHOR[0], description=BOOK_AUTHOR[1])
                     session.add(kind)
@@ -88,7 +93,15 @@ def main() -> int:
                     authors.append(found[0])
                     continue
                 honorific, first_name, middle_name, surname = naming.split_name(name) or ("", name, "", "")
-                person = Person(owner_id=owner, honorific=honorific, first_name=first_name, middle_name=middle_name, surname=surname, description="", types=[])
+                person = Person(
+                    owner_id=owner,
+                    honorific=honorific,
+                    first_name=first_name,
+                    middle_name=middle_name,
+                    surname=surname,
+                    description="",
+                    types=[],
+                )
                 session.add(person)
                 people[owner][naming.key(name)] = [person]
                 authors.append(person)

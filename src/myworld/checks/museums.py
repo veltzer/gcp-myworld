@@ -29,19 +29,19 @@ if TYPE_CHECKING:
 
 
 def _museums(session: Session) -> list[Place]:
-    """ Every museum: the places of the kind Museum, by name and then as added. """
+    """Every museum: the places of the kind Museum, by name and then as added."""
     return [place for place in rows(session, Place) if any(kind.name == MUSEUM_KIND for kind in place.kinds)]
 
 
 def _visits(session: Session) -> list[Visit]:
-    """ Every museum visit, of every account: by account, then as added. """
+    """Every museum visit, of every account: by account, then as added."""
     query = select(Visit).join(VisitType).where(VisitType.name == MUSEUM_VISIT).order_by(Visit.owner_id, Visit.id)
     return list(session.scalars(query))
 
 
 @check("museum-dates", "Every museum visit has a date", "museum visits", "museums")
 def check_museum_dates(session: Session) -> Result:
-    """ Every museum visit, of every account, has a date: a day, a month, a year or a full time, whichever is known. """
+    """Every museum visit, of every account, has a date: a day, a month, a year or a full time, whichever is known."""
     visits = _visits(session)
     problems = [
         problem(visit, "has no date")
@@ -53,7 +53,7 @@ def check_museum_dates(session: Session) -> Result:
 
 @check("museum-visit-places", "Every museum visit is to a museum", "museum visits", "museums")
 def check_museum_visit_places(session: Session) -> Result:
-    """ Every museum visit, of every account, is to a place of the kind Museum: not to none (an admin deleted it), nor to a place that is no museum. """
+    """Every museum visit, of every account, is to a place of the kind Museum: not to none (an admin deleted it), nor to a place that is no museum."""
     visits = _visits(session)
     problems = []
     for visit in visits:
@@ -66,16 +66,22 @@ def check_museum_visit_places(session: Session) -> Result:
 
 @check("museum-addresses", "Every museum has an address", "museums", "museums")
 def check_museum_addresses(session: Session) -> Result:
-    """ Every museum has its street address. """
+    """Every museum has its street address."""
     museums = _museums(session)
-    return Result(checked=len(museums), problems=[problem(museum, "has no address") for museum in museums if not museum.street.strip()])
+    return Result(
+        checked=len(museums), problems=[problem(museum, "has no address") for museum in museums if not museum.street.strip()]
+    )
 
 
 @check("museum-locations", "Every museum is on the map", "museums", "museums")
 def check_museum_locations(session: Session) -> Result:
-    """ Every museum has a latitude and a longitude (scripts/geocode.py finds them from the address). """
+    """Every museum has a latitude and a longitude (scripts/geocode.py finds them from the address)."""
     museums = _museums(session)
-    problems = [problem(museum, "has no latitude and longitude") for museum in museums if museum.latitude is None or museum.longitude is None]
+    problems = [
+        problem(museum, "has no latitude and longitude")
+        for museum in museums
+        if museum.latitude is None or museum.longitude is None
+    ]
     return Result(checked=len(museums), problems=problems)
 
 
@@ -99,21 +105,23 @@ def check_museum_company(session: Session) -> Result:
 
 @check("museum-photos", "Every museum has a photo", "museums", "museums")
 def check_museum_photos(session: Session) -> Result:
-    """ Every museum has a photo. """
+    """Every museum has a photo."""
     museums = _museums(session)
-    return Result(checked=len(museums), problems=[problem(museum, "has no photo") for museum in museums if museum.image_id is None])
+    return Result(
+        checked=len(museums), problems=[problem(museum, "has no photo") for museum in museums if museum.image_id is None]
+    )
 
 
 @check("museum-cities", "Every museum is in a city", "museums", "museums")
 def check_museum_cities(session: Session) -> Result:
-    """ Every museum says which city it is in (the Cities page). """
+    """Every museum says which city it is in (the Cities page)."""
     museums = _museums(session)
     return Result(checked=len(museums), problems=[problem(museum, "has no city") for museum in museums if museum.city_id is None])
 
 
 @check("museum-ratings", "Every museum visit is rated and reviewed", "museum visits", "museums")
 def check_museum_ratings(session: Session) -> Result:
-    """ Every museum visit, of every account, has a rating and a review. """
+    """Every museum visit, of every account, has a rating and a review."""
     visits = _visits(session)
     problems = []
     for visit in visits:
@@ -125,6 +133,6 @@ def check_museum_ratings(session: Session) -> Result:
 
 @check("museum-duplicates", "No museum is listed twice", "museums", "museums")
 def check_museum_duplicates(session: Session) -> Result:
-    """ No two museums have the same name in the same city (ignoring case and spaces). """
+    """No two museums have the same name in the same city (ignoring case and spaces)."""
     museums = _museums(session)
     return Result(checked=len(museums), problems=twice(museums, lambda m: (squashed(m.name), m.city_id or 0), "name and city"))

@@ -98,7 +98,7 @@ LINKED_ELSEWHERE_COLUMNS: tuple[Column[Any], ...] = (
 
 
 def columns_to_people() -> list[str]:
-    """ Every column of every table that points at people.id, as "table.column". """
+    """Every column of every table that points at people.id, as "table.column"."""
     return sorted(
         f"{table.name}.{fk.parent.name}"
         for table in Base.metadata.sorted_tables
@@ -112,7 +112,7 @@ def _model_of(table: Any) -> Any:
 
 
 def rows_of(session: Session, link: Link, person: Person) -> list[Any]:
-    """ The rows that name person through link: of its own table, or of the table a linking table links them to. """
+    """The rows that name person through link: of its own table, or of the table a linking table links them to."""
     table = link.column.table
     model = _model_of(table)
     if model is not None:
@@ -121,12 +121,14 @@ def rows_of(session: Session, link: Link, person: Person) -> list[Any]:
     target = _model_of(others[0].column.table)
     # a key of more than one column (a library entry is owner and work)
     pairs = select(*[fk.parent for fk in others]).where(link.column == person.id)
-    key = tuple_(*[getattr(target, fk.column.name) for fk in others]) if len(others) > 1 else getattr(target, others[0].column.name)
+    key = (
+        tuple_(*[getattr(target, fk.column.name) for fk in others]) if len(others) > 1 else getattr(target, others[0].column.name)
+    )
     return list(session.scalars(select(target).where(key.in_(pairs))))
 
 
 def reference(link: Link, row: Any) -> tuple[str, int, str]:
-    """ Where a row is shown, and as what: (page, id there, name). """
+    """Where a row is shown, and as what: (page, id there, name)."""
     if isinstance(row, Visit):
         # a museum's card is the museum, with every visit to it
         return link.view, row.place_id or 0, row.place.name if row.place else ""
@@ -138,7 +140,9 @@ def reference(link: Link, row: Any) -> tuple[str, int, str]:
     return link.view, row.id, str(row.name)
 
 
-def connections(session: Session, person: Person, shown: Callable[[str], bool], dated: Callable[[Any], dict[str, Any]]) -> list[dict[str, Any]]:
+def connections(
+    session: Session, person: Person, shown: Callable[[str], bool], dated: Callable[[Any], dict[str, Any]]
+) -> list[dict[str, Any]]:
     """
     Every group of rows that names person, each {label, view, items: [{id, name, view, date...}]},
     of the pages shown says may be shown; dated gives a row's date fields (empty for one with no date).

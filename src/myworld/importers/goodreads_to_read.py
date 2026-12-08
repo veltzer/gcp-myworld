@@ -36,7 +36,7 @@ BOOK_AUTHOR = "Book Author"
 
 
 def split_series(title: str) -> tuple[str, str]:
-    """ A Goodreads title as the book's title and its series ("Dune", "Dune, #1"); the series is "" when it says none. """
+    """A Goodreads title as the book's title and its series ("Dune", "Dune, #1"); the series is "" when it says none."""
     found = SERIES.match(title)
     return (found.group("title"), found.group("series")) if found else (title, "")
 
@@ -46,7 +46,7 @@ def _key(text: str) -> str:
 
 
 class _Library:
-    """ owner's books, found by Goodreads id, ISBN, title and author, and as the library keeps them (title, author, year). """
+    """owner's books, found by Goodreads id, ISBN, title and author, and as the library keeps them (title, author, year)."""
 
     def __init__(self, session: Session, owner: User) -> None:
         self.session, self.owner = session, owner
@@ -64,19 +64,21 @@ class _Library:
         return None
 
     def same(self, title: str, author: str, year: int | None) -> Work | None:
-        """ The work the library's identity (title, author, year) says is this one. """
+        """The work the library's identity (title, author, year) says is this one."""
         return next((w for w in self.works if (w.title, w.creator, w.year) == (title, author, year)), None)
 
 
 class _Authors:
-    """ owner's people by name: the one of a name, a new one (a Book Author) when none, nobody when two share it. """
+    """owner's people by name: the one of a name, a new one (a Book Author) when none, nobody when two share it."""
 
     def __init__(self, session: Session, owner: User) -> None:
         self.session, self.owner = session, owner
         self.by_name: dict[str, list[Person]] = {}
         for person in session.scalars(select(Person).where(Person.owner_id == owner.id)):
             self.by_name.setdefault(naming.key(person.name), []).append(person)
-        self.book_author = session.scalars(select(PersonType).where(PersonType.owner_id == owner.id, PersonType.name == BOOK_AUTHOR)).first()
+        self.book_author = session.scalars(
+            select(PersonType).where(PersonType.owner_id == owner.id, PersonType.name == BOOK_AUTHOR)
+        ).first()
         self.added = 0
 
     def of(self, name: str) -> Person | None:
@@ -87,7 +89,16 @@ class _Authors:
             return None
         if not found:
             honorific, first, middle, surname = naming.split_name(name) or ("", name, "", "")
-            found = [Person(owner_id=self.owner.id, honorific=honorific, first_name=first, middle_name=middle, surname=surname, description="")]
+            found = [
+                Person(
+                    owner_id=self.owner.id,
+                    honorific=honorific,
+                    first_name=first,
+                    middle_name=middle,
+                    surname=surname,
+                    description="",
+                )
+            ]
             self.session.add(found[0])
             self.by_name[naming.key(name)] = found
             self.added += 1
@@ -104,7 +115,12 @@ def _cover(session: Session, owner: User, book: goodreads.Book) -> Image | None:
     if fetched is None:
         return None
     data, content_type = fetched
-    image = storage.image(owner_id=owner.id, filename=f"book-goodreads-{book.goodreads_id}{IMAGE_EXTENSIONS[content_type]}", content_type=content_type, data=data)
+    image = storage.image(
+        owner_id=owner.id,
+        filename=f"book-goodreads-{book.goodreads_id}{IMAGE_EXTENSIONS[content_type]}",
+        content_type=content_type,
+        data=data,
+    )
     session.add(image)
     return image
 
@@ -117,14 +133,18 @@ def _notes(book: goodreads.Book, series: str) -> str:
 
 
 def store_wanted(session: Session, owner: User, books: list[goodreads.Book], report: Report) -> None:
-    """ Add the books owner's library does not have as wanted; give the ones it has their Goodreads id and ISBN when they have none. """
+    """Add the books owner's library does not have as wanted; give the ones it has their Goodreads id and ISBN when they have none."""
     library, authors = _Library(session, owner), _Authors(session, owner)
     by_code = languages.known(session)
     for book in books:
         title, series = split_series(book.title)
         work = library.find(book, title) or library.same(title, book.author, book.year)
         if work is not None and work.id in library.entries:
-            given = [name for name, value in (("goodreads_id", book.goodreads_id), ("isbn", book.isbn)) if value and not getattr(work, name)]
+            given = [
+                name
+                for name, value in (("goodreads_id", book.goodreads_id), ("isbn", book.isbn))
+                if value and not getattr(work, name)
+            ]
             for name in given:
                 setattr(work, name, getattr(book, name))
             if given:
@@ -133,8 +153,14 @@ def store_wanted(session: Session, owner: User, books: list[goodreads.Book], rep
             continue
         if work is None:
             work = Work(
-                owner_id=owner.id, kind="book", title=title[:500], creator=book.author[:500], year=book.year, isbn=book.isbn,
-                goodreads_id=book.goodreads_id, title_language=languages.language_of(by_code, title) or DEFAULT_LANGUAGE,
+                owner_id=owner.id,
+                kind="book",
+                title=title[:500],
+                creator=book.author[:500],
+                year=book.year,
+                isbn=book.isbn,
+                goodreads_id=book.goodreads_id,
+                title_language=languages.language_of(by_code, title) or DEFAULT_LANGUAGE,
             )
             session.add(work)
             library.works.append(work)
@@ -159,7 +185,7 @@ def store_wanted(session: Session, owner: User, books: list[goodreads.Book], rep
 
 
 def read_export(data: str) -> list[dict[str, Any]]:
-    """ An uploaded library export, as the books of its to-read shelf: all a run keeps of the file. """
+    """An uploaded library export, as the books of its to-read shelf: all a run keeps of the file."""
     try:
         return [goodreads.book_json(book) for book in goodreads.parse_export(data, SHELF)]
     except goodreads.GoodreadsError as e:
@@ -178,19 +204,28 @@ DONE_AS = (
     "Safe to run again: it only ever adds."
 )
 
-IMPORTER = register(Importer(
-    name="goodreads-to-read",
-    title="Goodreads: books to read",
-    description=(
-        "The books on the to-read shelf of a Goodreads library export, as books you want to read: " + DONE_AS + " Goodreads "
-        "shows a shelf to no one signed out, so each run takes a fresh export: on goodreads.com open My Books, Import and "
-        "export, Export Library, and pick the file it makes here. Only the to-read shelf's books are kept of it, not the file."
-    ),
-    dataset="book",
-    params=(Param(
-        name="export", title="Library export", kind="file", required=True, accept=".csv",
-        description="The CSV Goodreads' Export Library makes (goodreads_library_export.csv)",
-        read=read_export, said=lambda books: f"a library export with {len(books or [])} books to read",
-    ),),
-    run=run_export,
-))
+IMPORTER = register(
+    Importer(
+        name="goodreads-to-read",
+        title="Goodreads: books to read",
+        description=(
+            "The books on the to-read shelf of a Goodreads library export, as books you want to read: " + DONE_AS + " Goodreads "
+            "shows a shelf to no one signed out, so each run takes a fresh export: on goodreads.com open My Books, Import and "
+            "export, Export Library, and pick the file it makes here. Only the to-read shelf's books are kept of it, not the file."
+        ),
+        dataset="book",
+        params=(
+            Param(
+                name="export",
+                title="Library export",
+                kind="file",
+                required=True,
+                accept=".csv",
+                description="The CSV Goodreads' Export Library makes (goodreads_library_export.csv)",
+                read=read_export,
+                said=lambda books: f"a library export with {len(books or [])} books to read",
+            ),
+        ),
+        run=run_export,
+    )
+)

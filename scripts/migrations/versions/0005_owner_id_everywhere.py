@@ -21,7 +21,15 @@ branch_labels = None
 depends_on = None
 
 # the tables whose user_id becomes owner_id
-RENAMED = ("logins", "disabled_checks", "library_entries", "library_reads", "library_covers", "library_ownings", "library_entry_authors")
+RENAMED = (
+    "logins",
+    "disabled_checks",
+    "library_entries",
+    "library_reads",
+    "library_covers",
+    "library_ownings",
+    "library_entry_authors",
+)
 # what hangs on a library entry, by its owner and its work
 OF_AN_ENTRY = ("library_reads", "library_covers", "library_ownings", "library_entry_authors")
 IDENTITY = ["kind", "title", "creator", "year"]
@@ -32,7 +40,7 @@ def _columns(table: str) -> list[str]:
 
 
 def _rename(old: str, new: str) -> None:
-    """ The column old of every table in RENAMED that has one becomes new, and what is named after it follows. """
+    """The column old of every table in RENAMED that has one becomes new, and what is named after it follows."""
     bind = op.get_bind()
     for table in RENAMED:
         if old not in _columns(table):
@@ -49,7 +57,7 @@ def _rename(old: str, new: str) -> None:
 
 
 def _own_works() -> None:
-    """ Every work gets the account that has it; one that several have becomes one for each. """
+    """Every work gets the account that has it; one that several have becomes one for each."""
     bind = op.get_bind()
     copied = ", ".join(column for column in _columns("library_works") if column not in ("id", "owner_id"))
     kept = ", ".join(column for column in _columns("library_entries") if column != "work_id")
@@ -62,10 +70,23 @@ def _own_works() -> None:
         # another account has it too: a work of its own, as the first's is, and its entry moved to it
         ids = {"owner": owner, "work": work}
         ids["own"] = bind.execute(
-            sa.text(f"INSERT INTO library_works (owner_id, {copied}) SELECT :owner, {copied} FROM library_works WHERE id = :work RETURNING id"), ids,
+            sa.text(
+                f"INSERT INTO library_works (owner_id, {copied}) SELECT :owner, {copied} FROM library_works WHERE id = :work RETURNING id"
+            ),
+            ids,
         ).scalar_one()
-        bind.execute(sa.text("INSERT INTO library_work_titles (work_id, locale, title) SELECT :own, locale, title FROM library_work_titles WHERE work_id = :work ORDER BY id"), ids)
-        bind.execute(sa.text(f"INSERT INTO library_entries (work_id, {kept}) SELECT :own, {kept} FROM library_entries WHERE owner_id = :owner AND work_id = :work"), ids)
+        bind.execute(
+            sa.text(
+                "INSERT INTO library_work_titles (work_id, locale, title) SELECT :own, locale, title FROM library_work_titles WHERE work_id = :work ORDER BY id"
+            ),
+            ids,
+        )
+        bind.execute(
+            sa.text(
+                f"INSERT INTO library_entries (work_id, {kept}) SELECT :own, {kept} FROM library_entries WHERE owner_id = :owner AND work_id = :work"
+            ),
+            ids,
+        )
         for table in OF_AN_ENTRY:
             bind.execute(sa.text(f"UPDATE {table} SET work_id = :own WHERE owner_id = :owner AND work_id = :work"), ids)
         bind.execute(sa.text("DELETE FROM library_entries WHERE owner_id = :owner AND work_id = :work"), ids)
@@ -94,7 +115,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """ The works stay one for each account: where two accounts have the same one, the constraint of before refuses, and they are merged by hand first. """
+    """The works stay one for each account: where two accounts have the same one, the constraint of before refuses, and they are merged by hand first."""
     with op.batch_alter_table("library_works") as batch:
         batch.drop_constraint("uq_work_identity", type_="unique")
         batch.drop_index("ix_library_works_owner_id")

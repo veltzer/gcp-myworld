@@ -36,7 +36,9 @@ def check_logos(session: Session) -> Result:
     file. The margin and centering are not checked.
     """
     users_of: dict[int | None, list[tuple[str, int]]] = {}
-    for image_id, name, organization_id in session.execute(select(Organization.image_id, Organization.name, Organization.id).order_by(Organization.name)):
+    for image_id, name, organization_id in session.execute(
+        select(Organization.image_id, Organization.name, Organization.id).order_by(Organization.name)
+    ):
         users_of.setdefault(image_id, []).append((name, organization_id))
     images = session.execute(
         select(Image.id, Image.owner_id, Image.filename, Image.sha256).where(Image.content_type == SVG_TYPE).order_by(Image.id),
@@ -56,7 +58,7 @@ def check_logos(session: Session) -> Result:
 
 @check("organization-logos", "Every organization has an SVG logo", "organizations", "organizations")
 def check_organization_logos(session: Session) -> Result:
-    """ Every organization, of every account, has a logo, and it is an SVG image (a logo is never a bitmap: doc/logos.md). """
+    """Every organization, of every account, has a logo, and it is an SVG image (a logo is never a bitmap: doc/logos.md)."""
     organizations = rows(session, Organization)
     logo_ids = [o.image_id for o in organizations if o.image_id is not None]
     types = dict(session.execute(select(Image.id, Image.content_type).where(Image.id.in_(logo_ids))).all())
@@ -77,40 +79,51 @@ def check_organization_has_website(session: Session) -> Result:
     is better than none.
     """
     organizations = rows(session, Organization)
-    return Result(checked=len(organizations), problems=[problem(o, "has no website") for o in organizations if not o.website.strip()])
+    return Result(
+        checked=len(organizations), problems=[problem(o, "has no website") for o in organizations if not o.website.strip()]
+    )
 
 
 @check("organization-relations", "Every organization is related to you", "organizations", "organizations")
 def check_organization_relations(session: Session) -> Result:
-    """ Every organization, of every account, has at least one relation type (taught there, consulted, ...). """
+    """Every organization, of every account, has at least one relation type (taught there, consulted, ...)."""
     related = set(session.scalars(select(organization_relation_types.c.organization_id)))
     organizations = rows(session, Organization)
-    return Result(checked=len(organizations), problems=[problem(o, "has no relation type") for o in organizations if o.id not in related])
+    return Result(
+        checked=len(organizations), problems=[problem(o, "has no relation type") for o in organizations if o.id not in related]
+    )
 
 
 @check("organization-addresses", "Every organization has an address", "organizations", "organizations")
 def check_organization_addresses(session: Session) -> Result:
-    """ Every organization, of every account, has a street address (the office you knew, not only the city). """
+    """Every organization, of every account, has a street address (the office you knew, not only the city)."""
     organizations = rows(session, Organization)
-    return Result(checked=len(organizations), problems=[problem(o, "has no address") for o in organizations if not o.street.strip()])
+    return Result(
+        checked=len(organizations), problems=[problem(o, "has no address") for o in organizations if not o.street.strip()]
+    )
 
 
 @check("organization-locations", "Every organization is on the map", "organizations", "organizations")
 def check_organization_locations(session: Session) -> Result:
-    """ Every organization, of every account, has a latitude and a longitude (scripts/geocode.py finds them from the address). """
+    """Every organization, of every account, has a latitude and a longitude (scripts/geocode.py finds them from the address)."""
     organizations = rows(session, Organization)
-    return Result(checked=len(organizations), problems=[problem(o, "has no latitude and longitude") for o in organizations if o.latitude is None or o.longitude is None])
+    return Result(
+        checked=len(organizations),
+        problems=[
+            problem(o, "has no latitude and longitude") for o in organizations if o.latitude is None or o.longitude is None
+        ],
+    )
 
 
 @check("organization-cities", "Every organization is in a city", "organizations", "organizations")
 def check_organization_cities(session: Session) -> Result:
-    """ Every organization, of every account, says which city it is in (the Cities page). """
+    """Every organization, of every account, says which city it is in (the Cities page)."""
     organizations = rows(session, Organization)
     return Result(checked=len(organizations), problems=[problem(o, "has no city") for o in organizations if o.city_id is None])
 
 
 @check("organization-duplicates", "No organization is listed twice", "organizations", "organizations")
 def check_organization_duplicates(session: Session) -> Result:
-    """ No account has two organizations of the same name (ignoring case and spaces). """
+    """No account has two organizations of the same name (ignoring case and spaces)."""
     organizations = rows(session, Organization)
     return Result(checked=len(organizations), problems=twice(organizations, lambda o: (o.owner_id, squashed(o.name)), "name"))

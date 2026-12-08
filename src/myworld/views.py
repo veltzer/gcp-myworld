@@ -47,6 +47,7 @@ STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file
 
 # ─── pages ───────────────────────────────────────────────────────────────────
 
+
 def _page(name: str) -> werkzeug.Response:
     """
     A page of html/, which the browser asks for again every time: its
@@ -80,19 +81,19 @@ def library() -> werkzeug.Response:
 
 @bp.route("/verify", methods=["GET"])
 def verify() -> werkzeug.Response:
-    """ Where the mailed link leads: choose the password of an email login (the token is read by app.js). """
+    """Where the mailed link leads: choose the password of an email login (the token is read by app.js)."""
     return _page("verify.html")
 
 
 @bp.route("/privacy", methods=["GET"])
 def privacy() -> werkzeug.Response:
-    """ The privacy policy: what is kept and what is done with it (the OAuth consent screen links to it). """
+    """The privacy policy: what is kept and what is done with it (the OAuth consent screen links to it)."""
     return _page("privacy.html")
 
 
 @bp.route("/about", methods=["GET"])
 def about() -> werkzeug.Response:
-    """ What My World is, who wrote it, and the build serving: the commit, when it was built and deployed (app/version). """
+    """What My World is, who wrote it, and the build serving: the commit, when it was built and deployed (app/version)."""
     return _page("about.html")
 
 
@@ -110,7 +111,7 @@ def favicon() -> werkzeug.Response:
 
 @bp.route("/app/version", methods=["GET"])
 def version() -> flask.Response:
-    """ The build serving: deploy_date and git_describe (the deploy stamp), built_at, started_at and revision. """
+    """The build serving: deploy_date and git_describe (the deploy stamp), built_at, started_at and revision."""
     info = dict(flask.current_app.config["build_info"])
     # Cloud Run injects the serving revision name at runtime.
     info["revision"] = os.environ.get("K_REVISION", "local")
@@ -125,6 +126,7 @@ def health() -> flask.Response:
 
 
 # ─── api ─────────────────────────────────────────────────────────────────────
+
 
 def _entry_json(entry: UserWork) -> dict[str, Any]:
     work = entry.work
@@ -181,7 +183,7 @@ def _kind(value: str) -> str:
 
 
 def _read_language(key: str, value: Any) -> str | None:
-    """ A language sent for a read: one of the languages table, or none when empty. """
+    """A language sent for a read: one of the languages table, or none when empty."""
     if value is None or value == "":
         return None
     if value not in languages.known(flask.g.db):
@@ -224,7 +226,10 @@ def _apply_reads(entry: UserWork, body: dict[str, Any], *, new: bool = False) ->
         value = body["reads"]
         if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
             raise ApiError(400, "reads: expected a list of {date, language, status, rating, review, started_on}")
-        entry.reads = [_read_fields(Read(review=""), {**dict.fromkeys(READ_FIELDS), **item, "finished_on": item.get("date")}, "reads") for item in value]
+        entry.reads = [
+            _read_fields(Read(review=""), {**dict.fromkeys(READ_FIELDS), **item, "finished_on": item.get("date")}, "reads")
+            for item in value
+        ]
         return
     if not new and not any(key in body for key in READ_FIELDS):
         return
@@ -236,7 +241,7 @@ def _apply_reads(entry: UserWork, body: dict[str, Any], *, new: bool = False) ->
 
 
 def _read_fields(read: Read, body: dict[str, Any], language_key: str) -> Read:
-    """ The fields of a reading that body has, set on it (language_key names the language in an error). """
+    """The fields of a reading that body has, set on it (language_key names the language in an error)."""
     if "finished_on" in body:
         read.read_on = opt_date(body, "finished_on")
     if "language" in body:
@@ -253,12 +258,22 @@ def _read_fields(read: Read, body: dict[str, Any], language_key: str) -> Read:
 
 
 def _set_year(work: Work, year: int) -> None:
-    """ The year a work came out, changed: no other work may be the same one by then. """
+    """The year a work came out, changed: no other work may be the same one by then."""
     clash = flask.g.db.execute(
-        select(Work.id).where(Work.owner_id == work.owner_id, Work.kind == work.kind, Work.title == work.title, Work.creator == work.creator, Work.year == year, Work.id != work.id)
+        select(Work.id).where(
+            Work.owner_id == work.owner_id,
+            Work.kind == work.kind,
+            Work.title == work.title,
+            Work.creator == work.creator,
+            Work.year == year,
+            Work.id != work.id,
+        )
     ).first()
     if clash is not None:
-        raise ApiError(409, f"year: there is already another {KINDS[work.kind][0].lower()} called {work.title} of the same {KINDS[work.kind][2].lower()} and year")
+        raise ApiError(
+            409,
+            f"year: there is already another {KINDS[work.kind][0].lower()} called {work.title} of the same {KINDS[work.kind][2].lower()} and year",
+        )
     work.year = year
 
 
@@ -280,7 +295,7 @@ def _apply_entry_fields(entry: UserWork, body: dict[str, Any], *, new: bool = Fa
 
 
 def _apply_work_facts(work: Work, body: dict[str, Any]) -> None:
-    """ What an entry says of its work: filled in or put right when sent, never emptied. """
+    """What an entry says of its work: filled in or put right when sent, never emptied."""
     # the year it came out
     year = opt_int(body, "year", -3000, 3000)
     if year is not None and year != work.year:
@@ -294,7 +309,7 @@ def _apply_work_facts(work: Work, body: dict[str, Any]) -> None:
 
 
 def _apply_owned(entry: UserWork, body: dict[str, Any]) -> None:
-    """ The languages the user owns it in; with none, they own no copy. """
+    """The languages the user owns it in; with none, they own no copy."""
     # owned, a list of languages, is every language the user owns it in; not sent, they stay
     if "owned" in body:
         owned = body["owned"]
@@ -323,11 +338,13 @@ def _apply_covers(entry: UserWork, body: dict[str, Any]) -> None:
 
 
 def _apply_authors(entry: UserWork, body: dict[str, Any]) -> None:
-    """ The authors, ids of the user's people (any number); each is a Book Author, when the user keeps that profession. """
+    """The authors, ids of the user's people (any number); each is a Book Author, when the user keeps that profession."""
     entry.authors = owned_list(body, "authors", Person)
     # the work's author text, only filled in
     entry.work.creator = entry.work.creator or ", ".join(p.name for p in entry.authors)
-    book_author = flask.g.db.scalars(select(PersonType).where(PersonType.owner_id == flask.g.user.id, PersonType.name == "Book Author")).first()
+    book_author = flask.g.db.scalars(
+        select(PersonType).where(PersonType.owner_id == flask.g.user.id, PersonType.name == "Book Author")
+    ).first()
     for author in entry.authors if book_author else []:
         if book_author not in author.types:
             author.types.append(book_author)
@@ -369,10 +386,20 @@ def _set_titles(work: Work, body: dict[str, Any]) -> None:
         raise ApiError(400, f"titles: two titles in {by_code[language].name}: one title per language")
     if title != work.title:
         clash = flask.g.db.execute(
-            select(Work.id).where(Work.owner_id == work.owner_id, Work.kind == work.kind, Work.title == title, Work.creator == work.creator, Work.year == work.year, Work.id != work.id)
+            select(Work.id).where(
+                Work.owner_id == work.owner_id,
+                Work.kind == work.kind,
+                Work.title == title,
+                Work.creator == work.creator,
+                Work.year == work.year,
+                Work.id != work.id,
+            )
         ).first()
         if clash is not None:
-            raise ApiError(409, f"{title} is already the title of another {KINDS[work.kind][0].lower()} of the same {KINDS[work.kind][2].lower()} and year")
+            raise ApiError(
+                409,
+                f"{title} is already the title of another {KINDS[work.kind][0].lower()} of the same {KINDS[work.kind][2].lower()} and year",
+            )
     work.title, work.title_language = title, language
     kept = {row.language: row for row in work.titles}
     rows = []
@@ -384,7 +411,7 @@ def _set_titles(work: Work, body: dict[str, Any]) -> None:
 
 
 def _apply_work_ids(work: Work, body: dict[str, Any]) -> None:
-    """ Catalog ids from the film search, filled in only where the work has none yet.
+    """Catalog ids from the film search, filled in only where the work has none yet.
 
     An id once set is never replaced.
     """
@@ -405,7 +432,7 @@ def _own_entry(work_id: int) -> UserWork:
 
 
 def _login_json(login: Login, current: Login, email: str) -> dict[str, Any]:
-    """ One way of signing in, as the account panel shows it: the one in use first. """
+    """One way of signing in, as the account panel shows it: the one in use first."""
     return {
         "method": login.method,
         "provider_id": login.provider_id,
@@ -418,7 +445,7 @@ def _login_json(login: Login, current: Login, email: str) -> dict[str, Any]:
 
 
 def _account_json(login: Login) -> dict[str, Any]:
-    """ Who is signed in, for the top bar and its account panel. """
+    """Who is signed in, for the top bar and its account panel."""
     user = login.user
     return {
         "id": user.id,
@@ -437,7 +464,9 @@ def _account_json(login: Login) -> dict[str, Any]:
         # the account panel: since when, how this session signed in, and every way they sign in
         "since": user.created_at.date().isoformat(),
         "method": login.method,
-        "logins": [_login_json(other, login, user.email) for other in sorted(user.logins, key=lambda o: (o.id != login.id, o.id))],
+        "logins": [
+            _login_json(other, login, user.email) for other in sorted(user.logins, key=lambda o: (o.id != login.id, o.id))
+        ],
     }
 
 
@@ -448,7 +477,7 @@ NAME_MAX_LENGTH = 60
 @bp.route("/api/account/name", methods=["PUT"])
 @auth.login_required
 def api_account_name() -> flask.Response:
-    """ The signed-in person chooses what they are called, whichever way they sign in. """
+    """The signed-in person chooses what they are called, whichever way they sign in."""
     name = " ".join(text(json_body(), "name").split())
     if not name or len(name) > NAME_MAX_LENGTH or not name.isprintable():
         raise ApiError(400, f"A name is 1 to {NAME_MAX_LENGTH} printable characters.")
@@ -470,7 +499,10 @@ def api_account_username() -> flask.Response:
     """
     username = text(json_body(), "username").lower()
     if not re.fullmatch(USERNAME_PATTERN, username):
-        raise ApiError(400, f"A username is {USERNAME_MIN} to {USERNAME_MAX} letters, digits, dots, dashes or underscores, starting with a letter.")
+        raise ApiError(
+            400,
+            f"A username is {USERNAME_MIN} to {USERNAME_MAX} letters, digits, dots, dashes or underscores, starting with a letter.",
+        )
     if username in USERNAMES_RESERVED:
         raise ApiError(400, f"{username} is kept for the site: choose another")
     login = auth.current_login()
@@ -486,7 +518,7 @@ def api_account_username() -> flask.Response:
 @bp.route("/api/account/language", methods=["PUT"])
 @auth.login_required
 def api_account_language() -> flask.Response:
-    """ The signed-in person chooses the language they prefer: a book with titles in several languages is shown by the one in it. """
+    """The signed-in person chooses the language they prefer: a book with titles in several languages is shown by the one in it."""
     language = text(json_body(), "language")
     if language not in languages.known(flask.g.db):
         raise ApiError(400, f"language: unknown language {language!r}")
@@ -500,7 +532,7 @@ def api_account_language() -> flask.Response:
 @bp.route("/api/account/theme", methods=["PUT"])
 @auth.login_required
 def api_account_theme() -> flask.Response:
-    """ The signed-in person chooses how the pages look: light, dark, or as their device does ("system"). """
+    """The signed-in person chooses how the pages look: light, dark, or as their device does ("system")."""
     theme = text(json_body(), "theme")
     if theme not in THEMES:
         raise ApiError(400, f"theme: one of {', '.join(THEMES)}")
@@ -533,13 +565,13 @@ def api_account_edit_shared() -> flask.Response:
 
 @bp.route("/api/config", methods=["GET"])
 def api_config() -> flask.Response:
-    """ Everything the browser side needs to render: who is signed in and the vocabularies. """
+    """Everything the browser side needs to render: who is signed in and the vocabularies."""
     login = auth.current_login()
     return flask.jsonify({**vocabularies(), "user": None if login is None else _account_json(login)})
 
 
 def vocabularies() -> dict[str, Any]:
-    """ What the page needs to render anyone's data: the kinds, statuses, languages, limits (a view's page too). """
+    """What the page needs to render anyone's data: the kinds, statuses, languages, limits (a view's page too)."""
     by_code = languages.known(flask.g.db)
     return {
         "google_client_id": auth.client_id(),
@@ -562,14 +594,21 @@ def vocabularies() -> dict[str, Any]:
 @bp.route("/api/library-entries", methods=["GET"])
 @auth.login_required
 def api_library_list() -> flask.Response:
-    """ The signed-in user's entries, optionally only those of one kind. """
+    """The signed-in user's entries, optionally only those of one kind."""
     query = select(UserWork).join(Work).where(UserWork.owner_id == flask.g.user.id)
     kind = flask.request.args.get("kind")
     if kind is not None:
         query = query.where(Work.kind == _kind(kind))
-    entries = flask.g.db.execute(query.options(
-        selectinload(UserWork.authors).selectinload(Person.names), selectinload(UserWork.work).selectinload(Work.titles),
-    ).order_by(UserWork.updated_at.desc())).scalars().all()
+    entries = (
+        flask.g.db.execute(
+            query.options(
+                selectinload(UserWork.authors).selectinload(Person.names),
+                selectinload(UserWork.work).selectinload(Work.titles),
+            ).order_by(UserWork.updated_at.desc())
+        )
+        .scalars()
+        .all()
+    )
     return flask.jsonify([_entry_json(e) for e in entries])
 
 
@@ -585,7 +624,9 @@ def api_library_add() -> tuple[flask.Response, int]:
     year = opt_int(body, "year", -3000, 3000)
     db = flask.g.db
     work = db.execute(
-        select(Work).where(Work.owner_id == flask.g.user.id, Work.kind == kind, Work.title == title, Work.creator == creator, Work.year == year)
+        select(Work).where(
+            Work.owner_id == flask.g.user.id, Work.kind == kind, Work.title == title, Work.creator == creator, Work.year == year
+        )
     ).scalar_one_or_none()
     if work is None:
         # the language sent, else the one the title's letters say, else English
@@ -594,7 +635,9 @@ def api_library_add() -> tuple[flask.Response, int]:
         if title_language not in by_code:
             raise ApiError(400, f"title_language: unknown language {title_language!r}")
         if not languages.fits(by_code[title_language], title):
-            raise ApiError(400, f"title_language: the title is not written in {by_code[title_language].name}: choose the language it is in")
+            raise ApiError(
+                400, f"title_language: the title is not written in {by_code[title_language].name}: choose the language it is in"
+            )
         work = Work(owner_id=flask.g.user.id, kind=kind, title=title, creator=creator, year=year, title_language=title_language)
         db.add(work)
     _apply_work_ids(work, body)
@@ -635,6 +678,7 @@ def api_library_delete(work_id: int) -> flask.Response:
 
 # ─── film lookups ────────────────────────────────────────────────────────────
 
+
 def _movies_available() -> None:
     if not movies.configured():
         raise ApiError(503, "film lookups are not configured on this server (TMDB_API_KEY)")
@@ -643,7 +687,7 @@ def _movies_available() -> None:
 @bp.route("/api/movies/search", methods=["GET"])
 @auth.login_required
 def api_movies_search() -> flask.Response:
-    """ Candidate films on The Movie Database for a title. """
+    """Candidate films on The Movie Database for a title."""
     _movies_available()
     query = flask.request.args.get("q", "").strip()
     if not query:
@@ -657,7 +701,7 @@ def api_movies_search() -> flask.Response:
 @bp.route("/api/movies/<int:tmdb_id>", methods=["GET"])
 @auth.login_required
 def api_movies_details(tmdb_id: int) -> flask.Response:
-    """ One film, normalised for the add form: title, director, year and its catalog ids. """
+    """One film, normalised for the add form: title, director, year and its catalog ids."""
     _movies_available()
     try:
         return flask.jsonify(movies.details(tmdb_id))

@@ -18,13 +18,16 @@ def refused(call: Any, *args: Any) -> tuple[int, str]:
     return caught.value.status, caught.value.message
 
 
-@pytest.mark.parametrize(("body", "wanted"), [
-    ({"name": "  Dune  "}, "Dune"),
-    ({"name": ""}, ""),
-    ({"name": None}, ""),
-    ({}, ""),
-    ({"name": "\tDune\n"}, "Dune"),
-])
+@pytest.mark.parametrize(
+    ("body", "wanted"),
+    [
+        ({"name": "  Dune  "}, "Dune"),
+        ({"name": ""}, ""),
+        ({"name": None}, ""),
+        ({}, ""),
+        ({"name": "\tDune\n"}, "Dune"),
+    ],
+)
 def test_text(body: dict[str, Any], wanted: str) -> None:
     assert text(body, "name") == wanted
 
@@ -68,18 +71,24 @@ def test_opt_int_has_bounds(value: Any) -> None:
     assert refused(opt_int, {"rating": value}, "rating", 1, 10) == (400, "rating: must be between 1 and 10")
 
 
-@pytest.mark.parametrize(("value", "wanted"), [(32.07, 32.07), pytest.param("32.07", 32.07, id="string"), (32, 32.0), (-90, -90.0), (90, 90.0), (None, None), ("", None)])
+@pytest.mark.parametrize(
+    ("value", "wanted"),
+    [(32.07, 32.07), pytest.param("32.07", 32.07, id="string"), (32, 32.0), (-90, -90.0), (90, 90.0), (None, None), ("", None)],
+)
 def test_opt_float(value: Any, wanted: float | None) -> None:
     assert opt_float({"latitude": value}, "latitude", -90, 90) == wanted
 
 
-@pytest.mark.parametrize(("value", "message"), [
-    (True, "latitude: expected a number"),
-    ("north", "latitude: expected a number"),
-    ([32.07], "latitude: expected a number"),
-    (90.01, "latitude: must be between -90 and 90"),
-    ("-91", "latitude: must be between -90 and 90"),
-])
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        (True, "latitude: expected a number"),
+        ("north", "latitude: expected a number"),
+        ([32.07], "latitude: expected a number"),
+        (90.01, "latitude: must be between -90 and 90"),
+        ("-91", "latitude: must be between -90 and 90"),
+    ],
+)
 def test_opt_float_refuses(value: Any, message: str) -> None:
     assert refused(opt_float, {"latitude": value}, "latitude", -90, 90) == (400, message)
 

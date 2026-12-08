@@ -31,16 +31,22 @@ FEED_MAX_BYTES = 30 * 1024 * 1024
 COVER_MAX_BYTES = 8 * 1024 * 1024
 ITUNES = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
 # the image types a cover is kept as (pictures.IMAGE_SIGNATURES and WebP)
-COVER_SIGNATURES = {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG\r\n\x1a\n": "image/png", b"GIF87a": "image/gif", b"GIF89a": "image/gif"}
+COVER_SIGNATURES = {
+    b"\xff\xd8\xff": "image/jpeg",
+    b"\x89PNG\r\n\x1a\n": "image/png",
+    b"GIF87a": "image/gif",
+    b"GIF89a": "image/gif",
+}
 
 
 class FeedError(Exception):
-    """ A feed that could not be read, or is not a feed. """
+    """A feed that could not be read, or is not a feed."""
 
 
 @dataclasses.dataclass
 class Episode:
-    """ An episode as its feed says it: the columns of models.PodcastEpisode it fills. """
+    """An episode as its feed says it: the columns of models.PodcastEpisode it fills."""
+
     name: str
     description: str = ""
     published_utcz: dt.datetime | None = None
@@ -56,14 +62,15 @@ class Episode:
 
 @dataclasses.dataclass
 class Feed:
-    """ What a feed says: the podcast's page and cover, and its episodes, oldest first. """
+    """What a feed says: the podcast's page and cover, and its episodes, oldest first."""
+
     link: str
     image_url: str
     episodes: list[Episode]
 
 
 def _get(url: str, max_bytes: int) -> bytes:
-    """ What is at url, at most max_bytes of it; FeedError when it cannot be read. """
+    """What is at url, at most max_bytes of it; FeedError when it cannot be read."""
     if not url.startswith(("https://", "http://")):
         raise FeedError(f"{url!r} is not an http or https address")
     try:
@@ -81,12 +88,12 @@ def _get(url: str, max_bytes: int) -> bytes:
 
 
 def fetch_feed(url: str) -> bytes:
-    """ The feed at url, as it is. """
+    """The feed at url, as it is."""
     return _get(url, FEED_MAX_BYTES)
 
 
 def fetch_cover(url: str) -> tuple[bytes, str] | None:
-    """ A cover image and its type, told by its first bytes; None when there is none to be had. """
+    """A cover image and its type, told by its first bytes; None when there is none to be had."""
     try:
         data = _get(url, COVER_MAX_BYTES)
     except FeedError:
@@ -100,7 +107,7 @@ def fetch_cover(url: str) -> tuple[bytes, str] | None:
 
 
 def duration_seconds(value: str) -> int | None:
-    """ An iTunes duration (SS, MM:SS or HH:MM:SS, any part with a fraction) in seconds; None for anything else. """
+    """An iTunes duration (SS, MM:SS or HH:MM:SS, any part with a fraction) in seconds; None for anything else."""
     parts = value.strip().split(":")
     if not value.strip() or len(parts) > 3:
         return None
@@ -114,10 +121,10 @@ def duration_seconds(value: str) -> int | None:
 
 
 def published(value: str) -> dt.datetime | None:
-    """ A pubDate ("Wed, 28 Oct 2020 13:00:00 -0000") as the naive UTC the columns keep; None when it is not a date. """
+    """A pubDate ("Wed, 28 Oct 2020 13:00:00 -0000") as the naive UTC the columns keep; None when it is not a date."""
     try:
         stamp = email.utils.parsedate_to_datetime(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if stamp.tzinfo is None:
         return stamp
@@ -125,7 +132,7 @@ def published(value: str) -> dt.datetime | None:
 
 
 class _Text(html.parser.HTMLParser):
-    """ The text of some HTML: what a reader sees, its tags gone and its entities read; a paragraph or a line break a space. """
+    """The text of some HTML: what a reader sees, its tags gone and its entities read; a paragraph or a line break a space."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -143,7 +150,7 @@ class _Text(html.parser.HTMLParser):
 
 
 def plain(text: str) -> str:
-    """ A description as text: a feed's is often HTML ("<p>How did <b>certain</b> people..."), which a card shows as it reads. """
+    """A description as text: a feed's is often HTML ("<p>How did <b>certain</b> people..."), which a card shows as it reads."""
     if "<" not in text and "&" not in text:
         return " ".join(text.split())
     parser = _Text()
@@ -180,7 +187,7 @@ def _episode(item: ET.Element) -> Episode:
 
 
 def parse_feed(data: bytes) -> Feed:
-    """ What an RSS feed says; its episodes oldest first (by when published, as the feed lists them where that is not said). """
+    """What an RSS feed says; its episodes oldest first (by when published, as the feed lists them where that is not said)."""
     try:
         root = ET.fromstring(data)
     except ET.ParseError as e:

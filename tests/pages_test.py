@@ -17,9 +17,9 @@ LIBRARY = (SRC / "html" / "library.html").read_text(encoding="utf-8")
 
 
 def _worlds() -> dict[str, str]:
-    """ Each page of WORLDS and its singular name. """
+    """Each page of WORLDS and its singular name."""
     start = WORLDS_JS.index("export const WORLDS = {")
-    block = WORLDS_JS[start:WORLDS_JS.index("\n};", start)]
+    block = WORLDS_JS[start : WORLDS_JS.index("\n};", start)]
     found = dict(re.findall(r'^\t"?([\w-]+)"?: \["[^"]*", "[^"]*", "([^"]*)"', block, re.MULTILINE))
     assert len(found) > 20
     return found

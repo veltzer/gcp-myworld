@@ -25,7 +25,7 @@ OPEN_LIBRARY_COVER = "https://covers.openlibrary.org/b/isbn/{isbn}-L.jpg?default
 
 
 class GoodreadsError(Exception):
-    """ Goodreads did not answer usefully, or what it gave is not what it should be. """
+    """Goodreads did not answer usefully, or what it gave is not what it should be."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -40,7 +40,7 @@ class Book:
 
 
 def book_json(book: Book) -> dict[str, Any]:
-    """ A book as a run's parameters keep it (JSON). """
+    """A book as a run's parameters keep it (JSON)."""
     return {**dataclasses.asdict(book), "added": book.added.isoformat() if book.added else None}
 
 
@@ -48,8 +48,12 @@ def book_from_json(value: dict[str, Any]) -> Book:
     added = value.get("added")
     year = value.get("year")
     return Book(
-        goodreads_id=str(value["goodreads_id"]), title=str(value["title"]), author=str(value.get("author") or ""),
-        isbn=str(value.get("isbn") or ""), year=int(year) if year is not None else None, image_url=str(value.get("image_url") or ""),
+        goodreads_id=str(value["goodreads_id"]),
+        title=str(value["title"]),
+        author=str(value.get("author") or ""),
+        isbn=str(value.get("isbn") or ""),
+        year=int(year) if year is not None else None,
+        image_url=str(value.get("image_url") or ""),
         added=dt.date.fromisoformat(added) if added else None,
     )
 
@@ -59,18 +63,18 @@ def _clean(value: str) -> str:
 
 
 def _year(value: str) -> int | None:
-    """ The year of "1965" (or of any text with one); None for none. """
+    """The year of "1965" (or of any text with one); None for none."""
     found = re.findall(r"\b(\d{4})\b", value)
     return int(found[-1]) if found else None
 
 
 def _day(value: str, fmt: str) -> dt.date:
-    """ A day as written (no time, so no zone: read as UTC's); ValueError when it is not one. """
+    """A day as written (no time, so no zone: read as UTC's); ValueError when it is not one."""
     return dt.datetime.strptime(value, fmt).replace(tzinfo=dt.UTC).date()
 
 
 def _isbn(value: str) -> str:
-    """ An ISBN as the export writes it, ="0441172717", or bare; "" for none. """
+    """An ISBN as the export writes it, ="0441172717", or bare; "" for none."""
     return re.sub(r"[^0-9Xx]", "", value)[:20]
 
 
@@ -104,18 +108,20 @@ def parse_export(data: str, shelf: str) -> list[Book]:
             day = _day(added, "%Y/%m/%d") if added else None
         except ValueError:
             day = None
-        books.append(Book(
-            goodreads_id=_clean(row.get("Book Id") or ""),
-            title=_clean(row.get("Title") or ""),
-            author=_clean(row.get("Author") or ""),
-            isbn=isbn,
-            year=_year(row.get("Original Publication Year") or "") or _year(row.get("Year Published") or ""),
-            image_url=OPEN_LIBRARY_COVER.format(isbn=isbn) if isbn else "",
-            added=day,
-        ))
+        books.append(
+            Book(
+                goodreads_id=_clean(row.get("Book Id") or ""),
+                title=_clean(row.get("Title") or ""),
+                author=_clean(row.get("Author") or ""),
+                isbn=isbn,
+                year=_year(row.get("Original Publication Year") or "") or _year(row.get("Year Published") or ""),
+                image_url=OPEN_LIBRARY_COVER.format(isbn=isbn) if isbn else "",
+                added=day,
+            )
+        )
     return [book for book in books if book.goodreads_id and book.title]
 
 
 def fetch_cover(url: str) -> tuple[bytes, str] | None:
-    """ A book's cover and its type; None when there is none to be had (as a podcast's: podcasts.fetch_cover). """
+    """A book's cover and its type; None when there is none to be had (as a podcast's: podcasts.fetch_cover)."""
     return podcasts.fetch_cover(url)

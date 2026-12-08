@@ -65,7 +65,7 @@ class StorageError(Exception):
 
 
 def name_of(sha256: str, content_type: str) -> str:
-    """ What the image with this hash and type is called. """
+    """What the image with this hash and type is called."""
     extension = EXTENSIONS.get(content_type)
     if extension is None:
         raise StorageError(f"{content_type!r} is not a type an image is kept as")
@@ -92,20 +92,20 @@ class Store(Protocol):
     address: str
 
     def names(self) -> set[str]:
-        """ The name of every image there is. """
+        """The name of every image there is."""
 
     def put(self, name: str, data: bytes) -> None:
-        """ Keep the image under its name; its type is the one its name says. """
+        """Keep the image under its name; its type is the one its name says."""
 
     def get(self, name: str) -> bytes:
-        """ The bytes of the image. """
+        """The bytes of the image."""
 
     def delete(self, name: str) -> None:
-        """ Delete the image; one that is not there is fine. """
+        """Delete the image; one that is not there is fine."""
 
 
 class Directory:
-    """ Development and tests: the images are the files of a directory. """
+    """Development and tests: the images are the files of a directory."""
 
     address = LOCAL_ADDRESS
 
@@ -115,7 +115,7 @@ class Directory:
 
     @classmethod
     def local(cls) -> Directory:
-        """ The directory beside the local sqlite file. """
+        """The directory beside the local sqlite file."""
         url = database_url()
         if not url.startswith(SQLITE) or url == SQLITE + ":memory:":
             raise StorageError(f"{url}: not a sqlite file, so there is no directory beside it for the images")
@@ -139,7 +139,7 @@ class Directory:
 
 
 class Bucket:
-    """ A Cloud Storage bucket, with the credentials of the process: the service account's on Cloud Run, yours in a script. """
+    """A Cloud Storage bucket, with the credentials of the process: the service account's on Cloud Run, yours in a script."""
 
     def __init__(self, bucket: str) -> None:
         self.bucket = gcs.Client().bucket(bucket)
@@ -176,7 +176,9 @@ def bucket_name() -> str | None:
     if bucket and local:
         raise StorageError(f"BUCKET is {bucket} but the database is the local one, whose images are in a directory")
     if not bucket and not local:
-        raise StorageError("BUCKET is not set: a database that is not the local one has its images in a bucket (scripts/with_cloud.sh)")
+        raise StorageError(
+            "BUCKET is not set: a database that is not the local one has its images in a bucket (scripts/with_cloud.sh)"
+        )
     return bucket or None
 
 
@@ -184,14 +186,14 @@ _STORE: list[Store] = []
 
 
 def use(store: Store | None) -> None:
-    """ The store of this process from now on (the tests give each test its own); None: the one the environment names. """
+    """The store of this process from now on (the tests give each test its own); None: the one the environment names."""
     _STORE.clear()
     if store is not None:
         _STORE.append(store)
 
 
 def current() -> Store:
-    """ The store of this process: the one given (use), or the one the environment names, made once. """
+    """The store of this process: the one given (use), or the one the environment names, made once."""
     if not _STORE:
         bucket = bucket_name()
         _STORE.append(Directory.local() if bucket is None else Bucket(bucket))
@@ -199,7 +201,7 @@ def current() -> Store:
 
 
 def address(image: Image) -> str:
-    """ Where a browser fetches the image from. """
+    """Where a browser fetches the image from."""
     return current().address + name(image)
 
 
@@ -216,7 +218,7 @@ def image(*, owner_id: int, filename: str, content_type: str, data: bytes) -> Im
 
 
 def _each[T, R](work: Callable[[T], R], items: Collection[T]) -> list[R]:
-    """ Do the work for every item, several at a time, and give what it gave, in order; the first failure is raised. """
+    """Do the work for every item, several at a time, and give what it gave, in order; the first failure is raised."""
     if not items:
         return []
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -224,13 +226,13 @@ def _each[T, R](work: Callable[[T], R], items: Collection[T]) -> list[R]:
 
 
 def fetch(names: Collection[str]) -> dict[str, bytes]:
-    """ The bytes of these images, by name. """
+    """The bytes of these images, by name."""
     wanted = sorted(set(names))
     return dict(zip(wanted, _each(current().get, wanted), strict=True))
 
 
 def send(images: dict[str, bytes]) -> None:
-    """ Keep these images, each under its name. """
+    """Keep these images, each under its name."""
     store = current()
 
     def put(name: str) -> None:
@@ -250,6 +252,7 @@ def remove(names: Collection[str]) -> None:
 # row, of any account, still names them. Rows the database deletes by itself
 # (an account deleted, whose images go with it) are not seen here: their
 # bytes are those scripts/sweep_images.py removes.
+
 
 @event.listens_for(Session, "persistent_to_deleted")
 def _deleted(session: Session, row: object) -> None:

@@ -74,10 +74,16 @@ def store(session: Session, owner: User, ids: list[str], details: dict[str, dict
     they have is given YouTube's details and keeps what they wrote. Counted
     in report.
     """
-    have = {
-        v.youtube_id: v
-        for v in session.scalars(select(YouTubeVideo).where(YouTubeVideo.owner_id == owner.id, YouTubeVideo.youtube_id.in_(ids)))
-    } if ids else {}
+    have = (
+        {
+            v.youtube_id: v
+            for v in session.scalars(
+                select(YouTubeVideo).where(YouTubeVideo.owner_id == owner.id, YouTubeVideo.youtube_id.in_(ids))
+            )
+        }
+        if ids
+        else {}
+    )
     counted: Counter[str] = Counter()
     for video_id in ids:
         said = details.get(video_id)
@@ -85,11 +91,15 @@ def store(session: Session, owner: User, ids: list[str], details: dict[str, dict
         if video is None:
             if said is None:
                 # YouTube no longer has it: only its id is known
-                session.add(YouTubeVideo(owner_id=owner.id, youtube_id=video_id, name="", review="", watched_at="", unavailable=True))
+                session.add(
+                    YouTubeVideo(owner_id=owner.id, youtube_id=video_id, name="", review="", watched_at="", unavailable=True)
+                )
                 counted[UNAVAILABLE] += 1
                 report.say(f"+ {video_id}: added, but YouTube no longer has it")
             else:
-                session.add(YouTubeVideo(owner_id=owner.id, youtube_id=video_id, review="", watched_at="", unavailable=False, **said))
+                session.add(
+                    YouTubeVideo(owner_id=owner.id, youtube_id=video_id, review="", watched_at="", unavailable=False, **said)
+                )
                 report.say(f"+ {said['name'] or video_id}: added ({said.get('channel') or 'no channel'})")
             counted[ADDED] += 1
             continue
@@ -120,24 +130,30 @@ def store(session: Session, owner: User, ids: list[str], details: dict[str, dict
             report.count(what, counted[what])
 
 
-IMPORTER = register(Importer(
-    name="youtube-playlists",
-    title="YouTube playlists",
-    description=(
-        "Brings in new videos. You pick playlists of your YouTube account (your liked videos among them), and every "
-        "video in them that you do not have here is added, as a video you watched, with no date: a playlist does not "
-        "say when you watched it. The videos in them that you already have are not added again; they get YouTube's "
-        "channel, category, length, upload day and views as they are now, and keep your name, rating, review, device "
-        "and date. A video taken out of a playlist stays here. To fill in videos you already have, whatever playlist "
-        "they are in, use YouTube details instead."
-    ),
-    dataset="youtube",
-    params=(
-        Param(
-            name="playlists", title="Playlists", kind="choices", required=True,
-            description="The playlists of your YouTube account to import", choices=playlists,
+IMPORTER = register(
+    Importer(
+        name="youtube-playlists",
+        title="YouTube playlists",
+        description=(
+            "Brings in new videos. You pick playlists of your YouTube account (your liked videos among them), and every "
+            "video in them that you do not have here is added, as a video you watched, with no date: a playlist does not "
+            "say when you watched it. The videos in them that you already have are not added again; they get YouTube's "
+            "channel, category, length, upload day and views as they are now, and keep your name, rating, review, device "
+            "and date. A video taken out of a playlist stays here. To fill in videos you already have, whatever playlist "
+            "they are in, use YouTube details instead."
         ),
-    ),
-    run=run,
-    unavailable=unavailable,
-))
+        dataset="youtube",
+        params=(
+            Param(
+                name="playlists",
+                title="Playlists",
+                kind="choices",
+                required=True,
+                description="The playlists of your YouTube account to import",
+                choices=playlists,
+            ),
+        ),
+        run=run,
+        unavailable=unavailable,
+    )
+)

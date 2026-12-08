@@ -54,7 +54,7 @@ class ChessImportError(Exception):
 
 
 def read(path: Path) -> str:
-    """ The text of a PGN file, gzipped or not. """
+    """The text of a PGN file, gzipped or not."""
     data = gzip.decompress(path.read_bytes()) if path.suffix == ".gz" else path.read_bytes()
     return pgn.decode(data)
 
@@ -67,7 +67,7 @@ def files(source: Path) -> list[Path]:
 
 
 def played(game: pgn.Game) -> tuple[str, bool]:
-    """ Where the pieces ended (the first field of a FEN), and whether every move could be played: it stops at one that cannot. """
+    """Where the pieces ended (the first field of a FEN), and whether every move could be played: it stops at one that cannot."""
     board = chess.Board()
     for move in game.moves:
         try:
@@ -78,17 +78,26 @@ def played(game: pgn.Game) -> tuple[str, bool]:
 
 
 def color_of(game: pgn.Game, handles: frozenset[str]) -> str | None:
-    """ The side the user played; None for a game neither of whose players is the user. """
+    """The side the user played; None for a game neither of whose players is the user."""
     white, black = game.tags.get("White", "") in handles, game.tags.get("Black", "") in handles
     if white and black:
-        raise ChessImportError(f"{game.tags.get('White')} vs {game.tags.get('Black')} ({game.tags.get('Date')}): both players are the user")
+        raise ChessImportError(
+            f"{game.tags.get('White')} vs {game.tags.get('Black')} ({game.tags.get('Date')}): both players are the user"
+        )
     return pgn.WHITE if white else pgn.BLACK if black else None
 
 
 def import_chess(session: Session, owner: User, paths: list[Path], handles: frozenset[str]) -> dict[str, int]:
-    """ Add the games of paths that owner does not have yet. Does not commit. """
+    """Add the games of paths that owner does not have yet. Does not commit."""
     have = set(session.scalars(select(ChessGame.source_key).where(ChessGame.owner_id == owner.id)))
-    counts = {"games read": 0, "added": 0, "already there": 0, "twice in the files": 0, "not the user's": 0, "with a move that cannot be played": 0}
+    counts = {
+        "games read": 0,
+        "added": 0,
+        "already there": 0,
+        "twice in the files": 0,
+        "not the user's": 0,
+        "with a move that cannot be played": 0,
+    }
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     for path in paths:
@@ -117,17 +126,23 @@ def import_chess(session: Session, owner: User, paths: list[Path], handles: froz
             said = game.tags.get("CurrentPosition", "").split(" ")[0]
             if said and whole and said != position:
                 raise ChessImportError(f"{who}: the moves end at {position}, not at the {said} it says")
-            rows.append({
-                **fields, "owner_id": owner.id, "color": color, "remark": "",
-                "opponent": pgn.opponent(color, fields["white"], fields["black"]), "outcome": pgn.outcome(color, fields["result"]),
-                # with no move there is no position to show
-                "final_position": position if game.moves else "",
-                "date_timezone": "UTC" if fields["date_utcz"] is not None else "",
-            })
+            rows.append(
+                {
+                    **fields,
+                    "owner_id": owner.id,
+                    "color": color,
+                    "remark": "",
+                    "opponent": pgn.opponent(color, fields["white"], fields["black"]),
+                    "outcome": pgn.outcome(color, fields["result"]),
+                    # with no move there is no position to show
+                    "final_position": position if game.moves else "",
+                    "date_timezone": "UTC" if fields["date_utcz"] is not None else "",
+                }
+            )
             counts["added"] += 1
     # each batch one statement of many rows: a row a statement is a trip to the database each, an hour of them
     for start in range(0, len(rows), BATCH):
-        session.execute(insert(ChessGame).values(rows[start:start + BATCH]))
+        session.execute(insert(ChessGame).values(rows[start : start + BATCH]))
     session.flush()
     return counts
 
@@ -136,7 +151,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1] if __doc__ else None)
     parser.add_argument("--email", required=True, help="email of the account that will own the games")
     parser.add_argument("--source", type=Path, help="the directory whose .pgn and .pgn.gz files are read, when no file is named")
-    parser.add_argument("--handle", action="append", help=f"a name the user played under, exactly as written; may be given several times (default: {', '.join(HANDLES)})")
+    parser.add_argument(
+        "--handle",
+        action="append",
+        help=f"a name the user played under, exactly as written; may be given several times (default: {', '.join(HANDLES)})",
+    )
     parser.add_argument("--dry-run", action="store_true", help="do it all and print what was done, then roll it back")
     parser.add_argument("files", nargs="*", type=Path, help="PGN files to read, instead of those of --source")
     args = parser.parse_args()
@@ -158,7 +177,9 @@ def main() -> int:
         else:
             session.commit()
     summary = ", ".join(f"{count} {what}" for what, count in counts.items())
-    print(f"{engine.url.render_as_string(hide_password=True)}: chess games for {who}: {summary}{' (dry run: rolled back)' if args.dry_run else ''}")
+    print(
+        f"{engine.url.render_as_string(hide_password=True)}: chess games for {who}: {summary}{' (dry run: rolled back)' if args.dry_run else ''}"
+    )
     return 0
 
 

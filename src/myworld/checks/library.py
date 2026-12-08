@@ -31,7 +31,7 @@ DONE_VERBS = {"book": "read"}
 
 
 def _library_checks(kind: str) -> None:
-    """ The checks every library kind has: a cover, a rating once done, no entry twice. """
+    """The checks every library kind has: a cover, a rating once done, no entry twice."""
     name, plural, creator = KINDS[kind]
     noun, verb = plural.lower(), DONE_VERBS[kind]
     one = name.lower()
@@ -46,13 +46,17 @@ def _library_checks(kind: str) -> None:
 
     def duplicates(session: Session) -> Result:
         entries = entries_of(session, kind)
+
         def key(entry: UserWork) -> tuple[int, str, str]:
             return entry.owner_id, entry.work.title.strip().lower(), entry.work.creator.strip().lower()
+
         return Result(checked=len(entries), problems=twice(entries, key, f"title and {creator.lower()}", one))
 
     covers.__doc__ = f"Every {one} in a library, of every account, has at least one cover image (it may have several)."
     ratings.__doc__ = f"Every {one} an account has {verb} (Done), of every account, has a rating; one not {verb} yet need not."
-    duplicates.__doc__ = f"No account has two {noun} of the same title and {creator.lower()} (ignoring case and spaces at the ends), as two works."
+    duplicates.__doc__ = (
+        f"No account has two {noun} of the same title and {creator.lower()} (ignoring case and spaces at the ends), as two works."
+    )
     check(f"{kind}-covers", f"Every {one} has at least one cover", noun, kind)(covers)
     check(f"{kind}-ratings", f"Every {one} {verb} is rated", f"{noun} {verb}", kind)(ratings)
     check(f"{kind}-duplicates", f"No {one} is listed twice", noun, kind)(duplicates)
@@ -64,7 +68,7 @@ for _kind in KINDS:
 
 @check("book-links", "Every book links to its page", "books", "book")
 def check_book_links(session: Session) -> Result:
-    """ Every book in a library, of every account, has a Goodreads or a Simania id, so its card links to its page. """
+    """Every book in a library, of every account, has a Goodreads or a Simania id, so its card links to its page."""
     books = entries_of(session, "book")
     problems = [
         problem(b, "has neither a Goodreads nor a Simania id")
@@ -76,27 +80,33 @@ def check_book_links(session: Session) -> Result:
 
 @check("book-authors", "Every book has an author", "books", "book")
 def check_book_authors(session: Session) -> Result:
-    """ Every book in a library, of every account, has an author: one of the account's people (a Book Author), linked to it. """
+    """Every book in a library, of every account, has an author: one of the account's people (a Book Author), linked to it."""
     books = entries_of(session, "book")
     written = set(session.execute(select(library_entry_authors.c.owner_id, library_entry_authors.c.work_id)))
-    return Result(checked=len(books), problems=[problem(b, "has no author") for b in books if (b.owner_id, b.work_id) not in written])
+    return Result(
+        checked=len(books), problems=[problem(b, "has no author") for b in books if (b.owner_id, b.work_id) not in written]
+    )
 
 
 @check("book-years", "Every book has the year it came out", "books", "book")
 def check_book_years(session: Session) -> Result:
-    """ Every book in a library, of every account, has the year it came out. """
+    """Every book in a library, of every account, has the year it came out."""
     books = entries_of(session, "book")
     return Result(checked=len(books), problems=[problem(b, "has no year it came out") for b in books if b.work.year is None])
 
 
 @check("book-original-languages", "Every book has the language it was written in", "books", "book")
 def check_book_original_languages(session: Session) -> Result:
-    """ Every book in a library, of every account, says the language it was first written in. """
+    """Every book in a library, of every account, says the language it was first written in."""
     books = entries_of(session, "book")
-    return Result(checked=len(books), problems=[problem(b, "has no original language") for b in books if not b.work.original_language])
+    return Result(
+        checked=len(books), problems=[problem(b, "has no original language") for b in books if not b.work.original_language]
+    )
 
 
-@check("book-original-titles", "Every book has a title in the language it was written in", "books with an original language", "book")
+@check(
+    "book-original-titles", "Every book has a title in the language it was written in", "books with an original language", "book"
+)
 def check_book_original_titles(session: Session) -> Result:
     """
     Every book in a library, of every account, that says the language it was
@@ -115,33 +125,40 @@ def check_book_original_titles(session: Session) -> Result:
 
 @check("book-reads", "Every book has a reading", "books", "book")
 def check_book_reads(session: Session) -> Result:
-    """ Every book in a library, of every account, has at least one reading: where its status, rating and review are, with its day and its language. """
+    """Every book in a library, of every account, has at least one reading: where its status, rating and review are, with its day and its language."""
     books = entries_of(session, "book")
     return Result(checked=len(books), problems=[problem(b, "has no reading") for b in books if not b.reads])
 
 
 def _readings_finished(session: Session) -> list[tuple[UserWork, Read]]:
-    """ The readings of books that were finished (Done), each with its book. """
+    """The readings of books that were finished (Done), each with its book."""
     return [(b, read) for b in entries_of(session, "book") for read in b.reads if read.status == "done"]
 
 
 @check("book-languages", "Every finished reading of a book says the language it was read in", "readings", "book")
 def check_book_languages(session: Session) -> Result:
-    """ Every finished (Done) reading of a book, of every account, says the language it was read in. """
+    """Every finished (Done) reading of a book, of every account, says the language it was read in."""
     reads = _readings_finished(session)
-    return Result(checked=len(reads), problems=[problem(b, "has a reading that does not say the language it was read in") for b, read in reads if not read.language])
+    return Result(
+        checked=len(reads),
+        problems=[
+            problem(b, "has a reading that does not say the language it was read in") for b, read in reads if not read.language
+        ],
+    )
 
 
 @check("book-read-dates", "Every finished reading of a book has its date", "readings", "book")
 def check_book_read_dates(session: Session) -> Result:
-    """ Every finished (Done) reading of a book, of every account, has the day it was finished. """
+    """Every finished (Done) reading of a book, of every account, has the day it was finished."""
     reads = _readings_finished(session)
-    return Result(checked=len(reads), problems=[problem(b, "has a reading with no date") for b, read in reads if read.read_on is None])
+    return Result(
+        checked=len(reads), problems=[problem(b, "has a reading with no date") for b, read in reads if read.read_on is None]
+    )
 
 
 @check("book-titles", "Every book has a title", "books", "book")
 def check_book_titles(session: Session) -> Result:
-    """ Every book in a library, of every account, has at least one title: its main title is not empty. """
+    """Every book in a library, of every account, has at least one title: its main title is not empty."""
     books = entries_of(session, "book")
     return Result(checked=len(books), problems=[problem(b, "has no title") for b in books if not b.work.title.strip()])
 
@@ -159,7 +176,10 @@ def check_book_english_titles(session: Session) -> Result:
         codes = {book.work.title_language, *(t.language for t in book.work.titles)}
         if "he" in codes:
             hebrew.append((book, DEFAULT_LANGUAGE in codes))
-    return Result(checked=len(hebrew), problems=[problem(b, "has a Hebrew title but no English one") for b, english in hebrew if not english])
+    return Result(
+        checked=len(hebrew),
+        problems=[problem(b, "has a Hebrew title but no English one") for b, english in hebrew if not english],
+    )
 
 
 @check("book-title-languages", "Every title is in the language it says", "titles", "book")
@@ -178,7 +198,12 @@ def check_book_title_languages(session: Session) -> Result:
         for language, title in [(work.title_language, work.title), *((t.language, t.title) for t in work.titles)]:
             checked += 1
             if not languages.fits(by_code[language], title):
-                problems.append(problem(book, f"the title {title!r} says {by_code[language].name} but is written in {languages.script_of(title)} letters"))
+                problems.append(
+                    problem(
+                        book,
+                        f"the title {title!r} says {by_code[language].name} but is written in {languages.script_of(title)} letters",
+                    )
+                )
     return Result(checked=checked, problems=problems)
 
 
@@ -191,7 +216,11 @@ def check_book_notes(session: Session) -> Result:
     """
     books = entries_of(session, "book")
     codes = {language.name.lower(): code for code, language in languages.known(session).items()}
-    problems = [problem(entry, "has a note that repeats what the book says elsewhere") for entry in books if notes.without_said_twice(entry, codes) != entry.notes.strip()]
+    problems = [
+        problem(entry, "has a note that repeats what the book says elsewhere")
+        for entry in books
+        if notes.without_said_twice(entry, codes) != entry.notes.strip()
+    ]
     return Result(checked=len(books), problems=problems)
 
 
@@ -213,7 +242,10 @@ def check_book_translations(session: Session) -> Result:
             continue
         books.append(entry)
         if original not in read_in:
-            problems.append(problem(
-                entry, f"was read only in translation: written in {names_of.get(original, original)}, read in {', '.join(names_of.get(code, code) for code in read_in)}",
-            ))
+            problems.append(
+                problem(
+                    entry,
+                    f"was read only in translation: written in {names_of.get(original, original)}, read in {', '.join(names_of.get(code, code) for code in read_in)}",
+                )
+            )
     return Result(checked=len(books), problems=problems)

@@ -18,7 +18,11 @@ def upgrade() -> None:
     if "type_id" not in {column["name"] for column in inspector.get_columns("organizations")}:
         # gone already
         return
-    keys = [key["name"] for key in inspector.get_foreign_keys("organizations") if key["name"] and key["constrained_columns"] == ["type_id"]]
+    keys = [
+        key["name"]
+        for key in inspector.get_foreign_keys("organizations")
+        if key["name"] and key["constrained_columns"] == ["type_id"]
+    ]
     with op.batch_alter_table("organizations") as batch:
         for key in keys:
             batch.drop_constraint(key, type_="foreignkey")

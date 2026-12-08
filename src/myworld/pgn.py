@@ -23,8 +23,12 @@ COLORS = (WHITE, BLACK, "")
 WON, LOST, DRAWN = "won", "lost", "drawn"
 OUTCOMES = (WON, LOST, DRAWN, "")
 _OUTCOME = {
-    (WHITE, "1-0"): WON, (BLACK, "0-1"): WON, (WHITE, "0-1"): LOST, (BLACK, "1-0"): LOST,
-    (WHITE, "1/2-1/2"): DRAWN, (BLACK, "1/2-1/2"): DRAWN,
+    (WHITE, "1-0"): WON,
+    (BLACK, "0-1"): WON,
+    (WHITE, "0-1"): LOST,
+    (BLACK, "1-0"): LOST,
+    (WHITE, "1/2-1/2"): DRAWN,
+    (BLACK, "1/2-1/2"): DRAWN,
 }
 
 # what is not text: control characters (a tab and a line end are), and what a decoder could not read
@@ -46,7 +50,7 @@ _NO_MATERIAL = re.compile(r"(\S+ ran out of time and \S+ has no material to ma)\
 
 
 class PgnError(Exception):
-    """ Text that is not a game. """
+    """Text that is not a game."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -67,17 +71,17 @@ class Game:
 
 
 def clean(text: str) -> str:
-    """ Text as it can be kept: without control characters and unreadable bytes, its lines ending the one way. """
+    """Text as it can be kept: without control characters and unreadable bytes, its lines ending the one way."""
     return _NOT_TEXT.sub("", text.replace("\r\n", "\n").replace("\r", "\n"))
 
 
 def decode(data: bytes) -> str:
-    """ The text of a PGN file: UTF-8, with what is not (a few old files have memory written into them) left out. """
+    """The text of a PGN file: UTF-8, with what is not (a few old files have memory written into them) left out."""
     return clean(data.decode("utf-8", errors="replace"))
 
 
 def split(text: str) -> list[str]:
-    """ The games of a file, each as its own text: a game starts at its [Event tag. """
+    """The games of a file, each as its own text: a game starts at its [Event tag."""
     games: list[list[str]] = []
     for line in clean(text).split("\n"):
         # (a game before which nothing was written yet is not begun twice)
@@ -88,14 +92,14 @@ def split(text: str) -> list[str]:
 
 
 def _san(word: str) -> str:
-    """ A move as it is played: castling with the letter O, no "!?" after it, and a pawn on the last rank a queen when it does not say. """
+    """A move as it is played: castling with the letter O, no "!?" after it, and a pawn on the last rank a queen when it does not say."""
     # (some old games were saved from mail, which wrote "=" as "=3D")
     word = word.rstrip("!?").replace("=3D", "=").replace("0-0-0", "O-O-O").replace("0-0", "O-O")
     return _BARE_PROMOTION.sub(r"\1=Q\2", word)
 
 
 def parse(text: str) -> Game:
-    """ One game: its tags, and its moves in the order they were played (variations left out). """
+    """One game: its tags, and its moves in the order they were played (variations left out)."""
     text = clean(text).strip() + "\n"
     tags: dict[str, str] = {}
     body: list[str] = []
@@ -109,7 +113,7 @@ def parse(text: str) -> Game:
         elif line.strip() or body:
             body.append(line)
     if not tags:
-        raise PgnError("not a game: it has no tags ([White \"...\"], [Black \"...\"], ...)")
+        raise PgnError('not a game: it has no tags ([White "..."], [Black "..."], ...)')
     moves: list[Move] = []
     said = ""
     depth = 0
@@ -133,17 +137,17 @@ def parse(text: str) -> Game:
 
 
 def outcome(color: str, result: str) -> str:
-    """ How a game ended for the user, from the side they played and its result: "" when either is not known. """
+    """How a game ended for the user, from the side they played and its result: "" when either is not known."""
     return _OUTCOME.get((color, result), "")
 
 
 def opponent(color: str, white: str, black: str) -> str:
-    """ Whom the user played: the other side's name ("" when the side the user played is not known). """
+    """Whom the user played: the other side's name ("" when the side the user played is not known)."""
     return black if color == WHITE else white if color == BLACK else ""
 
 
 def name(white: str, black: str, opponent: str) -> str:
-    """ What a game is called: its two sides, or, recorded without them, whom the user played. """
+    """What a game is called: its two sides, or, recorded without them, whom the user played."""
     return f"{white} vs {black}" if white or black else f"against {opponent}"
 
 
@@ -152,7 +156,7 @@ def _number(value: str) -> int | None:
 
 
 def _when(tags: dict[str, str]) -> dict[str, Any]:
-    """ When it was played, as precisely as the tags say: the moment (UTCDate and UTCTime), else the day, the month or the year of Date. """
+    """When it was played, as precisely as the tags say: the moment (UTCDate and UTCTime), else the day, the month or the year of Date."""
     utc = re.fullmatch(r"(\d{4})\.(\d{2})\.(\d{2})", tags.get("UTCDate", ""))
     time = re.fullmatch(r"(\d{2}):(\d{2}):(\d{2})", tags.get("UTCTime", ""))
     when: dict[str, Any] = {"date_utcz": None, "date_ymd": None, "date_my": "", "date_y": None}
@@ -178,7 +182,7 @@ def _when(tags: dict[str, str]) -> dict[str, Any]:
 
 
 def _opening(tags: dict[str, str]) -> str:
-    """ What the opening is called: as the game says, else as the address of its page at Chess.com does. """
+    """What the opening is called: as the game says, else as the address of its page at Chess.com does."""
     if tags.get("Opening"):
         return " ".join(part for part in (tags["Opening"], tags.get("Variation", "")) if part)
     page = tags.get("ECOUrl", "").rstrip("/").rsplit("/", 1)[-1] if "/openings/" in tags.get("ECOUrl", "") else ""
@@ -194,12 +198,17 @@ def key(game: Game) -> str:
     link = re.fullmatch(r"https://www\.chess\.com/game/(\w+)/(\d+)", game.tags.get("Link", ""))
     if link:
         return f"chess.com:{link.group(1)}:{link.group(2)}"
-    told = "\n".join([*(game.tags.get(tag, "") for tag in ("Event", "Site", "Date", "Time", "Round", "White", "Black", "Result")), *(move.san for move in game.moves)])
+    told = "\n".join(
+        [
+            *(game.tags.get(tag, "") for tag in ("Event", "Site", "Date", "Time", "Round", "White", "Black", "Result")),
+            *(move.san for move in game.moves),
+        ]
+    )
     return "sha256:" + hashlib.sha256(told.encode()).hexdigest()
 
 
 def fields(game: Game) -> dict[str, Any]:
-    """ The columns of a game (models.ChessGame) its text says: all but whose it is, which side they played, and where it ended. """
+    """The columns of a game (models.ChessGame) its text says: all but whose it is, which side they played, and where it ended."""
     tags = game.tags
     result = tags.get("Result", "*")
     return {

@@ -25,7 +25,12 @@ def upgrade() -> None:
             sa.Column("id", sa.Integer(), primary_key=True),
             sa.Column("owner_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
             sa.Column("title", sa.String(length=300), nullable=False, server_default=""),
-            sa.Column("organization_id", sa.Integer(), sa.ForeignKey("organizations.id", ondelete="SET NULL", name="fk_jobs_organization_id"), nullable=True),
+            sa.Column(
+                "organization_id",
+                sa.Integer(),
+                sa.ForeignKey("organizations.id", ondelete="SET NULL", name="fk_jobs_organization_id"),
+                nullable=True,
+            ),
             sa.Column("kind", sa.String(length=50), nullable=False, server_default=""),
             sa.Column("location", sa.String(length=300), nullable=False, server_default=""),
             sa.Column("description", sa.Text(), nullable=False, server_default=""),
@@ -42,7 +47,12 @@ def upgrade() -> None:
             sa.Column("owner_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
             sa.Column("name", sa.String(length=300), nullable=False),
             sa.Column("field", sa.String(length=300), nullable=False, server_default=""),
-            sa.Column("organization_id", sa.Integer(), sa.ForeignKey("organizations.id", ondelete="SET NULL", name="fk_degrees_organization_id"), nullable=True),
+            sa.Column(
+                "organization_id",
+                sa.Integer(),
+                sa.ForeignKey("organizations.id", ondelete="SET NULL", name="fk_degrees_organization_id"),
+                nullable=True,
+            ),
             sa.Column("remark", sa.Text(), nullable=False, server_default=""),
             sa.Column("started", sa.String(length=10), nullable=False, server_default=""),
             sa.Column("ended", sa.String(length=10), nullable=False, server_default=""),
@@ -54,7 +64,9 @@ def upgrade() -> None:
             "spoken_languages",
             sa.Column("id", sa.Integer(), primary_key=True),
             sa.Column("owner_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
-            sa.Column("locale", sa.String(length=10), sa.ForeignKey("locales.code", name="fk_spoken_languages_locale"), nullable=False),
+            sa.Column(
+                "locale", sa.String(length=10), sa.ForeignKey("locales.code", name="fk_spoken_languages_locale"), nullable=False
+            ),
             sa.Column("level", sa.String(length=20), nullable=False, server_default=""),
             sa.Column("remark", sa.Text(), nullable=False, server_default=""),
             sa.UniqueConstraint("owner_id", "locale", name="uq_spoken_language_locale"),

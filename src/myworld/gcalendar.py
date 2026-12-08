@@ -55,7 +55,7 @@ IMPORTS_PAGE = "/library#imports"
 
 
 class CalendarError(Exception):
-    """ Google did not answer usefully, or the connection is gone. """
+    """Google did not answer usefully, or the connection is gone."""
 
 
 def client_id() -> str:
@@ -71,6 +71,7 @@ def configured() -> bool:
 
 
 # ─── the kept token ─────────────────────────────────────────────────────────
+
 
 def _fernet() -> Fernet:
     secret = flask.current_app.config["SECRET_KEY"] if flask.has_app_context() else os.environ.get("SECRET_KEY", "")
@@ -98,24 +99,29 @@ def connection(session: Session, owner: User) -> CalendarConnection | None:
 
 # ─── calls (the tests replace these three) ──────────────────────────────────
 
+
 def token_post(data: dict[str, str]) -> dict[str, Any]:
-    """ One call of Google's token endpoint. """
+    """One call of Google's token endpoint."""
     response = requests.post(TOKEN_URL, data=data, timeout=HTTP_TIMEOUT)
     answer = response.json() if response.headers.get("Content-Type", "").startswith("application/json") else {}
     if not response.ok:
         if answer.get("error") == "invalid_grant":
-            raise CalendarError("Google no longer accepts the Google Calendar connection (revoked or expired): connect Google Calendar again")
+            raise CalendarError(
+                "Google no longer accepts the Google Calendar connection (revoked or expired): connect Google Calendar again"
+            )
         raise CalendarError(f"Google's token endpoint answered {response.status_code}")
     return answer
 
 
 def api_get(access_token: str, path: str, params: dict[str, str]) -> dict[str, Any]:
-    """ One call of the Google Calendar API. """
-    response = requests.get(f"{API}/{path}", params=params, headers={"Authorization": f"Bearer {access_token}"}, timeout=HTTP_TIMEOUT)
+    """One call of the Google Calendar API."""
+    response = requests.get(
+        f"{API}/{path}", params=params, headers={"Authorization": f"Bearer {access_token}"}, timeout=HTTP_TIMEOUT
+    )
     if not response.ok:
         try:
             message = response.json()["error"]["message"]
-        except (ValueError, KeyError, TypeError):
+        except ValueError, KeyError, TypeError:
             message = response.reason
         raise CalendarError(f"Google Calendar answered {response.status_code} to {path}: {message}")
     data = response.json()
@@ -125,15 +131,16 @@ def api_get(access_token: str, path: str, params: dict[str, str]) -> dict[str, A
 
 
 def revoke(token: str) -> None:
-    """ Tell Google the token is no longer wanted; best effort. """
+    """Tell Google the token is no longer wanted; best effort."""
     with contextlib.suppress(requests.RequestException):
         requests.post(REVOKE_URL, data={"token": token}, timeout=HTTP_TIMEOUT)
 
 
 # ─── reading the account ────────────────────────────────────────────────────
 
+
 class Client:
-    """ The Google Calendar API as one user, with an access token traded for their refresh token. """
+    """The Google Calendar API as one user, with an access token traded for their refresh token."""
 
     def __init__(self, access_token: str) -> None:
         self.access_token = access_token
@@ -142,7 +149,7 @@ class Client:
         return api_get(self.access_token, path, params)
 
     def items(self, path: str, **params: str) -> Iterator[dict[str, Any]]:
-        """ Every item of a listing, page after page. """
+        """Every item of a listing, page after page."""
         page = ""
         while True:
             data = self.get(path, maxResults=str(PAGE), **params, **({"pageToken": page} if page else {}))
@@ -153,18 +160,20 @@ class Client:
 
 
 def client_for(session: Session, owner: User) -> Client:
-    """ The API as owner, who connected Google Calendar; CalendarError when they did not, or it no longer works. """
+    """The API as owner, who connected Google Calendar; CalendarError when they did not, or it no longer works."""
     if not configured():
         raise CalendarError("connecting Google Calendar is not set up on this site (GOOGLE_CLIENT_SECRET)")
     kept = connection(session, owner)
     if kept is None:
         raise CalendarError("Google Calendar is not connected: connect it first")
-    answer = token_post({
-        "client_id": client_id(),
-        "client_secret": client_secret(),
-        "refresh_token": unseal(kept.refresh_token),
-        "grant_type": "refresh_token",
-    })
+    answer = token_post(
+        {
+            "client_id": client_id(),
+            "client_secret": client_secret(),
+            "refresh_token": unseal(kept.refresh_token),
+            "grant_type": "refresh_token",
+        }
+    )
     token = answer.get("access_token")
     if not isinstance(token, str) or not token:
         raise CalendarError("Google did not issue an access token")
@@ -172,12 +181,12 @@ def client_for(session: Session, owner: User) -> Client:
 
 
 def account_name(client: Client) -> str:
-    """ Whose calendar it is: the primary calendar's name, which Google makes the account's email. """
+    """Whose calendar it is: the primary calendar's name, which Google makes the account's email."""
     return str(client.get("calendars/primary").get("summary") or "")
 
 
 def my_calendars(client: Client) -> list[tuple[str, str]]:
-    """ The calendars the user sees, (id, name), the primary one first and then by name. """
+    """The calendars the user sees, (id, name), the primary one first and then by name."""
     found = [
         (item["id"], item.get("summaryOverride") or item.get("summary") or item["id"], bool(item.get("primary")))
         for item in client.items("users/me/calendarList")
@@ -188,8 +197,9 @@ def my_calendars(client: Client) -> list[tuple[str, str]]:
 
 # ─── connecting ─────────────────────────────────────────────────────────────
 
+
 def _callback_url() -> str:
-    """ The callback registered with Google: always on the canonical host, as YouTube's is. """
+    """The callback registered with Google: always on the canonical host, as YouTube's is."""
     path = flask.url_for("gcalendar.callback")
     canonical = flask.current_app.config["CANONICAL_HOST"]
     if canonical:
@@ -199,7 +209,7 @@ def _callback_url() -> str:
 
 
 def _back(error: str = "") -> werkzeug.Response:
-    """ To the Imports page, saying what went wrong when something did. """
+    """To the Imports page, saying what went wrong when something did."""
     if not error:
         return flask.redirect(IMPORTS_PAGE)
     return flask.redirect(f"/library?{urllib.parse.urlencode({'calendar_error': error})}#imports")
@@ -248,13 +258,15 @@ def callback() -> werkzeug.Response:
     if not code:
         return _back("Connecting Google Calendar was cancelled")
     try:
-        answer = token_post({
-            "client_id": client_id(),
-            "client_secret": client_secret(),
-            "code": code,
-            "redirect_uri": _callback_url(),
-            "grant_type": "authorization_code",
-        })
+        answer = token_post(
+            {
+                "client_id": client_id(),
+                "client_secret": client_secret(),
+                "code": code,
+                "redirect_uri": _callback_url(),
+                "grant_type": "authorization_code",
+            }
+        )
         refresh = answer.get("refresh_token")
         if not isinstance(refresh, str) or not refresh:
             raise CalendarError("Google did not give a refresh token")
@@ -289,7 +301,7 @@ def disconnect() -> tuple[str, int]:
 
 
 def status_json(session: Session, owner: User) -> dict[str, Any]:
-    """ What the Imports page shows of the connection. """
+    """What the Imports page shows of the connection."""
     kept = connection(session, owner)
     return {
         "configured": configured(),

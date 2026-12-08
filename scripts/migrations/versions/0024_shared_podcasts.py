@@ -41,7 +41,12 @@ def _create_tables() -> None:
             "podcasts_heard",
             sa.Column("id", sa.Integer(), primary_key=True),
             sa.Column("owner_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
-            sa.Column("podcast_id", sa.Integer(), sa.ForeignKey("podcasts.id", ondelete="RESTRICT", name="fk_podcasts_heard_podcast_id"), nullable=False),
+            sa.Column(
+                "podcast_id",
+                sa.Integer(),
+                sa.ForeignKey("podcasts.id", ondelete="RESTRICT", name="fk_podcasts_heard_podcast_id"),
+                nullable=False,
+            ),
             sa.Column("rating", sa.Integer(), nullable=True),
             sa.Column("review", sa.Text(), nullable=False, server_default=""),
             sa.UniqueConstraint("owner_id", "podcast_id", name="uq_podcast_heard"),
@@ -54,11 +59,21 @@ def _create_tables() -> None:
             "episodes_heard",
             sa.Column("id", sa.Integer(), primary_key=True),
             sa.Column("owner_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
-            sa.Column("episode_id", sa.Integer(), sa.ForeignKey("podcast_episodes.id", ondelete="RESTRICT", name="fk_episodes_heard_episode_id"), nullable=False),
+            sa.Column(
+                "episode_id",
+                sa.Integer(),
+                sa.ForeignKey("podcast_episodes.id", ondelete="RESTRICT", name="fk_episodes_heard_episode_id"),
+                nullable=False,
+            ),
             sa.Column("rating", sa.Integer(), nullable=True),
             sa.Column("review", sa.Text(), nullable=False, server_default=""),
             sa.Column("listened_at", sa.String(length=100), nullable=False, server_default=""),
-            sa.Column("device_id", sa.Integer(), sa.ForeignKey("devices.id", ondelete="SET NULL", name="fk_episodes_heard_device_id"), nullable=True),
+            sa.Column(
+                "device_id",
+                sa.Integer(),
+                sa.ForeignKey("devices.id", ondelete="SET NULL", name="fk_episodes_heard_device_id"),
+                nullable=True,
+            ),
             sa.Column("date_utcz", sa.DateTime(), nullable=True),
             sa.Column("date_ymd", sa.Date(), nullable=True),
             sa.Column("date_my", sa.String(length=7), nullable=False, server_default=""),
@@ -72,22 +87,26 @@ def _create_tables() -> None:
 
 
 def _copy() -> None:
-    """ What was each account's own on its podcasts and episodes, into podcasts_heard and episodes_heard. """
+    """What was each account's own on its podcasts and episodes, into podcasts_heard and episodes_heard."""
     bind = op.get_bind()
-    bind.execute(sa.text(
-        "INSERT INTO podcasts_heard (owner_id, podcast_id, rating, review)"
-        " SELECT owner_id, id, rating, review FROM podcasts WHERE owner_id IS NOT NULL"
-        " AND id NOT IN (SELECT podcast_id FROM podcasts_heard)"
-    ))
-    bind.execute(sa.text(
-        "INSERT INTO episodes_heard (owner_id, episode_id, rating, review, listened_at, device_id, date_utcz, date_ymd, date_my, date_y, date_timezone)"
-        " SELECT owner_id, id, rating, review, listened_at, device_id, date_utcz, date_ymd, date_my, date_y, date_timezone"
-        " FROM podcast_episodes WHERE owner_id IS NOT NULL AND id NOT IN (SELECT episode_id FROM episodes_heard)"
-    ))
+    bind.execute(
+        sa.text(
+            "INSERT INTO podcasts_heard (owner_id, podcast_id, rating, review)"
+            " SELECT owner_id, id, rating, review FROM podcasts WHERE owner_id IS NOT NULL"
+            " AND id NOT IN (SELECT podcast_id FROM podcasts_heard)"
+        )
+    )
+    bind.execute(
+        sa.text(
+            "INSERT INTO episodes_heard (owner_id, episode_id, rating, review, listened_at, device_id, date_utcz, date_ymd, date_my, date_y, date_timezone)"
+            " SELECT owner_id, id, rating, review, listened_at, device_id, date_utcz, date_ymd, date_my, date_y, date_timezone"
+            " FROM podcast_episodes WHERE owner_id IS NOT NULL AND id NOT IN (SELECT episode_id FROM episodes_heard)"
+        )
+    )
 
 
 def _merge_podcasts() -> None:
-    """ The podcasts of the same name become the first of them. """
+    """The podcasts of the same name become the first of them."""
     bind = op.get_bind()
     first: dict[str, tuple[int, int | None]] = {}
     for podcast, name, image in bind.execute(sa.text("SELECT id, name, image_id FROM podcasts ORDER BY id")).all():
@@ -96,8 +115,12 @@ def _merge_podcasts() -> None:
             continue
         kept, kept_image = first[name]
         print(f"0024: podcasts ({name!r},) kept once (row {kept}; row {podcast} merged into it)")
-        bind.execute(sa.text("UPDATE podcast_episodes SET podcast_id = :kept WHERE podcast_id = :gone"), {"kept": kept, "gone": podcast})
-        bind.execute(sa.text("UPDATE podcasts_heard SET podcast_id = :kept WHERE podcast_id = :gone"), {"kept": kept, "gone": podcast})
+        bind.execute(
+            sa.text("UPDATE podcast_episodes SET podcast_id = :kept WHERE podcast_id = :gone"), {"kept": kept, "gone": podcast}
+        )
+        bind.execute(
+            sa.text("UPDATE podcasts_heard SET podcast_id = :kept WHERE podcast_id = :gone"), {"kept": kept, "gone": podcast}
+        )
         if kept_image is None and image is not None:
             bind.execute(sa.text("UPDATE podcasts SET image_id = :image WHERE id = :kept"), {"image": image, "kept": kept})
             first[name] = (kept, image)
@@ -105,7 +128,7 @@ def _merge_podcasts() -> None:
 
 
 def _merge_episodes() -> None:
-    """ The episodes of a podcast with the same guid become the first of them. """
+    """The episodes of a podcast with the same guid become the first of them."""
     bind = op.get_bind()
     first: dict[tuple[int, str], int] = {}
     rows = bind.execute(sa.text("SELECT id, podcast_id, guid FROM podcast_episodes WHERE guid IS NOT NULL ORDER BY id")).all()
@@ -116,10 +139,15 @@ def _merge_episodes() -> None:
         kept = first[podcast, guid]
         print(f"0024: podcast_episodes ({podcast}, {guid!r}) kept once (row {kept}; row {episode} merged into it)")
         # an account that heard both keeps the first it heard
-        bind.execute(sa.text(
-            "DELETE FROM episodes_heard WHERE episode_id = :gone AND owner_id IN (SELECT owner_id FROM episodes_heard WHERE episode_id = :kept)"
-        ), {"kept": kept, "gone": episode})
-        bind.execute(sa.text("UPDATE episodes_heard SET episode_id = :kept WHERE episode_id = :gone"), {"kept": kept, "gone": episode})
+        bind.execute(
+            sa.text(
+                "DELETE FROM episodes_heard WHERE episode_id = :gone AND owner_id IN (SELECT owner_id FROM episodes_heard WHERE episode_id = :kept)"
+            ),
+            {"kept": kept, "gone": episode},
+        )
+        bind.execute(
+            sa.text("UPDATE episodes_heard SET episode_id = :kept WHERE episode_id = :gone"), {"kept": kept, "gone": episode}
+        )
         bind.execute(sa.text("DELETE FROM podcast_episodes WHERE id = :gone"), {"gone": episode})
 
 
