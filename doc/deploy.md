@@ -1219,3 +1219,16 @@ scripts/migrate.sh             # 0052: the text columns go
 
 `scripts/import_mysql.py --locations` (stage 6 of `plan.md`) brings the
 old database's locations and devices.
+
+## Films of the old database (migration 0053)
+
+All adds: migrate, then deploy. A film has `minutes` and its other titles
+(`film_titles`, shared as the film is; `titles` in its JSON, a list, sent
+as a list or one a line). What an account's people did in a film is a row
+of `credits` (role, person, film, when checked) and how the account knows
+it saw a film a row of `evidence`; a film's JSON says them as `credits`
+(`[{id, name, role}]`) and `known_by`. A watch has `remark`, `language`,
+`tickets` and when its review was written (`reviewed`, the day where the
+watch was). `scripts/import_mysql.py --films` (stage 7 of `plan.md`)
+fills all of it from the rows that landed; only an admin runs it, films
+being shared.

@@ -535,6 +535,7 @@ function filmLine(item) {
 function filmDetails(list, item) {
 	detail(list, item.kind === "series" ? "Started" : "Year", item.year === null ? "" : String(item.year));
 	detail(list, "Directed by", item.directors);
+	detail(list, "Runs", item.minutes ? `${Math.floor(item.minutes / 60)}h ${String(item.minutes % 60).padStart(2, "0")}m` : "");
 	detail(list, "Genres", item.genres.join(", "));
 }
 
@@ -551,6 +552,10 @@ function filmCard(item) {
 	const { card, list } = cardShell(item, filmLine(item), "poster");
 	linksDetail(list, "You watched it", item.kind === "series" ? "series-watches" : "film-watches", item.watches);
 	filmDetails(list, item);
+	detail(list, "Also called", item.titles.join("; "));
+	// who of your people worked on it, and how you know you saw it
+	linksDetail(list, "People", "people", item.credits);
+	detail(list, "Known by", item.known_by.join(", "));
 	cornerLinks(card, item, FILM_CATALOGS);
 	return card;
 }
@@ -572,6 +577,10 @@ function filmWatchCard(item) {
 	linksDetail(list, "Device", "devices", item.device ? [item.device] : []);
 	linksDetail(list, "With", "people", item.people);
 	linksDetail(list, "Recommended by", "people", item.recommended_by ? [item.recommended_by] : []);
+	detail(list, "In", item.language ? languageName(item.language) : "");
+	detail(list, "Tickets", item.tickets === null ? "" : String(item.tickets));
+	detail(list, "Remark", item.remark);
+	detail(list, "Reviewed", item.reviewed);
 	filmDetails(list, item);
 	cornerLinks(card, item, FILM_CATALOGS);
 	return card;

@@ -21,6 +21,7 @@ from sqlalchemy import Column, select, tuple_
 
 from myworld.models import (
     Base,
+    Credit,
     FilmWatch,
     Person,
     UserWork,
@@ -66,6 +67,7 @@ PERSON_LINKS: tuple[Link, ...] = (
     Link(rally_companions.c.person_id, "Rallies you went to together", "rallies"),
     Link(film_watch_companions.c.person_id, "Films and series you watched together", "film-watches"),
     Link(Base.metadata.tables["film_watches"].c.recommended_by_id, "Films and series they recommended", "film-watches"),
+    Link(Base.metadata.tables["credits"].c.person_id, "Films and series they worked on", "films"),
     Link(audio_course_lecturers.c.person_id, "Audio courses they taught", "audio-courses"),
     Link(course_lecturers.c.person_id, "Courses they taught", "courses"),
     Link(library_entry_authors.c.person_id, "Books they wrote", "book"),
@@ -136,6 +138,10 @@ def reference(link: Link, row: Any) -> tuple[str, int, str]:
     if isinstance(row, UserWork):
         # a book is known by its work: #book/<work id>
         return link.view, row.work_id, row.work.title
+    if isinstance(row, Credit):
+        # a credit is shown as the film it is in
+        film = row.film
+        return ("series" if film and film.kind == "series" else "films"), row.film_id or 0, row.name
     if isinstance(row, FilmWatch):
         return ("series-watches" if row.film.kind == "series" else "film-watches"), row.id, row.film.name
     return link.view, row.id, str(row.name)

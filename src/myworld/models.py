@@ -851,6 +851,8 @@ class Person(Base):
         cascade="all, delete-orphan",
         order_by=lambda: PersonName.language,
     )
+    # what they did in works: the films they directed
+    credits: Mapped[list[Credit]] = relationship(back_populates="person", cascade="all, delete-orphan")
     # their ids on other sites (IMDb, Wikipedia, ...), each of a kind
     external_ids: Mapped[list[ExternalId]] = relationship(
         back_populates="person",
@@ -2282,7 +2284,77 @@ class Film(Base):
         ForeignKey("images.id", ondelete="SET NULL", name="fk_films_image_id"), nullable=True
     )
     image: Mapped[Image | None] = relationship()
+    # how long it runs, in minutes
+    minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
     watches: Mapped[list[FilmWatch]] = relationship(back_populates="film")
+    # the other titles it goes by, by title
+    titles: Mapped[list[FilmTitle]] = relationship(
+        back_populates="film", cascade="all, delete-orphan", order_by=lambda: FilmTitle.title
+    )
+
+
+class FilmTitle(Base):
+    """
+    Another title a film goes by: its title in another country or language
+    ("Léon", "The Professional"). Shared, as the film is. Brought from the
+    old MySQL database (plan.md, stage 7), which did not say the language.
+    """
+
+    __tablename__ = "film_titles"
+    __table_args__ = (UniqueConstraint("film_id", "title", name="uq_film_title"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    film_id: Mapped[int] = mapped_column(ForeignKey("films.id", ondelete="CASCADE"), nullable=False, index=True)
+    film: Mapped[Film] = relationship(back_populates="titles")
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+
+
+class Credit(Base):
+    """
+    What one of the user's people did in a work: directed a film. role is
+    one of credit_roles ("Movie Director"), and checked_at when the credit
+    was last checked against its source. It is of one work: a film
+    (film_id); the later stages of plan.md add the others. The user's own,
+    as their people are, though the film is shared.
+    """
+
+    __tablename__ = "credits"
+    __table_args__ = (UniqueConstraint("owner_id", "film_id", "person_id", "role_id", name="uq_credit"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    role_id: Mapped[int] = mapped_column(ForeignKey("credit_roles.id", ondelete="RESTRICT"), nullable=False, index=True)
+    role: Mapped[CreditRole] = relationship()
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), nullable=False, index=True)
+    person: Mapped[Person] = relationship(back_populates="credits")
+    film_id: Mapped[int | None] = mapped_column(ForeignKey("films.id", ondelete="CASCADE"), nullable=True, index=True)
+    film: Mapped[Film | None] = relationship()
+    checked_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+
+    @property
+    def name(self) -> str:
+        """The work the credit is in, by its name."""
+        return self.film.name if self.film else ""
+
+
+class Evidence(Base):
+    """
+    How the user knows they saw a work: they remember the cinema, IMDb's
+    list of their ratings says so, the tape is on the shelf. kind is one of
+    evidence_kinds ("view_cinema"), and it is of one work: a film
+    (film_id). The user's own, though the film is shared.
+    """
+
+    __tablename__ = "evidence"
+    __table_args__ = (UniqueConstraint("owner_id", "film_id", "kind_id", name="uq_evidence"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind_id: Mapped[int] = mapped_column(ForeignKey("evidence_kinds.id", ondelete="RESTRICT"), nullable=False, index=True)
+    kind: Mapped[EvidenceKind] = relationship()
+    film_id: Mapped[int | None] = mapped_column(ForeignKey("films.id", ondelete="CASCADE"), nullable=True, index=True)
+    film: Mapped[Film | None] = relationship()
 
 
 class FilmWatch(_Dated, Base):
@@ -2333,6 +2405,14 @@ class FilmWatch(_Dated, Base):
         ForeignKey("people.id", ondelete="SET NULL", name="fk_film_watches_recommended_by_id"), nullable=True
     )
     recommended_by: Mapped[Person | None] = relationship(back_populates="recommended")
+    # anything else said of that time ("with Adel, in Russian")
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # the language it was watched in, when said: dubbed, or subtitled
+    language: Mapped[str | None] = mapped_column(ForeignKey("languages.code"), nullable=True)
+    # how many cinema tickets were bought for it
+    tickets: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # when the review was written, in UTC, when that is known
+    reviewed_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     # a series: the seasons seen ([1, 2, 3]), and those there are that were not ([4, 5])
     seasons_seen: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     seasons_not_seen: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
@@ -2769,7 +2849,7 @@ def make_engine(url: str | None = None) -> Engine:
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0052"
+SCHEMA_REVISION = "0053"
 
 
 def prepare_schema(engine: Engine) -> None:

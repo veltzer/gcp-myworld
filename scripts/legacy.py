@@ -28,6 +28,7 @@ import datetime as dt
 import getpass
 import hashlib
 import json
+import zoneinfo
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -35,9 +36,9 @@ import pymysql
 import pymysql.converters
 import pymysql.cursors
 from pymysql.constants import FIELD_TYPE
-from sqlalchemy import insert, inspect, select, update
+from sqlalchemy import case, insert, inspect, select, update
 
-from myworld import names, storage
+from myworld import names, storage, timeutil
 from myworld.models import (
     LEGACY_IMAGE_PREFIX,
     LEGACY_IMPORTED,
@@ -51,12 +52,16 @@ from myworld.models import (
     AudioBookListen,
     AudioCourse,
     Certification,
+    Credit,
     CreditRole,
     Device,
     EpisodeHeard,
+    Evidence,
     EvidenceKind,
     ExternalId,
     ExternalKind,
+    Film,
+    FilmTitle,
     FilmWatch,
     Genre,
     Image,
@@ -69,10 +74,13 @@ from myworld.models import (
     Person,
     PersonRelation,
     PersonRelationType,
+    PersonType,
     RelationType,
     User,
     WorkKind,
     YouTubeVideo,
+    film_watch_companions,
+    person_type_links,
 )
 
 if TYPE_CHECKING:
@@ -1030,6 +1038,451 @@ def locations(run: Run) -> dict[str, int]:
     counts = _bring_listed(run, "TbLocation", Location, "locations", LOCATION_FLAGS, LOCATIONS_BY_HAND)
     counts["locations joined"] = joined
     counts.update(_bring_listed(run, "TbDevice", Device, "devices", DEVICE_FLAGS, {}))
+    return counts
+
+
+# ─── stage 7: films ──────────────────────────────────────────────────────────
+
+# the kind of work that is a film, the kind of id that is IMDb's of a film, and the profession of one who directed one
+FILM_WORK_KIND = "video movie"
+IMDB_TITLE_KIND = "imdb_title_id"
+DIRECTOR_ROLE = "Movie Director"
+FILM_DIRECTOR = "Film Director"
+# the old times are the clock's in Israel; one not known is the first second there was
+ISRAEL = zoneinfo.ZoneInfo("Asia/Jerusalem")
+NO_TIME = "1970-01-01 02:00:00"
+# a review is of the viewing it was written after: this long after, at most, for one written the same night
+REVIEW_SLACK = dt.timedelta(days=1)
+# how many rows one statement settles, or adds to a table that only links two others
+CHUNK = 500
+
+type Landed = tuple[int, dict[str, Any]]
+type Settled = tuple[int, int | None, str]
+
+
+def landed(run: Run, table: str) -> list[Landed]:
+    """The rows of an old table that are still merely landed, as (the id of the landed row, its data), in the order of their old ids."""
+    found = run.session.execute(
+        select(LegacyRow.id, LegacyRow.data)
+        .where(LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == table, LegacyRow.state == LEGACY_LANDED)
+        .order_by(LegacyRow.source_id)
+    )
+    return [(row_id, data) for row_id, data in found]
+
+
+def settle_many(run: Run, state: str, table: str, rows: list[Settled]) -> None:
+    """
+    Say what became of many landed rows at once, each (the id of the landed
+    row, the id of ours, its key): a statement for every CHUNK of them, not
+    one a row, which over a network is the difference of an hour.
+    """
+    for start in range(0, len(rows), CHUNK):
+        chunk = rows[start : start + CHUNK]
+        ids = {row_id: target_id for row_id, target_id, _key in chunk if target_id is not None}
+        keys = {row_id: key for row_id, _target_id, key in chunk if key}
+        run.session.execute(
+            update(LegacyRow)
+            .where(LegacyRow.id.in_([row_id for row_id, _target_id, _key in chunk]))
+            .values(
+                state=state,
+                target_table=table,
+                target_id=case(ids, value=LegacyRow.id, else_=None) if ids else None,
+                target_key=case(keys, value=LegacyRow.id, else_="") if keys else "",
+            )
+            .execution_options(synchronize_session=False)
+        )
+
+
+def targets_in(run: Run, table: str, ours: str) -> dict[int, int]:
+    """What the rows of an old table became in one table of ours: old id -> ours."""
+    found = run.session.execute(
+        select(LegacyRow.source_id, LegacyRow.target_id).where(
+            LegacyRow.owner_id == run.owner.id,
+            LegacyRow.source_table == table,
+            LegacyRow.target_table == ours,
+            LegacyRow.target_id.is_not(None),
+        )
+    )
+    return {source_id: target_id for source_id, target_id in found if target_id is not None}
+
+
+def old_time(written: str | None) -> dt.datetime | None:
+    """A time of the old database, the clock's in Israel, in UTC; None for none, and for the one that says it is not known."""
+    if not written or written == NO_TIME:
+        return None
+    return dt.datetime.fromisoformat(written).replace(tzinfo=ISRAEL).astimezone(dt.UTC).replace(tzinfo=None)
+
+
+def _old_id_of(run: Run, table: str, name: str) -> int:
+    """The old id of the row of a small old list that has that name."""
+    found = run.session.scalars(
+        select(LegacyRow.source_id)
+        .where(LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == table)
+        .where(LegacyRow.data["name"].as_string() == name)
+    ).all()
+    if len(found) != 1:
+        raise LegacyError(f"{table}: {len(found)} rows are called {name}, and the films need exactly one")
+    return found[0]
+
+
+def _bring_films(run: Run, counts: dict[str, int]) -> dict[int, int]:
+    """
+    The old works that are films: each is the film here with its IMDb id,
+    which gets how long it runs when it does not say, or a new one. The
+    row that held its IMDb id is merged into it. Old work id -> our film,
+    of every film brought so far.
+    """
+    session = run.session
+    kind = _old_id_of(run, "TbWkWorkType", FILM_WORK_KIND)
+    imdb_kind = _old_id_of(run, "TbExternalType", IMDB_TITLE_KIND)
+    works = [(row_id, data) for row_id, data in landed(run, "TbWkWork") if data["typeId"] == kind]
+    film_ids = {data["id"] for _row_id, data in works} | set(targets_in(run, "TbWkWork", Film.__tablename__))
+    externals = [(row_id, data) for row_id, data in landed(run, "TbWkWorkExternal") if data["workId"] in film_ids]
+    stray = [data["id"] for _row_id, data in externals if data["externalId"] != imdb_kind]
+    if stray:
+        raise LegacyError(f"TbWkWorkExternal {stray[:5]}: ids of films that are not IMDb's, and a film has no place for them")
+    imdb = {data["workId"]: f"tt{data['externalCode'].strip()}" for _row_id, data in externals}
+    have = {film.imdb_id: film for film in session.scalars(select(Film).where(Film.imdb_id.is_not(None)))}
+    counts.update({"films added": 0, "films already there": 0})
+    added: list[tuple[int, Film]] = []
+    merged: list[Settled] = []
+    of_work: dict[int, Film] = {}
+    for row_id, old in works:
+        code = imdb.get(old["id"])
+        if code is None:
+            raise LegacyError(f"TbWkWork {old['id']} ({old['name']}) is a film with no IMDb id: a film here is known by it")
+        minutes = round(float(old["length"]) / 60) if old["length"] else None
+        film = have.get(code)
+        if film is None:
+            film = Film(kind="film", name=old["name"], imdb_id=code, minutes=minutes)
+            session.add(film)
+            have[code] = film
+            added.append((row_id, film))
+            counts["films added"] += 1
+        else:
+            if film.minutes is None:
+                film.minutes = minutes
+            if names.key(film.name) != names.key(old["name"]):
+                run.notes.append(f"{code}: {old['name']} there is {film.name} here")
+            merged.append((row_id, 0, ""))
+            counts["films already there"] += 1
+        of_work[old["id"]] = film
+    session.flush()
+    settle_many(run, LEGACY_IMPORTED, Film.__tablename__, [(row_id, film.id, "") for row_id, film in added])
+    by_row = {row_id: of_work[old["id"]].id for row_id, old in works}
+    settle_many(run, LEGACY_MERGED, Film.__tablename__, [(row_id, by_row[row_id], "") for row_id, _zero, _key in merged])
+    settle_many(
+        run,
+        LEGACY_MERGED,
+        Film.__tablename__,
+        [(row_id, of_work[data["workId"]].id, "imdb_id") for row_id, data in externals if data["workId"] in of_work],
+    )
+    counts["IMDb ids merged"] = sum(1 for _row_id, data in externals if data["workId"] in of_work)
+    return targets_in(run, "TbWkWork", Film.__tablename__)
+
+
+def _bring_film_titles(run: Run, films: dict[int, int], counts: dict[str, int]) -> None:
+    """The other titles of the films: each a row of film_titles, or the one that is there."""
+    session = run.session
+    rows = [(row_id, data) for row_id, data in landed(run, "TbWkWorkAlias") if data["workId"] in films]
+    have = {(title.film_id, title.title): title for title in session.scalars(select(FilmTitle))}
+    added: list[tuple[int, FilmTitle]] = []
+    merged: list[tuple[int, FilmTitle]] = []
+    for row_id, old in rows:
+        key = (films[old["workId"]], old["name"])
+        title = have.get(key)
+        if title is None:
+            title = FilmTitle(film_id=key[0], title=key[1])
+            session.add(title)
+            have[key] = title
+            added.append((row_id, title))
+        else:
+            merged.append((row_id, title))
+    session.flush()
+    settle_many(run, LEGACY_IMPORTED, FilmTitle.__tablename__, [(row_id, title.id, "") for row_id, title in added])
+    settle_many(run, LEGACY_MERGED, FilmTitle.__tablename__, [(row_id, title.id, "") for row_id, title in merged])
+    counts.update({"other titles added": len(added), "other titles already there": len(merged)})
+
+
+def _bring_film_credits(run: Run, films: dict[int, int], counts: dict[str, int]) -> None:
+    """
+    Who directed the films: each a credit of the person, in the role the
+    old one had; the person is a Film Director by profession, and a film
+    that does not say who directed it says their names.
+    """
+    session, owner = run.session, run.owner
+    rows = [(row_id, data) for row_id, data in landed(run, "TbWkWorkContrib") if data["workId"] in films]
+    counts["credits added"] = len(rows)
+    if not rows:
+        return
+    people = targets(run, "TbIdPerson")
+    roles = targets(run, "TbWkWorkContribType")
+    director = _old_id_of(run, "TbWkWorkContribType", DIRECTOR_ROLE)
+    added: list[tuple[int, Credit]] = []
+    by_film: dict[int, list[int]] = collections.defaultdict(list)
+    for row_id, old in rows:
+        if old["personId"] not in people or old["typeId"] not in roles:
+            raise LegacyError(
+                f"TbWkWorkContrib {old['id']}: its person or its role is not here yet (run --reference and --people first)"
+            )
+        credit = Credit(
+            owner_id=owner.id,
+            role_id=roles[old["typeId"]],
+            person_id=people[old["personId"]],
+            film_id=films[old["workId"]],
+            checked_at=dt.datetime.fromisoformat(old["checkedDate"]) if old["checkedDate"] else None,
+        )
+        session.add(credit)
+        added.append((row_id, credit))
+        if old["typeId"] == director:
+            by_film[credit.film_id or 0].append(credit.person_id)
+    session.flush()
+    settle_many(run, LEGACY_IMPORTED, Credit.__tablename__, [(row_id, credit.id, "") for row_id, credit in added])
+    # the directors are Film Directors by profession
+    directors = {person_id for person_ids in by_film.values() for person_id in person_ids}
+    profession = session.scalars(
+        select(PersonType).where(PersonType.owner_id == owner.id, PersonType.name == FILM_DIRECTOR)
+    ).first()
+    if profession is None:
+        profession = PersonType(owner_id=owner.id, name=FILM_DIRECTOR, description="Directs films")
+        session.add(profession)
+        session.flush()
+    already = set(
+        session.scalars(select(person_type_links.c.person_id).where(person_type_links.c.person_type_id == profession.id))
+    )
+    new = sorted(directors - already)
+    for start in range(0, len(new), CHUNK):
+        session.execute(
+            insert(person_type_links).values(
+                [{"person_id": person_id, "person_type_id": profession.id} for person_id in new[start : start + CHUNK]]
+            )
+        )
+    counts["people made Film Directors"] = len(new)
+    # and the film says who directed it, where it says nothing
+    called = {person.id: person.name for person in session.scalars(select(Person).where(Person.id.in_(directors)))}
+    filled = 0
+    for film in session.scalars(select(Film).where(Film.id.in_(list(by_film)), Film.directors == "")):
+        film.directors = ", ".join(called[person_id] for person_id in by_film[film.id])
+        filled += 1
+    counts["films given their directors"] = filled
+
+
+def _bring_film_evidence(run: Run, films: dict[int, int], counts: dict[str, int]) -> None:
+    """How the user knows they saw the films: each a row of evidence, of the kind the old one had."""
+    rows = [(row_id, data) for row_id, data in landed(run, "TbWkWorkAuthorization") if data["workId"] in films]
+    kinds = targets(run, "TbAuthorization")
+    added: list[tuple[int, Evidence]] = []
+    for row_id, old in rows:
+        if old["authorizationId"] not in kinds:
+            raise LegacyError(f"TbWkWorkAuthorization {old['id']}: its way of knowing is not here yet (run --reference first)")
+        evidence = Evidence(owner_id=run.owner.id, kind_id=kinds[old["authorizationId"]], film_id=films[old["workId"]])
+        run.session.add(evidence)
+        added.append((row_id, evidence))
+    run.session.flush()
+    settle_many(run, LEGACY_IMPORTED, Evidence.__tablename__, [(row_id, evidence.id, "") for row_id, evidence in added])
+    counts["ways of knowing added"] = len(added)
+
+
+def _bring_film_watches(run: Run, films: dict[int, int], counts: dict[str, int]) -> None:
+    """
+    The viewings of the films: each a watch, when it ended (none for one
+    that does not say), where, on what, in what language, with its remark.
+    The user among its viewers is the watch itself; the others are who it
+    was watched with. A viewing with no viewer at all is the user's.
+    """
+    session, owner = run.session, run.owner
+    views = [(row_id, data) for row_id, data in landed(run, "TbWkWorkView") if data["workId"] in films]
+    devices, places, people = targets(run, "TbDevice"), targets(run, "TbLocation"), targets(run, "TbIdPerson")
+    languages = dict(
+        session.execute(
+            select(LegacyRow.source_id, LegacyRow.target_key).where(
+                LegacyRow.owner_id == owner.id, LegacyRow.source_table == "TbLanguage", LegacyRow.target_key != ""
+            )
+        ).all()
+    )
+    me = session.scalars(select(Person.id).where(Person.owner_id == owner.id, Person.is_self)).one()
+    added: list[tuple[int, FilmWatch]] = []
+    for row_id, old in views:
+        if old["deviceId"] not in devices or old["locationId"] not in places:
+            raise LegacyError(f"TbWkWorkView {old['id']}: its device or its location is not here yet (run --locations first)")
+        if old["langId"] is not None and old["langId"] not in languages:
+            raise LegacyError(f"TbWkWorkView {old['id']}: its language is not here yet (run --reference first)")
+        when = old_time(old["endViewDate"])
+        remark = old["remark"] or ""
+        if old_time(old["startViewDate"]) is not None:
+            remark = f"{remark} (started {old['startViewDate']})".strip()
+        watch = FilmWatch(
+            owner_id=owner.id,
+            film_id=films[old["workId"]],
+            status="done",
+            device_id=devices[old["deviceId"]],
+            location_id=places[old["locationId"]],
+            language=None if old["langId"] is None else languages[old["langId"]],
+            remark=remark,
+            date_utcz=when,
+            date_timezone=ISRAEL.key if when else "",
+        )
+        session.add(watch)
+        added.append((row_id, watch))
+    session.flush()
+    settle_many(run, LEGACY_IMPORTED, FilmWatch.__tablename__, [(row_id, watch.id, "") for row_id, watch in added])
+    counts["watches added"] = len(added)
+    # who watched: the user is the watch, the others its company
+    watches = targets_in(run, "TbWkWorkView", FilmWatch.__tablename__)
+    viewers = [(row_id, data) for row_id, data in landed(run, "TbWkWorkViewPerson") if data["viewId"] in watches]
+    mine: list[Settled] = []
+    company: list[Settled] = []
+    links = []
+    for row_id, old in viewers:
+        person = people.get(old["viewerId"])
+        if person is None:
+            raise LegacyError(f"TbWkWorkViewPerson {old['id']}: person {old['viewerId']} is not here yet (run --people first)")
+        watch_id = watches[old["viewId"]]
+        if person == me:
+            mine.append((row_id, watch_id, ""))
+        else:
+            company.append((row_id, watch_id, f"person {person}"))
+            links.append({"film_watch_id": watch_id, "person_id": person})
+    for start in range(0, len(links), CHUNK):
+        session.execute(insert(film_watch_companions).values(links[start : start + CHUNK]))
+    settle_many(run, LEGACY_MERGED, FilmWatch.__tablename__, mine)
+    settle_many(run, LEGACY_IMPORTED, film_watch_companions.name, company)
+    counts["companions added"] = len(company)
+    seen = {old["viewId"] for _row_id, old in viewers}
+    for _row_id, old in views:
+        if old["id"] not in seen:
+            run.notes.append(f"viewing {old['id']} names no one who watched: it is yours")
+
+
+def _pair(reviews: list[dict[str, Any]], watches: list[FilmWatch]) -> list[tuple[dict[str, Any], FilmWatch | None]]:
+    """
+    Which watch of a film each of its reviews is of. The old database kept
+    reviews by the film, not by the viewing. A review, the earliest first,
+    is of the latest watch not after it that has no review yet (a review
+    is written after watching); failing that of a watch with no date, and
+    failing that of the earliest left. One with no watch left has None.
+    """
+    free = [watch for watch in watches if watch.rating is None and not watch.review]
+    paired: list[tuple[dict[str, Any], FilmWatch | None]] = []
+    for review in sorted(
+        reviews, key=lambda r: (old_time(r["reviewDate"]) is None, old_time(r["reviewDate"]) or timeutil.EARLIEST, r["id"])
+    ):
+        written = old_time(review["reviewDate"])
+        dated = sorted((w for w in free if w.date_utcz is not None), key=lambda w: (w.date_utcz, w.id))
+        before = [w for w in dated if written is not None and w.date_utcz is not None and w.date_utcz <= written + REVIEW_SLACK]
+        undated = sorted((w for w in free if w.date_utcz is None), key=lambda w: w.id)
+        chosen = before[-1] if before else undated[0] if undated else dated[0] if dated else None
+        if chosen is not None:
+            free.remove(chosen)
+        paired.append((review, chosen))
+    return paired
+
+
+def _bring_film_reviews(run: Run, films: dict[int, int], counts: dict[str, int]) -> None:
+    """
+    The reviews of the films: the rating and the review of the watch each
+    is of (_pair), with when it was written; one with no watch left is a
+    watch of its own, with no date. And the tickets bought for a film are
+    of its first watch.
+    """
+    session, owner = run.session, run.owner
+    reviews = [(row_id, data) for row_id, data in landed(run, "TbWkWorkReview") if data["workId"] in films]
+    counts.update({"reviews given to their watch": 0, "reviews made a watch of their own": 0})
+    people = targets(run, "TbIdPerson")
+    me = session.scalars(select(Person.id).where(Person.owner_id == owner.id, Person.is_self)).one()
+    by_film: dict[int, list[dict[str, Any]]] = collections.defaultdict(list)
+    row_of = {}
+    for row_id, old in reviews:
+        if people.get(old["reviewerId"]) != me:
+            raise LegacyError(f"TbWkWorkReview {old['id']}: a review by someone else, and a watch is the user's own")
+        by_film[films[old["workId"]]].append(old)
+        row_of[old["id"]] = row_id
+    watches: dict[int, list[FilmWatch]] = collections.defaultdict(list)
+    for watch in session.scalars(select(FilmWatch).where(FilmWatch.owner_id == owner.id, FilmWatch.film_id.in_(list(by_film)))):
+        watches[watch.film_id].append(watch)
+    given: list[tuple[int, FilmWatch]] = []
+    own: list[tuple[int, FilmWatch]] = []
+    for film_id, of_film in by_film.items():
+        for old, watch in _pair(of_film, watches[film_id]):
+            target = watch
+            if target is None:
+                target = FilmWatch(owner_id=owner.id, film_id=film_id, status="done")
+                session.add(target)
+                own.append((row_of[old["id"]], target))
+            else:
+                given.append((row_of[old["id"]], target))
+            target.rating = old["ratingId"]
+            target.review = old["review"] or ""
+            target.reviewed_utcz = old_time(old["reviewDate"])
+    session.flush()
+    settle_many(run, LEGACY_MERGED, FilmWatch.__tablename__, [(row_id, watch.id, "") for row_id, watch in given])
+    settle_many(run, LEGACY_IMPORTED, FilmWatch.__tablename__, [(row_id, watch.id, "") for row_id, watch in own])
+    counts["reviews given to their watch"] = len(given)
+    counts["reviews made a watch of their own"] = len(own)
+    if own:
+        named = dict(
+            session.execute(select(Film.id, Film.name).where(Film.id.in_([watch.film_id for _row_id, watch in own]))).all()
+        )
+        run.notes.append(
+            f"films with more reviews than viewings: {', '.join(sorted({named[watch.film_id] for _row_id, watch in own}))}"
+        )
+
+
+def _bring_film_tickets(run: Run, films: dict[int, int], counts: dict[str, int]) -> None:
+    """
+    The tickets bought for a film are of its first watch, when no watch of
+    it says any: one with no date before any that has one (the viewings
+    the old database has no time for are the early ones, from before it
+    kept time), then the earliest.
+    """
+    session, owner = run.session, run.owner
+    kind = _old_id_of(run, "TbWkWorkType", FILM_WORK_KIND)
+    bought = dict(
+        session.execute(
+            select(LegacyRow.source_id, LegacyRow.data["tickets"].as_integer()).where(
+                LegacyRow.owner_id == owner.id,
+                LegacyRow.source_table == "TbWkWork",
+                LegacyRow.data["typeId"].as_integer() == kind,
+                LegacyRow.data["tickets"].as_integer().is_not(None),
+            )
+        ).all()
+    )
+    tickets = {films[work]: number for work, number in bought.items() if work in films and number is not None}
+    watches: dict[int, list[FilmWatch]] = collections.defaultdict(list)
+    for watch in session.scalars(select(FilmWatch).where(FilmWatch.owner_id == owner.id, FilmWatch.film_id.in_(list(tickets)))):
+        watches[watch.film_id].append(watch)
+    said = 0
+    for film_id, number in tickets.items():
+        of_film = watches[film_id]
+        if not of_film or any(watch.tickets is not None for watch in of_film):
+            continue
+        first = min(of_film, key=lambda w: (w.date_utcz is not None, w.date_utcz or timeutil.EARLIEST, w.id))
+        first.tickets = number
+        said += 1
+    session.flush()
+    counts["watches given their tickets"] = said
+
+
+def films(run: Run) -> dict[str, int]:
+    """
+    Stage 7 of the plan: the films. The old works that are films are films
+    here by their IMDb id, with their other titles; who directed them,
+    how the user knows they saw them, every viewing as a watch with its
+    company, the reviews as the rating and review of the watch each is
+    of, and the tickets bought. Films are shared by every account, so an
+    admin brings them.
+    """
+    if run.owner.role != ROLE_ADMIN:
+        raise LegacyError(f"{run.owner.email} is not an admin: films are shared by every account, and only an admin brings them")
+    counts: dict[str, int] = {}
+    brought = _bring_films(run, counts)
+    _bring_film_titles(run, brought, counts)
+    _bring_film_credits(run, brought, counts)
+    _bring_film_evidence(run, brought, counts)
+    _bring_film_watches(run, brought, counts)
+    _bring_film_reviews(run, brought, counts)
+    _bring_film_tickets(run, brought, counts)
+    run.session.expire_all()
     return counts
 
 

@@ -641,6 +641,10 @@
 					<label title="Who directed it: names separated by commas" class="wide">Directors <input name="directors"></label>
 				</div>
 				<div class="row">
+					<label title="How long it runs, in minutes">Minutes <input name="minutes" type="number" min="1" max="100000"></label>
+					<label title="The other titles it goes by (in other countries and languages), one a line" class="wide">Other titles <textarea name="titles" rows="2" dir="auto"></textarea></label>
+				</div>
+				<div class="row">
 					<label title="Its genres, separated by commas: drama, documentary, ..." class="wide">Genres <input name="genres" placeholder="e.g. drama, science fiction"></label>
 				</div>
 				<div class="row">
@@ -685,6 +689,11 @@
 					<label title="Your rating of the film, from 1 (worst) to 10 (best); empty when you have not rated it">Rating <input name="rating" type="number"></label>
 					<label title="What you thought of the film, in your own words" class="wide">Review <input name="review"></label>
 				</div>
+				<div class="row">
+					<label title="The language you watched it in, when that is worth saying: dubbed, or subtitled">Language <select name="language" data-languages data-blank="Not said" title="The language you watched it in, when that is worth saying"></select></label>
+					<label title="How many cinema tickets you bought for it">Tickets <input name="tickets" type="number" min="0" max="1000"></label>
+					<label title="Anything else worth saying of that time" class="wide">Remark <input name="remark"></label>
+				</div>
 				<div class="dialog-actions">
 					<button type="button" class="text danger delete" hidden>Delete</button>
 					<button type="button" class="text cancel">Cancel</button>
@@ -699,6 +708,10 @@
 				</div>
 				<div class="row">
 					<label title="Who directed it: names separated by commas" class="wide">Directors <input name="directors"></label>
+				</div>
+				<div class="row">
+					<label title="How long it runs, in minutes">Minutes <input name="minutes" type="number" min="1" max="100000"></label>
+					<label title="The other titles it goes by (in other countries and languages), one a line" class="wide">Other titles <textarea name="titles" rows="2" dir="auto"></textarea></label>
 				</div>
 				<div class="row">
 					<label title="Its genres, separated by commas: drama, documentary, ..." class="wide">Genres <input name="genres" placeholder="e.g. drama, science fiction"></label>
@@ -748,6 +761,11 @@
 				<div class="row">
 					<label title="Your rating of the series, from 1 (worst) to 10 (best); empty when you have not rated it">Rating <input name="rating" type="number"></label>
 					<label title="What you thought of the series, in your own words" class="wide">Review <input name="review"></label>
+				</div>
+				<div class="row">
+					<label title="The language you watched it in, when that is worth saying: dubbed, or subtitled">Language <select name="language" data-languages data-blank="Not said" title="The language you watched it in, when that is worth saying"></select></label>
+					<label title="How many cinema tickets you bought for it">Tickets <input name="tickets" type="number" min="0" max="1000"></label>
+					<label title="Anything else worth saying of that time" class="wide">Remark <input name="remark"></label>
 				</div>
 				<div class="dialog-actions">
 					<button type="button" class="text danger delete" hidden>Delete</button>

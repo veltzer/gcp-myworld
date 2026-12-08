@@ -19,6 +19,8 @@ from myworld.models import (
     AudioCourse,
     Concert,
     Course,
+    Credit,
+    CreditRole,
     Film,
     FilmWatch,
     Group,
@@ -64,7 +66,8 @@ def _everything_names(session: Session, alice: User, bob: Person) -> None:
     louvre = Place(name="Louvre")
     film = Film(name="Heat", kind="film")
     work = Work(owner_id=alice.id, kind="book", title="Bob's Book", creator="Bob")
-    session.add_all([louvre, film, work])
+    role = CreditRole(slug="director", name="Movie Director")
+    session.add_all([louvre, film, work, role])
     session.flush()
     session.add_all(
         [
@@ -77,6 +80,7 @@ def _everything_names(session: Session, alice: User, bob: Person) -> None:
             Rally(owner_id=alice.id, name="Memorial", people=[bob]),
             FilmWatch(owner_id=alice.id, film=film, people=[bob]),
             FilmWatch(owner_id=alice.id, film=film, recommended_by=bob),
+            Credit(owner_id=alice.id, film=film, person=bob, role=role),
             AudioCourse(owner_id=alice.id, name="Bob's course", lecturers=[bob]),
             Course(owner_id=alice.id, name="Bob's class", lecturers=[bob]),
             UserWork(owner_id=alice.id, work_id=work.id, work=work, authors=[bob]),

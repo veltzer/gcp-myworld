@@ -24,11 +24,15 @@ from myworld.models import (
     ROLE_ADMIN,
     AudioCourse,
     Certification,
+    Credit,
     CreditRole,
     Device,
+    Evidence,
     EvidenceKind,
     ExternalId,
     ExternalKind,
+    Film,
+    FilmWatch,
     Genre,
     Image,
     Language,
@@ -44,6 +48,7 @@ from myworld.models import (
     User,
     WorkKind,
 )
+from myworld.timeutil import naive_utc
 from tests.conftest import sign_in, sign_in_admin
 
 if TYPE_CHECKING:
@@ -471,7 +476,7 @@ def test_a_run_with_no_stage_reads_both_and_changes_nothing(
     assert out[0] == f"a fake MySQL into sqlite://, for {EMAIL} (account {owner_id})"
     assert (
         out[1]
-        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations"
+        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations, --films"
     )
     assert out[2] == "4 tables, 6 rows: 0 landed, 0 imported, 0 merged, 0 kept, 6 not here yet"
 
@@ -1502,3 +1507,295 @@ def test_a_location_added_before_the_hand_said_whose_it_is_joins_ours(
     assert "    Lev cinema, tel-aviv is Lev here" in out
     assert run_locations(engine) == 0
     assert "0 locations joined" in capsys.readouterr().out
+
+
+# ─── stage 7: films ──────────────────────────────────────────────────────────
+
+FILMS = [stage for stage in import_mysql.STAGES if stage.flag == "films"]
+BEFORE_FILMS = [stage for stage in import_mysql.STAGES if stage.flag in ("land", "reference", "people", "locations")]
+
+
+def old_work(source_id: int, name: str, **more: Any) -> dict[str, Any]:
+    """A row of TbWkWork that is a film, two hours long, and nothing else unless said."""
+    row = {
+        "id": source_id,
+        "name": name,
+        "alternateName": None,
+        "remark": None,
+        "tagGrpId": None,
+        "length": "7200.00",
+        "size": None,
+    }
+    row |= {"chapters": None, "typeId": 15, "languageId": None, "tickets": None, "nameCheckedDate": None}
+    return row | {"updatedLengthDate": None, "updatedSizeDate": None, "updatedAliasesDate": None} | more
+
+
+def old_view(source_id: int, work: int, ended: str | None, **more: Any) -> dict[str, Any]:
+    """A row of TbWkWorkView: a viewing at home on the laptop."""
+    row: dict[str, Any] = {"id": source_id, "startViewDate": None, "endViewDate": ended, "locationId": 2, "deviceId": 5}
+    row |= {"workId": work, "remark": None, "langId": None, "todo": None}
+    return row | more
+
+
+# old films: Heat, here already by its IMDb id, seen twice and reviewed once; Fresh, new, seen once in a cinema with
+# company; Contact, seen once at a time not known and reviewed twice; and a book, which is no film
+REEL: dict[str, list[dict[str, Any]]] = {
+    "TbWkWorkType": [
+        {"id": 11, "name": "text book", "remark": None, "isVideo": 0, "isAudio": 0, "isLive": 0, "isText": 1, "isStudy": 0},
+        {"id": 15, "name": "video movie", "remark": None, "isVideo": 1, "isAudio": 0, "isLive": 0, "isText": 0, "isStudy": 0},
+    ],
+    "TbExternalType": [
+        {
+            "id": 1,
+            "name": "imdb_title_id",
+            "remark": None,
+            "idname": "imdb title id",
+            "template": "http://www.imdb.com/title/tt$external_id",
+        }
+    ],
+    "TbWkWorkContribType": [{"id": 3, "slug": "director", "name": "Movie Director", "description": "Directed a movie"}],
+    "TbAuthorization": [{"id": 15, "name": "view_cinema", "description": "Saw it in a movie theater"}],
+    "TbLanguage": [{"id": 144, "name": "Russian", "iso_639_2B_code": "rus", "iso_639_2T_code": "rus", "iso_639_1_code": "ru"}],
+    "TbIdHonorific": [],
+    "TbIdPerson": [old_person(1, "Dana", "Levi"), old_person(2, "Michael", "Mann"), old_person(3, "Adel", None)],
+    "TbLocation": [{"id": 2, "slug": "home", "name": "Home", "remark": None, "isVideo": 1}],
+    "TbDevice": [
+        {"id": 5, "slug": "laptop", "name": "Laptop", "description": "", "isVideo": 1, "isAudio": 1, "isText": 1, "isBrowser": 1}
+    ],
+    "TbWkWork": [
+        old_work(10, "Heat", length="10200.00"),
+        old_work(11, "Fresh", tickets=2),
+        old_work(12, "Contact", length=None),
+        old_work(13, "Dune", typeId=11),
+    ],
+    "TbWkWorkExternal": [
+        {"id": 1, "externalCode": "0113277", "externalId": 1, "workId": 10},
+        {"id": 2, "externalCode": "0109842", "externalId": 1, "workId": 11},
+        {"id": 3, "externalCode": "0118884", "externalId": 1, "workId": 12},
+    ],
+    "TbWkWorkAlias": [{"id": 1, "name": "Heat - La sfida", "workId": 10}, {"id": 2, "name": "Dune (French)", "workId": 13}],
+    "TbWkWorkContrib": [
+        {"id": 1, "workId": 10, "organizationId": None, "personId": 2, "typeId": 3, "checkedDate": "2014-06-28 05:55:20"},
+        {"id": 2, "workId": 11, "organizationId": None, "personId": 2, "typeId": 3, "checkedDate": None},
+    ],
+    "TbWkWorkAuthorization": [{"id": 1, "authorizationId": 15, "workId": 11}],
+    "TbWkWorkView": [
+        old_view(1, 10, None),
+        old_view(2, 10, "2010-07-01 22:30:00"),
+        old_view(3, 11, "2012-01-15 23:00:00", remark="in Russian", langId=144),
+        old_view(4, 12, "1970-01-01 02:00:00"),
+        old_view(5, 13, "2011-01-01 10:00:00"),
+    ],
+    "TbWkWorkViewPerson": [
+        {"id": 1, "viewId": 1, "viewerId": 1},
+        {"id": 2, "viewId": 2, "viewerId": 1},
+        {"id": 3, "viewId": 3, "viewerId": 1},
+        {"id": 4, "viewId": 3, "viewerId": 3},
+        {"id": 5, "viewId": 5, "viewerId": 1},
+    ],
+    "TbWkWorkReview": [
+        {"id": 1, "ratingId": 9, "review": "Great", "reviewDate": "2010-07-02 00:10:00", "workId": 10, "reviewerId": 1},
+        {"id": 2, "ratingId": 7, "review": "Good", "reviewDate": "1970-01-01 02:00:00", "workId": 12, "reviewerId": 1},
+        {"id": 3, "ratingId": 8, "review": "Better", "reviewDate": "2015-03-03 12:00:00", "workId": 12, "reviewerId": 1},
+        {"id": 4, "ratingId": 6, "review": "A book", "reviewDate": "2015-03-03 12:00:00", "workId": 13, "reviewerId": 1},
+    ],
+}
+
+
+def run_films(engine: Engine, *, dry_run: bool = False) -> int:
+    return import_mysql.import_mysql(engine, FakeSource(REEL), EMAIL, FILMS, dry_run=dry_run)
+
+
+@pytest.fixture(name="reel")
+def fixture_reel(engine: Engine, admin_id: int) -> dict[str, int]:
+    """The old films landed with all they point to brought, and ours: the account's own person, and Heat. Their ids."""
+    with Session(engine) as session:
+        me = Person(owner_id=admin_id, first_name="Dana", surname="Levi", is_self=True)
+        heat = Film(name="Heat", kind="film", imdb_id="tt0113277", directors="M. Mann")
+        session.add_all([me, heat])
+        session.commit()
+        ids = {"me": me.id, "heat": heat.id}
+    assert import_mysql.import_mysql(engine, FakeSource(REEL), EMAIL, BEFORE_FILMS, dry_run=False) == 0
+    return ids
+
+
+def watches_of(session: Session, film_id: int | None) -> list[FilmWatch]:
+    return list(session.scalars(select(FilmWatch).where(FilmWatch.film_id == film_id).order_by(FilmWatch.id)))
+
+
+def test_the_films_are_films_here_by_their_imdb_id(
+    engine: Engine, reel: dict[str, int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_films(engine) == 0
+    works = became(engine, "TbWkWork")
+    assert works[10] == (LEGACY_MERGED, "films", reel["heat"], "")
+    assert works[11][:2] == works[12][:2] == (LEGACY_IMPORTED, "films")
+    # a book is no film: it waits for its own stage, with all that is of it
+    assert works[13][0] == LEGACY_LANDED
+    assert became(engine, "TbWkWorkAlias")[2][0] == became(engine, "TbWkWorkView")[5][0] == LEGACY_LANDED
+    assert became(engine, "TbWkWorkReview")[4][0] == became(engine, "TbWkWorkViewPerson")[5][0] == LEGACY_LANDED
+    assert became(engine, "TbWkWorkExternal") == {
+        1: (LEGACY_MERGED, "films", reel["heat"], "imdb_id"),
+        2: (LEGACY_MERGED, "films", works[11][2], "imdb_id"),
+        3: (LEGACY_MERGED, "films", works[12][2], "imdb_id"),
+    }
+    with Session(engine) as session:
+        heat = session.get_one(Film, reel["heat"])
+        # ours keeps what it says and gets how long it runs; its other title is a row
+        assert (heat.name, heat.directors, heat.minutes, [t.title for t in heat.titles]) == (
+            "Heat",
+            "M. Mann",
+            170,
+            ["Heat - La sfida"],
+        )
+        fresh = session.get_one(Film, works[11][2])
+        assert (fresh.name, fresh.kind, fresh.imdb_id, fresh.minutes, fresh.directors) == (
+            "Fresh",
+            "film",
+            "tt0109842",
+            120,
+            "Michael Mann",
+        )
+        assert session.get_one(Film, works[12][2]).minutes is None
+        # who directed is a credit of the person, who is a Film Director by profession
+        mann = session.scalars(select(Person).where(Person.surname == "Mann")).one()
+        assert sorted((c.film_id, c.role.name, str(c.checked_at)) for c in mann.credits) == sorted(
+            [(heat.id, "Movie Director", "2014-06-28 05:55:20"), (fresh.id, "Movie Director", "None")]
+        )
+        assert [t.name for t in mann.types] == ["Film Director"]
+        [known] = session.scalars(select(Evidence)).all()
+        assert (known.film_id, known.kind.name, known.owner_id) == (fresh.id, "view_cinema", mann.owner_id)
+    out = capsys.readouterr().out
+    assert "2 films added, 1 films already there, 3 IMDb ids merged, 1 other titles added, 0 other titles already there" in out
+    assert "2 credits added, 1 people made Film Directors, 1 films given their directors, 1 ways of knowing added" in out
+
+
+def test_a_viewing_is_a_watch_and_a_review_is_of_the_watch_it_was_written_after(engine: Engine, reel: dict[str, int]) -> None:
+    assert run_films(engine) == 0
+    works, views = became(engine, "TbWkWork"), became(engine, "TbWkWorkView")
+    with Session(engine) as session:
+        early, late = watches_of(session, reel["heat"])
+        # a viewing with no time has no date; the clock's time in Israel is kept in UTC
+        assert (early.date_utcz, early.date_timezone, early.rating, early.review) == (None, "", None, "")
+        assert (str(late.date_utcz), late.date_timezone) == ("2010-07-01 19:30:00", "Asia/Jerusalem")
+        # the review, written that night, is of the watch before it
+        assert (late.rating, late.review, str(late.reviewed_utcz)) == (9, "Great", "2010-07-01 21:10:00")
+        assert (late.watched_at, late.device and late.device.name, late.status) == ("Home", "Laptop", "done")
+        [fresh] = watches_of(session, works[11][2])
+        assert (fresh.remark, fresh.language, fresh.tickets, [p.first_name for p in fresh.people]) == (
+            "in Russian",
+            "ru",
+            2,
+            ["Adel"],
+        )
+        # the time that says it is not known is no date; of two reviews one is of the viewing, the other a watch of its own
+        first, second = watches_of(session, works[12][2])
+        assert (first.date_utcz, first.rating, first.review, str(first.reviewed_utcz)) == (
+            None,
+            8,
+            "Better",
+            "2015-03-03 10:00:00",
+        )
+        assert (second.date_utcz, second.rating, second.review, second.reviewed_utcz, second.status) == (
+            None,
+            7,
+            "Good",
+            None,
+            "done",
+        )
+        assert views[1] == (LEGACY_IMPORTED, "film_watches", early.id, "")
+        assert became(engine, "TbWkWorkViewPerson") == {
+            1: (LEGACY_MERGED, "film_watches", early.id, ""),
+            2: (LEGACY_MERGED, "film_watches", late.id, ""),
+            3: (LEGACY_MERGED, "film_watches", fresh.id, ""),
+            4: (LEGACY_IMPORTED, "film_watch_companions", fresh.id, f"person {fresh.people[0].id}"),
+            5: (LEGACY_LANDED, "", None, ""),
+        }
+        reviews = became(engine, "TbWkWorkReview")
+        assert reviews[1] == (LEGACY_MERGED, "film_watches", late.id, "")
+        assert reviews[3] == (LEGACY_MERGED, "film_watches", first.id, "")
+        assert reviews[2] == (LEGACY_IMPORTED, "film_watches", second.id, "")
+
+
+@pytest.mark.usefixtures("reel")
+def test_the_films_again_change_nothing(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run_films(engine) == 0
+    tables = [table for table in REEL if table.startswith("TbWk")]
+    first = {table: became(engine, table) for table in tables}
+    capsys.readouterr()
+    assert run_films(engine) == 0
+    assert {table: became(engine, table) for table in tables} == first
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Film)) == 3
+        assert session.scalar(select(func.count()).select_from(FilmWatch)) == 5
+        assert session.scalar(select(func.count()).select_from(Credit)) == 2
+    assert "0 films added, 0 films already there" in capsys.readouterr().out
+
+
+def test_a_dry_run_of_the_films_adds_none(engine: Engine, reel: dict[str, int]) -> None:
+    assert run_films(engine, dry_run=True) == 0
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Film)) == 1
+        assert session.get_one(Film, reel["heat"]).minutes is None
+        assert session.scalar(select(func.count()).select_from(FilmWatch)) == 0
+    assert became(engine, "TbWkWork")[10][0] == LEGACY_LANDED
+
+
+def test_only_an_admin_brings_the_films(engine: Engine, reel: dict[str, int], capsys: pytest.CaptureFixture[str]) -> None:
+    assert reel
+    with Session(engine) as session:
+        session.scalars(select(User).where(User.email == EMAIL)).one().role = "user"
+        session.commit()
+    assert run_films(engine) == 1
+    assert "films are shared by every account, and only an admin brings them" in capsys.readouterr().err
+
+
+def test_a_film_says_its_titles_its_people_and_how_it_is_known(app: webtest.TestApp, engine: Engine) -> None:
+    sign_in_admin(app, engine)
+    film = app.post_json(
+        "/api/films", {"name": "Heat", "kind": "film", "minutes": 170, "titles": "Heat - La sfida\nHeat  1995\n"}, status=201
+    ).json
+    assert (film["minutes"], film["titles"], film["credits"], film["known_by"]) == (
+        170,
+        ["Heat - La sfida", "Heat 1995"],
+        [],
+        [],
+    )
+    # not sent, they stay
+    assert app.put_json(f"/api/films/{film['id']}", {"name": "Heat", "kind": "film"}).json["titles"] == [
+        "Heat - La sfida",
+        "Heat 1995",
+    ]
+    watch = app.post_json(
+        "/api/film-watches", {"film_id": film["id"], "remark": "with Adel", "tickets": 2, "language": "he"}, status=201
+    ).json
+    assert (watch["remark"], watch["tickets"], watch["language"], watch["minutes"], watch["reviewed"]) == (
+        "with Adel",
+        2,
+        "he",
+        170,
+        "",
+    )
+    app.put_json(f"/api/film-watches/{watch['id']}", {"film_id": film["id"], "language": "xx"}, status=400)
+    with Session(engine) as session:
+        # a review written at 23:30 in UTC was written the next day in Israel, where the watch was
+        seen = session.get_one(FilmWatch, watch["id"])
+        seen.reviewed_utcz, seen.date_timezone = naive_utc(2015, 3, 3, 23, 30), "Asia/Jerusalem"
+        session.commit()
+    assert app.get("/api/film-watches").json[0]["reviewed"] == "2015-03-04"
+    with Session(engine) as session:
+        owner = session.scalars(select(User)).one().id
+        bob = Person(owner_id=owner, first_name="Bob")
+        role, kind = CreditRole(slug="director", name="Movie Director"), EvidenceKind(name="view_cinema")
+        session.add_all([bob, role, kind])
+        session.flush()
+        session.add_all(
+            [
+                Credit(owner_id=owner, film_id=film["id"], person=bob, role=role),
+                Evidence(owner_id=owner, film_id=film["id"], kind=kind),
+            ]
+        )
+        session.commit()
+        bob_id = bob.id
+    [listed] = app.get("/api/films").json
+    assert (listed["credits"], listed["known_by"]) == ([{"id": bob_id, "name": "Bob", "role": "Movie Director"}], ["view_cinema"])

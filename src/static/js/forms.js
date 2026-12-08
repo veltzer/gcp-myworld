@@ -246,7 +246,7 @@ export function where() {
 // a film's form, and a series' (a film of another kind)
 async function filmBody(form) {
 	return {
-		...Object.fromEntries(["name", "kind", "year", "directors", "genres", "imdb_id", "tmdb_id", "wikidata_id", "rotten_tomatoes_id"].map((name) => [name, form.elements[name].value])),
+		...Object.fromEntries(["name", "kind", "year", "directors", "minutes", "titles", "genres", "imdb_id", "tmdb_id", "wikidata_id", "rotten_tomatoes_id"].map((name) => [name, form.elements[name].value])),
 		...(await pictureBody(form)),
 	};
 }
@@ -254,7 +254,7 @@ async function filmBody(form) {
 // a film watch's form, and a series watch's
 async function filmWatchBody(form) {
 	return {
-		...Object.fromEntries(["film_id", "status", "date", "rating", "review", "device_id", "location_id", "recommended_by_id"].map((name) => [name, form.elements[name].value])),
+		...Object.fromEntries(["film_id", "status", "date", "rating", "review", "device_id", "location_id", "recommended_by_id", "language", "tickets", "remark"].map((name) => [name, form.elements[name].value])),
 		people: chosen(form, "people"),
 		date_timezone: state.editing?.date_timezone || where(),
 	};
@@ -620,7 +620,8 @@ export function fillWorldForm(form, item) {
 		if (element.type === "checkbox") {
 			element.checked = Boolean(value);
 		} else if (Array.isArray(value)) {
-			element.value = value.join(", ");
+			// a list is one a line in a box of lines (a film's other titles, which may have commas), else separated by commas
+			element.value = value.join(element.tagName === "TEXTAREA" ? "\n" : ", ");
 		} else {
 			element.value = value ?? "";
 		}

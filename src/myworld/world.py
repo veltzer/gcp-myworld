@@ -58,15 +58,18 @@ from myworld.models import (
     Concert,
     Country,
     Course,
+    Credit,
     CreditRole,
     Currency,
     Degree,
     Device,
     EpisodeHeard,
+    Evidence,
     EvidenceKind,
     ExternalId,
     ExternalKind,
     Film,
+    FilmTitle,
     FilmWatch,
     Genre,
     Group,
@@ -694,6 +697,8 @@ def _film_fields(film: Film) -> dict[str, Any]:
         "tmdb_id": film.tmdb_id,
         "wikidata_id": film.wikidata_id,
         "rotten_tomatoes_id": film.rotten_tomatoes_id,
+        # how long it runs
+        "minutes": film.minutes,
         # its page at IMDb, and its poster
         "url": f"https://www.imdb.com/title/{film.imdb_id}/" if film.imdb_id else "",
         "image": image_url(film.image_id),
@@ -711,18 +716,81 @@ def _shown_date(row: Any) -> str:
     return date[:10] if date else ""
 
 
-def film_json(film: Film, mine: list[FilmWatch] | None = None) -> dict[str, Any]:
-    """A film, shared; the signed-in user's watches of it (mine), when said, or else looked for."""
+def _film_people(film_ids: list[int] | None = None) -> dict[int, list[dict[str, Any]]]:
+    """Who of the user's people did what in films (all of them, or those of film_ids): film id -> [{id, name, role}], by name."""
+    query = (
+        select(Credit)
+        .where(Credit.owner_id == flask.g.user.id, Credit.film_id.is_not(None))
+        .options(selectinload(Credit.person).selectinload(Person.names), selectinload(Credit.role))
+    )
+    if film_ids is not None:
+        query = query.where(Credit.film_id.in_(film_ids))
+    found: dict[int, list[dict[str, Any]]] = {}
+    for credit in flask.g.db.scalars(query):
+        found.setdefault(credit.film_id or 0, []).append(
+            {"id": credit.person_id, "name": shown_name(credit.person), "role": credit.role.name}
+        )
+    for people in found.values():
+        people.sort(key=lambda person: person["name"])
+    return found
+
+
+def _film_evidence(film_ids: list[int] | None = None) -> dict[int, list[str]]:
+    """How the user knows they saw films (all of them, or those of film_ids): film id -> the kinds of evidence, by name."""
+    query = (
+        select(Evidence.film_id, EvidenceKind.name)
+        .join(EvidenceKind, EvidenceKind.id == Evidence.kind_id)
+        .where(Evidence.owner_id == flask.g.user.id, Evidence.film_id.is_not(None))
+        .order_by(EvidenceKind.name)
+    )
+    if film_ids is not None:
+        query = query.where(Evidence.film_id.in_(film_ids))
+    found: dict[int, list[str]] = {}
+    for film_id, kind in flask.g.db.execute(query):
+        found.setdefault(film_id, []).append(kind)
+    return found
+
+
+def film_json(
+    film: Film,
+    mine: list[FilmWatch] | None = None,
+    people: dict[int, list[dict[str, Any]]] | None = None,
+    evidence: dict[int, list[str]] | None = None,
+) -> dict[str, Any]:
+    """
+    A film, shared; the signed-in user's watches of it (mine), who of their
+    people worked on it (people) and how they know they saw it (evidence),
+    each when said, or else looked for.
+    """
     if mine is None:
         mine = [watch for watch in film.watches if watch.owner_id == flask.g.user.id]
+    if people is None:
+        people = _film_people([film.id])
+    if evidence is None:
+        evidence = _film_evidence([film.id])
     return {
         "id": film.id,
         "name": film.name,
         **_film_fields(film),
+        # the other titles it goes by
+        "titles": [title.title for title in film.titles],
+        "credits": people.get(film.id, []),
+        "known_by": evidence.get(film.id, []),
         "watches": [
             {"id": w.id, "name": _watch_name(w)} for w in sorted(mine, key=lambda w: date_json(w)["date_sort"], reverse=True)
         ],
     }
+
+
+def _local_day(when: dt.datetime | None, timezone: str) -> str:
+    """The day a time in UTC was, where it was (timezone; in UTC when that is not said, or is no time zone), as "YYYY-MM-DD"; "" for none."""
+    if when is None:
+        return ""
+    try:
+        zone: dt.tzinfo = zoneinfo.ZoneInfo(timezone) if timezone else dt.UTC
+    except zoneinfo.ZoneInfoNotFoundError, ValueError:
+        zone = dt.UTC
+    return when.replace(tzinfo=dt.UTC).astimezone(zone).date().isoformat()
 
 
 def film_watch_json(watch: FilmWatch) -> dict[str, Any]:
@@ -736,6 +804,12 @@ def film_watch_json(watch: FilmWatch) -> dict[str, Any]:
         "date_timezone": watch.date_timezone,
         "rating": watch.rating,
         "review": watch.review,
+        # when the review was written, when known
+        "reviewed": _local_day(watch.reviewed_utcz, watch.date_timezone),
+        "remark": watch.remark,
+        # the language it was watched in, when said
+        "language": watch.language or "",
+        "tickets": watch.tickets,
         # where: one of the user's locations, and its name
         "location": _ref(watch.location),
         "watched_at": watch.watched_at,
@@ -1231,8 +1305,9 @@ def _films(kind: str) -> flask.Response:
     mine: dict[int, list[FilmWatch]] = {}
     for watch in flask.g.db.scalars(select(FilmWatch).where(FilmWatch.owner_id == flask.g.user.id)):
         mine.setdefault(watch.film_id, []).append(watch)
-    query = select(Film).where(Film.kind == kind).order_by(Film.name, Film.year, Film.id)
-    return flask.jsonify([film_json(f, mine.get(f.id, [])) for f in flask.g.db.scalars(query)])
+    query = select(Film).where(Film.kind == kind).order_by(Film.name, Film.year, Film.id).options(selectinload(Film.titles))
+    people, evidence = _film_people(), _film_evidence()
+    return flask.jsonify([film_json(f, mine.get(f.id, []), people, evidence) for f in flask.g.db.scalars(query)])
 
 
 def _film_watches(kind: str) -> flask.Response:
@@ -2483,6 +2558,19 @@ def _apply_youtube_video(video: YouTubeVideo, body: dict[str, Any]) -> None:
     _apply_dates(video, body)
 
 
+def _apply_film_titles(film: Film, said: Any) -> None:
+    """The other titles a film goes by: a list of them, or one a line; each once, the rows it had kept."""
+    if isinstance(said, str):
+        said = said.splitlines()
+    if not isinstance(said, list) or not all(isinstance(title, str) for title in said):
+        raise ApiError(400, "titles: expected a list of titles")
+    wanted = list(dict.fromkeys(" ".join(title.split()) for title in said if title.strip()))
+    if any(len(title) > 500 for title in wanted):
+        raise ApiError(400, "titles: a title is at most 500 characters")
+    have = {title.title: title for title in film.titles}
+    film.titles = [have.get(title) or FilmTitle(title=title) for title in wanted]
+
+
 def _apply_film(film: Film, body: dict[str, Any], kind: str = "film") -> None:
     """A film, or a series (kind, which the body may change: a film then moves to the Series page)."""
     name = text(body, "name", required=True)
@@ -2506,6 +2594,11 @@ def _apply_film(film: Film, body: dict[str, Any], kind: str = "film") -> None:
     film.genres = list(dict.fromkeys(g.strip() for g in genres if g.strip()))
     film.imdb_id = imdb or None
     film.tmdb_id = opt_int(body, "tmdb_id", 1, 2**31 - 1)
+    # not sent (an older page, an import), they stay
+    if "minutes" in body:
+        film.minutes = opt_int(body, "minutes", 1, 100000)
+    if "titles" in body:
+        _apply_film_titles(film, body["titles"])
     for key, pattern, example in FILM_IDS:
         value = text(body, key)
         if value and not pattern.fullmatch(value):
@@ -2547,6 +2640,16 @@ def _apply_film_watch(watch: FilmWatch, body: dict[str, Any]) -> None:
     watch.rating = opt_int(body, "rating", RATING_MIN, RATING_MAX)
     watch.review = text(body, "review")
     watch.location = _location(body, "watched_at")
+    # not sent (an older page, an import), they stay
+    if "remark" in body:
+        watch.remark = text(body, "remark")
+    if "tickets" in body:
+        watch.tickets = opt_int(body, "tickets", 0, 1000)
+    if "language" in body:
+        code = text(body, "language")
+        if code and code not in languages.known(flask.g.db):
+            raise ApiError(400, f"language: no language {code!r} (the Languages page lists them)")
+        watch.language = code or None
     seen, not_seen = _seasons(body, "seasons_seen"), _seasons(body, "seasons_not_seen")
     if set(seen) & set(not_seen):
         raise ApiError(400, f"season {min(set(seen) & set(not_seen))} is both seen and not seen")
