@@ -449,6 +449,40 @@ The largest stage: 4,722 films with 5,950 viewings.
   of a film is in a state; the number of watches equals viewings plus
   left-over reviews.
 
+**Done on 2026-12-08.**
+
+- `scripts/import_mysql.py --films` works from the landed rows, in bulk:
+  the whole stage is one transaction of a few minutes, so the batches by
+  id range were not needed.
+- Films: 4,695 added and 27 matched by IMDb id, each with
+  how long it runs (`films.minutes`); the 4,722 rows that held the IMDb
+  ids are merged into them. The three dates the old database kept of
+  when it last refreshed a film from IMDb are not brought: they describe
+  the old database's own bookkeeping, and stay in the landed row.
+- 4,637 other titles in `film_titles`; the old database did not say
+  their language.
+- 1,625 credits in `credits` (migration 0053), 808 people made "Film
+  Director" by profession, and a film that said nothing of who directed
+  it says their names.
+- 2,214 rows of `evidence`: how it is known a film was seen.
+- 5,950 watches: time in UTC with `Asia/Jerusalem`, none for the 2,203
+  with no end time and the 12 at the epoch; location, device, language
+  (98) and remark (14) as the old row had them; the old "Unknown" device
+  and location are rows of ours and are pointed to as such. 314
+  companions. No film viewing has a start time.
+- The viewing with no viewer at all (2955, Stigmata) is taken to be the
+  user's.
+- Reviews (2,735 are of films): each is the rating and review of the
+  latest watch of its film not after it (a review is written after
+  watching), else of a watch with no date, else of the earliest left.
+  Every review found a watch: none became a watch of its own.
+- The 27 films already there keep their name, kind and directors
+  ("TURN" there is "Turn: Washington's Spies" here; seven of them are
+  series here). Their existing watches are later viewings with ratings
+  of their own, so the old viewings are watches beside them.
+- Tickets (92 films) are on the film's first watch: one with no date
+  before any that has one, the undated viewings being the early ones.
+
 ### Stage 8: YouTube video clips
 
 - The 480 clips with a YouTube id into `youtube_videos` (those already
