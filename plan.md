@@ -825,7 +825,7 @@ Where every table goes. "Landed" means the row stays readable in
 | `TbGraph`, `TbGraphData` | `graphs`, `graph_points` | 13 |
 | `TbRsColor` | `colors` | 13 |
 | `TbClCalendar`, `TbBackup` | `calendars`, `backups` | 13 |
-| `TbTgTagGrp` (one row, used by 56 works) | landed; the works' link to it stays in their landed rows | 2 |
+| `TbTgTagGrp` (one row, used by 56 works) | kept as it landed, as no tag names it; the works' link to it stays in their landed rows | 2, 15 |
 | the eleven empty tables | recorded as empty; their definitions are in the archive | 0, 2 |
 
 Columns that get no column of their own and stay in the landed row: the
@@ -834,20 +834,7 @@ lookups, and the two generated renditions of each logo.
 
 ## Open questions
 
-Decisions that are the user's, each with what the plan assumes until told
-otherwise:
-
-1. **Logo renditions.** The small and large copies of each logo were
-   generated from the original. Assumed: kept in the bucket and the landed
-   row, not shown.
-2. **Standard lists.** The 486 languages and 753 colours look like
-   standard lists (ISO 639-2, the X11 colour names), not personal data.
-   Assumed: imported anyway, as asked.
-3. **Tickets.** The `tickets` number on 92 films is assumed to be how
-   many cinema tickets were bought.
-4. **Time zone.** Old times are assumed to be Israel local time.
-5. **Calendar names and backup dates.** Settled by the rule that every
-   row goes into a table of ours: a table each, in stage 13.
+None open: the user settled the last four on 2026-12-08 (under Decided).
 
 ## Decided
 
@@ -869,3 +856,16 @@ Settled by the user on 2026-12-07:
 - **The works that fit no table are dealt with at the end.** The 74 of
   stage 14 wait, landed, until every other stage is done; whether they
   get one table or several is decided then.
+
+Settled by the user on 2026-12-08, when stage 15 was done:
+
+- **Logo renditions.** The small and large copies of each logo, which
+  were generated from the original, are kept in the bucket and in the
+  landed row, and not shown.
+- **Standard lists.** The 486 languages and 753 colors are standard
+  lists (ISO 639-2, the X11 color names), and imported as asked: that is
+  why they are shared.
+- **Tickets.** The `tickets` number on 92 films is how many cinema
+  tickets were bought.
+- **Time zone.** The old times are Israel local time (as `old_time`
+  converts them to UTC).
