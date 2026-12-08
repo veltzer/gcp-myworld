@@ -37,6 +37,7 @@ from sqlalchemy import insert, inspect, select
 
 from myworld import storage
 from myworld.models import (
+    LEGACY_IMAGE_PREFIX,
     LEGACY_IMPORTED,
     LEGACY_KEPT,
     LEGACY_LANDED,
@@ -211,7 +212,7 @@ def rows_hash(rows: Iterable[dict[str, Any]]) -> str:
 
 def image_filename(table: str, source_id: int, column: str, content_type: str) -> str:
     """ What the images row of a blob is called: where the blob was. """
-    return f"mysql-{table}-{source_id}-{column}{storage.EXTENSIONS[content_type]}"
+    return f"{LEGACY_IMAGE_PREFIX}{table}-{source_id}-{column}{storage.EXTENSIONS[content_type]}"
 
 
 @dataclass

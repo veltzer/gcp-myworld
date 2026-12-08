@@ -15,6 +15,7 @@ from myworld import auth, storage
 from myworld.api import ApiError, opt_int, text
 from myworld.logos import SVG_TYPE, SvgError, is_svg, svg_upload
 from myworld.models import (
+    LEGACY_IMAGE_PREFIX,
     AudioBookVersion,
     AudioCourse,
     City,
@@ -191,7 +192,11 @@ def photo_rows[T: (CityPhoto, PersonPhoto)](had: list[T], model: type[T], photos
 
 
 def drop_unused_images() -> None:
-    """ Photos and logos nothing shows any more (replaced or deleted) go too. """
+    """
+    Photos and logos nothing shows any more (replaced or deleted) go too.
+    The images of the old MySQL database stay: no row of ours shows one,
+    and they are the bytes of its blobs (plan.md).
+    """
     db = flask.g.db
     used = select(Concert.image_id).where(Concert.image_id.is_not(None)).union(
         select(Organization.image_id).where(Organization.image_id.is_not(None)),
@@ -210,7 +215,8 @@ def drop_unused_images() -> None:
         select(PersonType.image_id).where(PersonType.image_id.is_not(None)),
         select(PersonPhoto.image_id),
     )
-    for image in db.execute(select(Image).where(Image.owner_id == flask.g.user.id, Image.id.not_in(used))).scalars():
+    unused = select(Image).where(Image.owner_id == flask.g.user.id, Image.id.not_in(used), ~Image.filename.startswith(LEGACY_IMAGE_PREFIX, autoescape=True))
+    for image in db.execute(unused).scalars():
         db.delete(image)
 
 

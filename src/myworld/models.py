@@ -2271,6 +2271,10 @@ class EvidenceKind(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
 
 
+# what the images row of a blob of the old database is called starts with this (mysql-<table>-<id>-<column>): no row of
+# ours shows such an image, and it is kept all the same
+LEGACY_IMAGE_PREFIX = "mysql-"
+
 # what became of a row of the old database: landed (here as it was, and no more yet), imported (it became
 # a row of a table of ours), merged (it was folded into a row that was there), kept (it stays as landed, for good)
 LEGACY_LANDED = "landed"

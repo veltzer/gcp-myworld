@@ -764,3 +764,16 @@ def test_only_an_admin_brings_the_reference_lists(engine: Engine, owner_id: int,
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(ExternalKind)) == 0
     assert owner_id
+
+
+def test_what_landed_of_a_blob_stays_when_the_images_nothing_shows_go(app: webtest.TestApp, engine: Engine) -> None:
+    land_for_alice(app, engine)
+    with Session(engine) as session:
+        before = sorted(session.scalars(select(Image.filename)))
+    assert before == ["mysql-TbImage-4-origData.png", "mysql-TbImage-4-smallData.jpg"]
+    # a change and a delete both drop the images nothing shows
+    added = app.post_json("/api/organizations", {"name": "ACME"}).json
+    app.put_json(f"/api/organizations/{added['id']}", {"name": "ACME Ltd"})
+    app.delete(f"/api/organizations/{added['id']}")
+    with Session(engine) as session:
+        assert sorted(session.scalars(select(Image.filename))) == before
