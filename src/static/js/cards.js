@@ -437,6 +437,13 @@ function audioBookVersionCard(item) {
 	linksDetail(list, "Book", "audio-books", item.book ? [item.book] : []);
 	linksDetail(list, "You heard it", "audio-book-listens", item.listen ? [{ id: item.listen.id, name: formatDate(item.listen) || "Yes" }] : []);
 	versionDetails(list, item);
+	detail(list, "In", item.language ? languageName(item.language) : "");
+	// who wrote, read or produced it: a person or an organization, by what they did
+	for (const maker of item.made_by) {
+		linksDetail(list, maker.role, maker.view, [maker]);
+	}
+	detail(list, "On other sites", item.external_ids.length ? `${item.external_ids.length} ${item.external_ids.length === 1 ? "id" : "ids"}` : "");
+	detail(list, "Files", item.files.length ? String(item.files.length) : "");
 	websiteButton(card, item.url, item.url ? "Audible page" : "Page");
 	return card;
 }
@@ -447,6 +454,7 @@ function audioBookHeardCard(item) {
 	linksDetail(list, "Book", "audio-books", item.book ? [item.book] : []);
 	detail(list, "Status", { done: "Finished", in_progress: "In progress" }[item.status] || "Not started");
 	rated(list, item);
+	detail(list, "Reviewed", item.reviewed);
 	linksDetail(list, "Versions heard", "audio-book-listens", item.listens);
 	websiteButton(card, item.url, item.url ? "Audible page" : "Page");
 	return card;
@@ -464,6 +472,8 @@ function audioBookListenCard(item) {
 	}
 	linksDetail(list, "Where", "locations", item.location ? [item.location] : []);
 	linksDetail(list, "Device", "devices", item.device ? [item.device] : []);
+	detail(list, "In", item.language ? languageName(item.language) : "");
+	detail(list, "Remark", item.remark);
 	detail(list, "Added", item.added.slice(0, 10));
 	versionDetails(list, item);
 	websiteButton(card, item.url, item.url ? "Audible page" : "Page");

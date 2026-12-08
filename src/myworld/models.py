@@ -1933,18 +1933,27 @@ class AudioCourse(_Dated, Base):
 
 class MediaFile(Base):
     """
-    A file of an audio course, where the user keeps it (a path on their
-    disk), in order: position is the part it is, from 1. Brought from the
-    old MySQL database (plan.md, stage 9), whose chapters they were.
+    A file of an audio course or of a version of an audio book, where the
+    user keeps it (a path on their disk), in order: position is the part it
+    is, from 1. Brought from the old MySQL database (plan.md, stages 9 and
+    10), whose chapters they were.
     """
 
     __tablename__ = "media_files"
-    __table_args__ = (UniqueConstraint("audio_course_id", "position", "path", name="uq_media_file"),)
+    __table_args__ = (
+        UniqueConstraint("audio_course_id", "position", "path", name="uq_media_file"),
+        UniqueConstraint("audio_book_version_id", "position", "path", name="uq_media_file_of_version"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     audio_course_id: Mapped[int | None] = mapped_column(
         ForeignKey("audio_courses.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    audio_book_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("audio_book_versions.id", ondelete="CASCADE", name="fk_media_files_audio_book_version_id"),
+        nullable=True,
+        index=True,
     )
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     path: Mapped[str] = mapped_column(String(1024), nullable=False)
@@ -1990,6 +1999,9 @@ class AudioBook(Base):
         back_populates="book", cascade="all, delete-orphan", order_by="AudioBookVersion.id"
     )
     heard: Mapped[list[AudioBookHeard]] = relationship(back_populates="book")
+    # who wrote, translated or published it, and its ids on other sites: the user's own (plan.md, stage 10)
+    credits: Mapped[list[Credit]] = relationship(back_populates="audio_book", cascade="all, delete-orphan")
+    external_ids: Mapped[list[ExternalId]] = relationship(cascade="all, delete-orphan")
 
 
 class AudioBookVersion(Base):
@@ -2037,6 +2049,16 @@ class AudioBookVersion(Base):
     )
     image: Mapped[Image | None] = relationship()
     listens: Mapped[list[AudioBookListen]] = relationship(back_populates="version")
+    # how many bytes its files are, and the language it is in
+    size: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    language: Mapped[str | None] = mapped_column(
+        ForeignKey("languages.code", name="fk_audio_book_versions_language"), nullable=True
+    )
+    # who read or produced it (the user's own), and its files, in order, where the user keeps them
+    credits: Mapped[list[Credit]] = relationship(back_populates="audio_book_version", cascade="all, delete-orphan")
+    files: Mapped[list[MediaFile]] = relationship(
+        cascade="all, delete-orphan", order_by=lambda: (MediaFile.position, MediaFile.id)
+    )
 
 
 class AudioBookHeard(Base):
@@ -2063,6 +2085,8 @@ class AudioBookHeard(Base):
     book: Mapped[AudioBook] = relationship(back_populates="heard")
     rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     review: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # when the review was written (UTC): not known for most
+    reviewed_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class AudioBookListen(_Dated, Base):
@@ -2109,6 +2133,11 @@ class AudioBookListen(_Dated, Base):
     # Audible's: when it came into the user's library there, and when they bought it
     added_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     purchased_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    # the language it was heard in, and a remark: not known for most
+    language: Mapped[str | None] = mapped_column(
+        ForeignKey("languages.code", name="fk_audio_book_listens_language"), nullable=True
+    )
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
 
 
 class Podcast(Base):
@@ -2375,8 +2404,10 @@ class Credit(Base):
     work: directed a film, produced an audio course. role is one of
     credit_roles ("Movie Director", "Producer"), and checked_at when the
     credit was last checked against its source. It is of one work: a film
-    (film_id) or an audio course (audio_course_id); the later stages of
-    plan.md add the others. The user's own, as their people are, though a
+    (film_id), an audio course (audio_course_id), an audio book (its author,
+    translator, publisher: audio_book_id) or a version of one (its narrator,
+    producer: audio_book_version_id); the later stages of plan.md add the
+    others. The user's own, as their people are, though a
     film is shared.
     """
 
@@ -2403,6 +2434,16 @@ class Credit(Base):
         ForeignKey("audio_courses.id", ondelete="CASCADE", name="fk_credits_audio_course_id"), nullable=True, index=True
     )
     audio_course: Mapped[AudioCourse | None] = relationship(back_populates="credits")
+    audio_book_id: Mapped[int | None] = mapped_column(
+        ForeignKey("audio_books.id", ondelete="CASCADE", name="fk_credits_audio_book_id"), nullable=True, index=True
+    )
+    audio_book: Mapped[AudioBook | None] = relationship(back_populates="credits")
+    audio_book_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("audio_book_versions.id", ondelete="CASCADE", name="fk_credits_audio_book_version_id"),
+        nullable=True,
+        index=True,
+    )
+    audio_book_version: Mapped[AudioBookVersion | None] = relationship(back_populates="credits")
     checked_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
 
     @property
@@ -2410,7 +2451,11 @@ class Credit(Base):
         """The work the credit is in, by its name."""
         if self.film:
             return self.film.name
-        return self.audio_course.name if self.audio_course else ""
+        if self.audio_course:
+            return self.audio_course.name
+        if self.audio_book:
+            return self.audio_book.name
+        return self.audio_book_version.book.name if self.audio_book_version else ""
 
 
 class Evidence(Base):
@@ -2736,6 +2781,10 @@ class ExternalId(Base):
     audio_course_id: Mapped[int | None] = mapped_column(
         ForeignKey("audio_courses.id", ondelete="CASCADE", name="fk_external_ids_audio_course_id"), nullable=True, index=True
     )
+    # or of an audio book (plan.md, stage 10)
+    audio_book_id: Mapped[int | None] = mapped_column(
+        ForeignKey("audio_books.id", ondelete="CASCADE", name="fk_external_ids_audio_book_id"), nullable=True, index=True
+    )
 
     @property
     def url(self) -> str:
@@ -2929,7 +2978,7 @@ def make_engine(url: str | None = None) -> Engine:
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0054"
+SCHEMA_REVISION = "0055"
 
 
 def prepare_schema(engine: Engine) -> None:

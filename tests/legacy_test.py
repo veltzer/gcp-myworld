@@ -22,6 +22,10 @@ from myworld.models import (
     LEGACY_LANDED,
     LEGACY_MERGED,
     ROLE_ADMIN,
+    AudioBook,
+    AudioBookHeard,
+    AudioBookListen,
+    AudioBookVersion,
     AudioCourse,
     Certification,
     Credit,
@@ -479,7 +483,7 @@ def test_a_run_with_no_stage_reads_both_and_changes_nothing(
     assert out[0] == f"a fake MySQL into sqlite://, for {EMAIL} (account {owner_id})"
     assert (
         out[1]
-        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations, --films, --youtube, --courses"
+        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations, --films, --youtube, --courses, --books"
     )
     assert out[2] == "4 tables, 6 rows: 0 landed, 0 imported, 0 merged, 0 kept, 6 not here yet"
 
@@ -2026,6 +2030,219 @@ def test_an_audio_course_says_its_length_makers_and_files(app: webtest.TestApp, 
         "While doing baby sitter",
         "2008-05-02",
     )
+
+
+# ─── stage 10: audio books ───────────────────────────────────────────────────
+
+BOOKS = [stage for stage in import_mysql.STAGES if stage.flag == "books"]
+
+# old audio books: Pale Blue Dot, new, with its files, heard in English after starting it a week before; and The
+# Greatest Show on Earth, here by its title with an Audible version the user heard and reviewed here, which the old
+# MP3 files are another version of, read by the author and produced by Audible
+SHELF: dict[str, list[dict[str, Any]]] = {
+    "TbWkWorkType": [
+        {"id": 2, "name": "audio book", "remark": None, "isVideo": 0, "isAudio": 1, "isLive": 0, "isText": 0, "isStudy": 0},
+    ],
+    "TbExternalType": [
+        {"id": 5, "name": "goodreads_book_id", "remark": None, "idname": "goodreads id", "template": None},
+        {"id": 6, "name": "audible_product_id", "remark": None, "idname": "audible id", "template": None},
+        {
+            "id": 7,
+            "name": "wikipedia_en_id",
+            "remark": None,
+            "idname": "wikipedia id",
+            "template": "https://en.wikipedia.org/wiki/$external_id",
+        },
+    ],
+    "TbWkWorkContribType": [
+        {"id": 1, "slug": "producer", "name": "Producer", "description": "Made it"},
+        {"id": 3, "slug": "author", "name": "Author", "description": "Wrote it"},
+        {"id": 4, "slug": "narrator", "name": "Narrator", "description": "Read it"},
+    ],
+    "TbLanguage": [{"id": 144, "name": "English", "iso_639_2B_code": "eng", "iso_639_2T_code": "eng", "iso_639_1_code": "en"}],
+    "TbIdHonorific": [],
+    "TbIdPerson": [old_person(1, "Dana", "Levi"), old_person(2, "Carl", "Sagan"), old_person(3, "Richard", "Dawkins")],
+    "TbOrganization": [old_organization(8, "Audible", "audible", 1)],
+    "TbImage": [{"id": 1, "name": "logo 1", "origData": PNG}],
+    "TbLocation": [{"id": 2, "slug": "home", "name": "Home", "remark": None, "isVideo": 1}],
+    "TbDevice": [
+        {"id": 5, "slug": "laptop", "name": "Laptop", "description": "", "isVideo": 1, "isAudio": 1, "isText": 1, "isBrowser": 1}
+    ],
+    "TbWkWork": [
+        old_work(40, "Pale Blue Dot", typeId=2, length="37601.41", size=150405642, chapters=2, languageId=144),
+        old_work(41, "The Greatest Show on Earth", typeId=2, length="52490.42", size=839846766, chapters=1),
+    ],
+    "TbWkWorkExternal": [
+        {"id": 1, "externalCode": "61663", "externalId": 5, "workId": 40},
+        {"id": 2, "externalCode": "Pale_Blue_Dot_(book)", "externalId": 7, "workId": 40},
+        {"id": 3, "externalCode": "B002V0TPMQ", "externalId": 6, "workId": 41},
+    ],
+    "TbWkWorkContrib": [
+        {"id": 1, "workId": 40, "organizationId": None, "personId": 2, "typeId": 3, "checkedDate": None},
+        {"id": 2, "workId": 41, "organizationId": None, "personId": 3, "typeId": 3, "checkedDate": None},
+        {"id": 3, "workId": 41, "organizationId": None, "personId": 3, "typeId": 4, "checkedDate": None},
+        {"id": 4, "workId": 41, "organizationId": 8, "personId": None, "typeId": 1, "checkedDate": None},
+    ],
+    "TbWkWorkChapter": [
+        {"id": 1, "ordinal": 1, "name": "/b/01.mp3", "workId": 40},
+        {"id": 2, "ordinal": 2, "name": "/b/02.mp3", "workId": 40},
+        {"id": 3, "ordinal": 1, "name": "/b/01.mp3", "workId": 40},
+    ],
+    "TbWkWorkView": [
+        old_view(1, 40, "2009-08-01 20:00:00", startViewDate="2009-07-25 20:00:00", langId=144),
+        old_view(2, 41, "2010-02-01 20:00:00"),
+    ],
+    "TbWkWorkViewPerson": [{"id": 1, "viewId": 1, "viewerId": 1}, {"id": 2, "viewId": 2, "viewerId": 1}],
+    "TbWkWorkReview": [
+        old_review(1, 40, 9, "Wonderful", "2009-08-02 10:00:00"),
+        old_review(2, 41, 8, "Good", "2010-02-02 10:00:00"),
+    ],
+}
+
+
+def run_books(engine: Engine, *, dry_run: bool = False) -> int:
+    return import_mysql.import_mysql(engine, FakeSource(SHELF), EMAIL, BOOKS, dry_run=dry_run)
+
+
+@pytest.fixture(name="shelf")
+def fixture_shelf(engine: Engine, admin_id: int) -> dict[str, int]:
+    """The old audio books landed with all they point to brought, and ours: the user, and The Greatest Show on Earth heard on Audible."""
+    with Session(engine) as session:
+        me = Person(owner_id=admin_id, first_name="Dana", surname="Levi", is_self=True)
+        book = AudioBook(name="The Greatest Show on Earth", subtitle="The Evidence for Evolution", authors="Richard Dawkins")
+        audible = AudioBookVersion(book=book, kind="audible", asin="B002V0TPMQ", minutes=860)
+        listen = AudioBookListen(owner_id=admin_id, version=audible, finished=True, date_utcz=naive_utc(2021, 1, 1, 12))
+        heard = AudioBookHeard(owner_id=admin_id, book=book, rating=10, review="Superb")
+        audible_firm = Organization(owner_id=admin_id, name="Audible")
+        session.add_all([me, book, audible, listen, heard, audible_firm])
+        session.commit()
+        ids = {"me": me.id, "book": book.id, "audible": audible.id, "heard": heard.id}
+    assert import_mysql.import_mysql(engine, FakeSource(SHELF), EMAIL, BEFORE_CLIPS, dry_run=False) == 0
+    return ids
+
+
+def test_an_audio_book_is_a_book_with_an_mp3_version_a_listen_and_a_review(engine: Engine, shelf: dict[str, int]) -> None:
+    assert run_books(engine) == 0
+    with Session(engine) as session:
+        greatest, pale = session.scalars(select(AudioBook).order_by(AudioBook.id)).all()
+        # a new book, by its author, with its Goodreads id; its MP3 version says how long, how big, in what language
+        assert (pale.name, pale.authors, pale.goodreads_id) == ("Pale Blue Dot", "Carl Sagan", "61663")
+        [mp3] = pale.versions
+        assert (mp3.kind, mp3.minutes, mp3.size, mp3.parts, mp3.language) == ("mp3", 627, 150405642, 2, "en")
+        assert [(f.position, f.path) for f in mp3.files] == [(1, "/b/01.mp3"), (2, "/b/02.mp3")]
+        [listen] = mp3.listens
+        assert (listen.finished, str(listen.date_utcz), str(listen.started_utcz), listen.language, listen.listened_at) == (
+            True,
+            "2009-08-01 17:00:00",
+            "2009-07-25 17:00:00",
+            "en",
+            "Home",
+        )
+        [heard] = pale.heard
+        assert (heard.rating, heard.review, str(heard.reviewed_utcz)) == (9, "Wonderful", "2009-08-02 07:00:00")
+        assert [(e.kind.name, e.url) for e in pale.external_ids] == [
+            ("wikipedia_en_id", "https://en.wikipedia.org/wiki/Pale_Blue_Dot_(book)")
+        ]
+        assert [(c.role.name, c.person and c.person.name) for c in pale.credits] == [("Author", "Carl Sagan")]
+        # ours, by its title: it keeps its subtitle, authors and review, and gets the old MP3 files as a version of it,
+        # read by its author and produced by Audible
+        assert (greatest.id, greatest.subtitle, greatest.authors) == (
+            shelf["book"],
+            "The Evidence for Evolution",
+            "Richard Dawkins",
+        )
+        audible, old_mp3 = greatest.versions
+        assert (audible.id, old_mp3.kind, old_mp3.narrators, old_mp3.minutes) == (shelf["audible"], "mp3", "Richard Dawkins", 875)
+        assert [(c.role.name, c.organization and c.organization.name) for c in old_mp3.credits] == [
+            ("Narrator", None),
+            ("Producer", "Audible"),
+        ]
+        [again] = old_mp3.listens
+        assert str(again.date_utcz) == "2010-02-01 18:00:00"
+        [ours] = greatest.heard
+        assert (ours.id, ours.rating, ours.review, str(ours.reviewed_utcz)) == (
+            shelf["heard"],
+            10,
+            "Superb",
+            "2010-02-02 08:00:00",
+        )
+        assert greatest.external_ids == []
+    works = became(engine, "TbWkWork")
+    assert works[40][:2] == (LEGACY_IMPORTED, "audio_book_versions")
+    assert works[41][:2] == (LEGACY_IMPORTED, "audio_book_versions")
+    externals = became(engine, "TbWkWorkExternal")
+    assert externals[1] == (LEGACY_MERGED, "audio_books", pale.id, "goodreads_id")
+    assert externals[2][:2] == (LEGACY_IMPORTED, "external_ids")
+    # the Audible id is the ASIN of the book's Audible version
+    assert externals[3] == (LEGACY_MERGED, "audio_book_versions", shelf["audible"], "asin")
+    assert [became(engine, "TbWkWorkChapter")[n][0] for n in (1, 2, 3)] == [LEGACY_IMPORTED, LEGACY_IMPORTED, LEGACY_MERGED]
+    assert became(engine, "TbWkWorkView")[1][:2] == (LEGACY_IMPORTED, "audio_book_listens")
+    assert became(engine, "TbWkWorkViewPerson")[1][:2] == (LEGACY_MERGED, "audio_book_listens")
+    assert became(engine, "TbWkWorkReview")[2] == (LEGACY_MERGED, "audio_books_heard", shelf["heard"], "")
+    assert {state for state, *_ in became(engine, "TbWkWorkContrib").values()} == {LEGACY_IMPORTED}
+
+
+@pytest.mark.usefixtures("shelf")
+def test_the_audio_books_again_change_nothing(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run_books(engine) == 0
+    tables = [table for table in SHELF if table.startswith("TbWk")]
+    first = {table: became(engine, table) for table in tables}
+    capsys.readouterr()
+    assert run_books(engine) == 0
+    assert {table: became(engine, table) for table in tables} == first
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(AudioBookVersion)) == 3
+        assert session.scalar(select(func.count()).select_from(AudioBookListen)) == 3
+    assert "0 books added, 0 books already there" in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("shelf")
+def test_a_dry_run_of_the_audio_books_adds_none(engine: Engine) -> None:
+    assert run_books(engine, dry_run=True) == 0
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(AudioBook)) == 1
+    assert became(engine, "TbWkWork")[40][0] == LEGACY_LANDED
+
+
+def test_a_version_heard_here_on_another_day_stops_the_stage(
+    engine: Engine, shelf: dict[str, int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with Session(engine) as session:
+        book = session.get_one(AudioBook, shelf["book"])
+        mp3 = AudioBookVersion(book=book, kind="mp3")
+        session.add(mp3)
+        session.add(
+            AudioBookListen(owner_id=session.scalars(select(User)).one().id, version=mp3, date_utcz=naive_utc(2020, 1, 1))
+        )
+        session.commit()
+    assert run_books(engine) == 1
+    assert "was heard here on another day" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("shelf")
+def test_an_audio_book_says_its_files_makers_and_language(app: webtest.TestApp, engine: Engine) -> None:
+    assert run_books(engine) == 0
+    with Session(engine) as session:
+        owner = session.scalars(select(User).where(User.email == EMAIL)).one()
+        session.add(Login(subject="google:42", owner_id=owner.id, email=EMAIL))
+        session.commit()
+    sign_in(app, "42")
+    pale = next(v for v in app.get("/api/audio-book-versions").json if v["name"] == "Pale Blue Dot (MP3)")
+    assert (pale["language"], pale["size"], pale["files"], pale["made_by"], pale["external_ids"][0]["code"]) == (
+        "en",
+        150405642,
+        ["/b/01.mp3", "/b/02.mp3"],
+        [{"name": "Carl Sagan", "role": "Author", "view": "people", "id": pale["made_by"][0]["id"]}],
+        "Pale_Blue_Dot_(book)",
+    )
+    [listen] = [row for row in app.get("/api/audio-book-listens").json if row["name"] == "Pale Blue Dot"]
+    assert (listen["language"], listen["remark"]) == ("en", "")
+    edited = app.put_json(
+        f"/api/audio-book-listens/{listen['id']}", {"version_id": pale["id"], "language": "he", "remark": "on the bus"}
+    ).json
+    assert (edited["language"], edited["remark"]) == ("he", "on the bus")
+    [heard] = [row for row in app.get("/api/audio-books-heard").json if row["name"] == "Pale Blue Dot"]
+    assert heard["reviewed"] == "2009-08-02"
 
 
 def test_a_film_says_its_titles_its_people_and_how_it_is_known(app: webtest.TestApp, engine: Engine) -> None:

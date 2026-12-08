@@ -93,6 +93,11 @@ STAGES: tuple[Stage, ...] = (
         "stage 9: audio courses: each the course here or a new one, with its ids, lecturers, makers, files, hearing and review",
         legacy.audio_courses,
     ),
+    Stage(
+        "books",
+        "stage 10: audio books: each the book here or a new one, an MP3 version of it with its files and makers, a listen and a review",
+        legacy.audio_books,
+    ),
 )
 
 

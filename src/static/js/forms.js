@@ -294,7 +294,7 @@ const WORLD_BODIES = {
 	}),
 	"audio-books-heard": async (form) => Object.fromEntries(["book_id", "rating", "review"].map((name) => [name, form.elements[name].value])),
 	"audio-book-listens": async (form) => {
-		const body = Object.fromEntries(["version_id", "percent_heard", "date", "started", "progress", "device_id", "location_id"].map((name) => [name, form.elements[name].value]));
+		const body = Object.fromEntries(["version_id", "percent_heard", "date", "started", "progress", "device_id", "location_id", "language", "remark"].map((name) => [name, form.elements[name].value]));
 		return { ...body, finished: form.elements.finished.checked, date_timezone: state.editing?.date_timezone || where() };
 	},
 	podcasts: async (form) => {

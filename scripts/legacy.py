@@ -51,7 +51,10 @@ from myworld.models import (
     RATING_MAX,
     RATING_MIN,
     ROLE_ADMIN,
+    AudioBook,
+    AudioBookHeard,
     AudioBookListen,
+    AudioBookVersion,
     AudioCourse,
     Certification,
     Credit,
@@ -1613,7 +1616,7 @@ def _viewings(run: Run, works: set[int]) -> list[Landed]:
     )
 
 
-def _viewed(row: YouTubeVideo | AudioCourse, old: dict[str, Any], run: Run) -> None:
+def _viewed(row: YouTubeVideo | AudioCourse | AudioBookListen, old: dict[str, Any], run: Run) -> None:
     """A viewing said of a row: its date, device, location and language where the row says none."""
     when = old_time(old["endViewDate"])
     if row.date_utcz is None and when is not None:
@@ -1635,7 +1638,11 @@ def targets_cache(run: Run, table: str) -> dict[int, int]:
 
 
 def _bring_viewers(
-    run: Run, rows: dict[int, YouTubeVideo] | dict[int, AudioCourse], counts: dict[str, int], *, company: Table | None = None
+    run: Run,
+    rows: dict[int, YouTubeVideo] | dict[int, AudioCourse] | dict[int, AudioBookListen],
+    counts: dict[str, int],
+    *,
+    company: Table | None = None,
 ) -> None:
     """
     Who watched each viewing (rows: old viewing id -> the row it is): the
@@ -1662,7 +1669,7 @@ def _bring_viewers(
             continue
         if company is None:
             raise LegacyError(
-                f"TbWkWorkViewPerson {old['id']}: someone heard it with the user, and an audio course has no company"
+                f"TbWkWorkViewPerson {old['id']}: someone heard it with the user, and {type(row).__tablename__} has no company"
             )
         others.append((row_id, row.id, f"person {person}"))
         if (row.id, person) not in had:
@@ -1671,7 +1678,7 @@ def _bring_viewers(
     if company is not None:
         for start in range(0, len(links), CHUNK):
             session.execute(insert(company).values(links[start : start + CHUNK]))
-    table = YouTubeVideo.__tablename__ if company is not None else AudioCourse.__tablename__
+    table = next(iter(rows.values())).__tablename__ if rows else ""
     settle_many(run, LEGACY_MERGED, table, mine)
     if company is not None:
         settle_many(run, LEGACY_IMPORTED, company.name, others)
@@ -2088,6 +2095,353 @@ def audio_courses(run: Run) -> dict[str, int]:
     _bring_viewers(run, dict(of_view), counts)
     _bring_reviews(run, works, of_work, hearing, counts)
     session.expire_all()
+    return counts
+
+
+BOOK_WORK_KIND = "audio book"
+GOODREADS_KIND = "goodreads_book_id"
+AUDIBLE_KIND = "audible_product_id"
+MP3 = "mp3"
+# the roles that are of a version of a book (who read it, who produced the recording); the others are of the book
+VERSION_ROLES = frozenset({"Narrator", "Producer"})
+# old audio books that are one of ours by another title: old work id -> the id of the audio book here (from a dry run's notes)
+BOOKS_BY_HAND: dict[int, int] = {}
+
+
+def _book_key(title: str) -> str:
+    """A title to match books by, the same whatever its punctuation and case: "Zero,The Biography" finds "Zero: The Biography"."""
+    return " ".join("".join(c if c.isalnum() else " " for c in title.replace("&", " and ").casefold()).split())
+
+
+def _title_parts(title: str) -> tuple[str, str]:
+    """An old title as a title and a subtitle: "Euclid's Window: The Story of Geometry" or "Pale Blue Dot", ""."""
+    for mark in (": ", " - "):
+        if mark in title:
+            name, subtitle = title.split(mark, 1)
+            return name.strip(), subtitle.strip()
+    return title.strip(), ""
+
+
+def _match_books(run: Run, works: list[Landed], goodreads_of: dict[int, str]) -> dict[int, AudioBook | None]:
+    """
+    Which audio book here each old one is: BOOKS_BY_HAND, else the one of
+    its Goodreads id, else the one of its title (with its subtitle, or the
+    title alone); None for one that is not here. Each match is noted, for
+    eyes.
+    """
+    books = list(run.session.scalars(select(AudioBook)))
+    by_id = {book.id: book for book in books}
+    by_key: dict[str, list[AudioBook]] = collections.defaultdict(list)
+    for book in books:
+        for key in {_book_key(book.name), _book_key(f"{book.name} {book.subtitle}")}:
+            by_key[key].append(book)
+    by_goodreads = {book.goodreads_id: book for book in books if book.goodreads_id}
+    found: dict[int, AudioBook | None] = {}
+    for _row_id, old in works:
+        hand = BOOKS_BY_HAND.get(old["id"])
+        if hand is not None:
+            if hand not in by_id:
+                raise LegacyError(f"BOOKS_BY_HAND: {old['id']} ({old['name']}) is to be audio book {hand}, which is not here")
+            found[old["id"]] = by_id[hand]
+            continue
+        book = by_goodreads.get(goodreads_of.get(old["id"], ""))
+        if book is None:
+            keys = {_book_key(old["name"]), _book_key(_title_parts(old["name"])[0])}
+            matches = {b.id: b for key in keys for b in by_key.get(key, [])}
+            if len(matches) > 1:
+                raise LegacyError(
+                    f"audio book {old['id']} ({old['name']}) could be any of {sorted(matches)} here: say which in BOOKS_BY_HAND"
+                )
+            book = next(iter(matches.values()), None)
+        if book is not None:
+            run.notes.append(f"audio book {old['id']} ({old['name']}) is {book.name} here (by {book.authors or 'no one said'})")
+        found[old["id"]] = book
+    return found
+
+
+def _bring_audio_books(run: Run, works: list[Landed], counts: dict[str, int]) -> dict[int, AudioBookVersion]:
+    """
+    The old audio books: each the book here (_match_books) or a new one,
+    and its MP3 version, the one it has or a new one, which gets its
+    length, size, parts, language and who read it where it says none.
+    Old work id -> its version.
+    """
+    session = run.session
+    work_ids = {old["id"] for _row_id, old in works}
+    externals = _of_works(run, "TbWkWorkExternal", work_ids)
+    goodreads = _old_id_of(run, "TbExternalType", GOODREADS_KIND)
+    goodreads_of = {old["workId"]: old["externalCode"].strip() for _row_id, old in externals if old["externalId"] == goodreads}
+    roles = {data["id"]: data["name"] for _row_id, data in _all_landed(run, "TbWkWorkContribType")}
+    people = targets_cache(run, "TbIdPerson")
+    named = {person.id: person.name for person in session.scalars(select(Person).where(Person.id.in_(set(people.values()))))}
+    makers: dict[tuple[int, str], list[str]] = collections.defaultdict(list)
+    for _row_id, old in _of_works(run, "TbWkWorkContrib", work_ids):
+        if old["personId"] is not None and old["personId"] in people:
+            makers[old["workId"], roles.get(old["typeId"], "")].append(named[people[old["personId"]]])
+    languages = _languages(run)
+    matched = _match_books(run, works, goodreads_of)
+    counts.update({"books added": 0, "books already there": 0, "versions added": 0, "versions already there": 0})
+    of_work: dict[int, AudioBookVersion] = {}
+    added: set[int] = set()
+    for _row_id, old in works:
+        if old["languageId"] is not None and old["languageId"] not in languages:
+            raise LegacyError(f"TbWkWork {old['id']}: its language is not here yet (run --reference first)")
+        book = matched[old["id"]]
+        if book is None:
+            name, subtitle = _title_parts(old["name"])
+            book = AudioBook(name=name, subtitle=subtitle, authors=", ".join(makers[old["id"], "Author"]))
+            session.add(book)
+            counts["books added"] += 1
+        else:
+            book.authors = book.authors or ", ".join(makers[old["id"], "Author"])
+            counts["books already there"] += 1
+        book.goodreads_id = book.goodreads_id or goodreads_of.get(old["id"], "")
+        version = next((v for v in book.versions if v.kind == MP3), None)
+        if version is None:
+            version = AudioBookVersion(book=book, kind=MP3)
+            session.add(version)
+            added.add(old["id"])
+            counts["versions added"] += 1
+        else:
+            counts["versions already there"] += 1
+        version.minutes = version.minutes or (round(float(old["length"]) / 60) if old["length"] else None)
+        version.size = version.size or old["size"]
+        version.parts = version.parts or old["chapters"]
+        version.language = version.language or (None if old["languageId"] is None else languages[old["languageId"]])
+        version.narrators = version.narrators or ", ".join(makers[old["id"], "Narrator"])
+        of_work[old["id"]] = version
+    session.flush()
+    settle_many(
+        run,
+        LEGACY_IMPORTED,
+        AudioBookVersion.__tablename__,
+        [(row_id, of_work[old["id"]].id, "") for row_id, old in works if old["id"] in added],
+    )
+    settle_many(
+        run,
+        LEGACY_MERGED,
+        AudioBookVersion.__tablename__,
+        [(row_id, of_work[old["id"]].id, "") for row_id, old in works if old["id"] not in added],
+    )
+    _bring_book_ids(run, externals, of_work, counts)
+    return of_work
+
+
+def _all_landed(run: Run, table: str) -> list[Landed]:
+    """Every landed row of an old table, whatever became of it, as (the id of the landed row, its data)."""
+    found = run.session.execute(
+        select(LegacyRow.id, LegacyRow.data)
+        .where(LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == table)
+        .order_by(LegacyRow.source_id)
+    )
+    return [(row_id, data) for row_id, data in found]
+
+
+def _bring_book_ids(run: Run, externals: list[Landed], versions: dict[int, AudioBookVersion], counts: dict[str, int]) -> None:
+    """
+    The ids of the audio books on other sites: a Goodreads id the book's
+    own, an Audible one the ASIN of the book's Audible version where that
+    is it; any other, and one that differs from the book's, a row of
+    external_ids.
+    """
+    session, owner = run.session, run.owner
+    kinds = targets(run, "TbExternalType")
+    goodreads = _old_id_of(run, "TbExternalType", GOODREADS_KIND)
+    audible = _old_id_of(run, "TbExternalType", AUDIBLE_KIND)
+    merged: list[tuple[int, str, int, str]] = []
+    ids: list[tuple[int, ExternalId]] = []
+    for row_id, old in externals:
+        book, code = versions[old["workId"]].book, old["externalCode"].strip()
+        if old["externalId"] == goodreads and book.goodreads_id == code:
+            merged.append((row_id, AudioBook.__tablename__, book.id, "goodreads_id"))
+            continue
+        asins = {v.asin: v for v in book.versions if v.asin}
+        if old["externalId"] == audible and code in asins:
+            merged.append((row_id, AudioBookVersion.__tablename__, asins[code].id, "asin"))
+            continue
+        if old["externalId"] not in kinds:
+            raise LegacyError(f"TbWkWorkExternal {old['id']}: its kind of id is not here yet (run --reference first)")
+        external = ExternalId(owner_id=owner.id, kind_id=kinds[old["externalId"]], code=code, audio_book_id=book.id)
+        session.add(external)
+        ids.append((row_id, external))
+    session.flush()
+    for table in (AudioBook.__tablename__, AudioBookVersion.__tablename__):
+        settle_many(run, LEGACY_MERGED, table, [(row_id, target, key) for row_id, of, target, key in merged if of == table])
+    settle_many(run, LEGACY_IMPORTED, ExternalId.__tablename__, [(row_id, external.id, "") for row_id, external in ids])
+    counts["ids merged into the book"] = len(merged)
+    counts["ids on other sites added"] = len(ids)
+
+
+def _bring_book_credits(run: Run, versions: dict[int, AudioBookVersion], counts: dict[str, int]) -> None:
+    """Who made the audio books, each a credit: of the version who read or produced it (VERSION_ROLES), of the book anyone else."""
+    session, owner = run.session, run.owner
+    people, organizations, roles = targets(run, "TbIdPerson"), targets(run, "TbOrganization"), targets(run, "TbWkWorkContribType")
+    role_names = {data["id"]: data["name"] for _row_id, data in _all_landed(run, "TbWkWorkContribType")}
+    made: list[tuple[int, Credit]] = []
+    for row_id, old in _of_works(run, "TbWkWorkContrib", set(versions)):
+        version = versions[old["workId"]]
+        person, organization = people.get(old["personId"] or 0), organizations.get(old["organizationId"] or 0)
+        if old["typeId"] not in roles or (person is None and organization is None):
+            raise LegacyError(
+                f"TbWkWorkContrib {old['id']}: its person, organization or role is not here yet (run the stages before)"
+            )
+        of_version = role_names.get(old["typeId"]) in VERSION_ROLES
+        credit = Credit(
+            owner_id=owner.id,
+            role_id=roles[old["typeId"]],
+            person_id=person,
+            organization_id=None if person is not None else organization,
+            audio_book_id=None if of_version else version.book_id,
+            audio_book_version_id=version.id if of_version else None,
+            checked_at=dt.datetime.fromisoformat(old["checkedDate"]) if old["checkedDate"] else None,
+        )
+        session.add(credit)
+        made.append((row_id, credit))
+    session.flush()
+    settle_many(run, LEGACY_IMPORTED, Credit.__tablename__, [(row_id, credit.id, "") for row_id, credit in made])
+    counts["credits added"] = len(made)
+
+
+def _bring_book_files(run: Run, versions: dict[int, AudioBookVersion], counts: dict[str, int]) -> None:
+    """The files of the versions, from their old chapters: each part and path once, its repeats merged into it."""
+    session = run.session
+    have = {
+        (file.audio_book_version_id, file.position, file.path): file
+        for file in session.scalars(
+            select(MediaFile).where(MediaFile.audio_book_version_id.in_([v.id for v in versions.values()]))
+        )
+    }
+    added: list[tuple[int, MediaFile]] = []
+    merged: list[tuple[int, MediaFile]] = []
+    for row_id, old in _of_works(run, "TbWkWorkChapter", set(versions)):
+        key = (versions[old["workId"]].id, old["ordinal"], old["name"] or "")
+        file = have.get(key)
+        if file is None:
+            file = MediaFile(owner_id=run.owner.id, audio_book_version_id=key[0], position=key[1], path=key[2])
+            session.add(file)
+            have[key] = file
+            added.append((row_id, file))
+        else:
+            merged.append((row_id, file))
+    session.flush()
+    settle_many(run, LEGACY_IMPORTED, MediaFile.__tablename__, [(row_id, file.id, "") for row_id, file in added])
+    settle_many(run, LEGACY_MERGED, MediaFile.__tablename__, [(row_id, file.id, "") for row_id, file in merged])
+    counts.update({"files added": len(added), "file repeats merged": len(merged)})
+
+
+def _bring_book_listens(run: Run, versions: dict[int, AudioBookVersion], counts: dict[str, int]) -> dict[int, AudioBookListen]:
+    """
+    The hearings of the audio books: each the user's listen of the version,
+    the one they have that day (or with no day), which gets what it lacks,
+    or a new one, finished then, with when it was started. A version is
+    listened to once: one heard on another day than the listen here stops
+    the stage. Old viewing id -> its listen.
+    """
+    session, owner = run.session, run.owner
+    mine = {
+        listen.version_id: listen
+        for listen in session.scalars(
+            select(AudioBookListen).where(
+                AudioBookListen.owner_id == owner.id, AudioBookListen.version_id.in_([v.id for v in versions.values()])
+            )
+        )
+    }
+    views = _viewings(run, set(versions))
+    of_view: dict[int, AudioBookListen] = {}
+    added: set[int] = set()
+    for _row_id, old in views:
+        version = versions[old["workId"]]
+        when = old_time(old["endViewDate"])
+        listen = mine.get(version.id)
+        if listen is None:
+            listen = AudioBookListen(owner_id=owner.id, version=version, finished=when is not None)
+            session.add(listen)
+            mine[version.id] = listen
+            added.add(old["id"])
+        elif listen.date_utcz is not None and _israel_day(listen.date_utcz) != _israel_day(when):
+            raise LegacyError(
+                f"TbWkWorkView {old['id']}: {version.book.name} (MP3) was heard here on another day, and a version is heard once"
+            )
+        _viewed(listen, old, run)
+        listen.started_utcz = listen.started_utcz or old_time(old["startViewDate"])
+        listen.remark = listen.remark or old["remark"] or ""
+        of_view[old["id"]] = listen
+        _heard(session, owner.id, version.book)
+    session.flush()
+    settle_many(
+        run,
+        LEGACY_IMPORTED,
+        AudioBookListen.__tablename__,
+        [(row_id, of_view[old["id"]].id, "") for row_id, old in views if old["id"] in added],
+    )
+    settle_many(
+        run,
+        LEGACY_MERGED,
+        AudioBookListen.__tablename__,
+        [(row_id, of_view[old["id"]].id, "") for row_id, old in views if old["id"] not in added],
+    )
+    counts.update({"listens added": len(added), "listens already there": len(views) - len(added)})
+    return of_view
+
+
+def _heard(session: Session, owner_id: int, book: AudioBook) -> AudioBookHeard:
+    """owner's AudioBookHeard of book: the one they have, or a new one (a version heard is of a book heard)."""
+    found = next((row for row in book.heard if row.owner_id == owner_id), None)
+    if found is None:
+        found = AudioBookHeard(owner_id=owner_id, book=book)
+        session.add(found)
+    return found
+
+
+def _bring_book_reviews(run: Run, versions: dict[int, AudioBookVersion], counts: dict[str, int]) -> None:
+    """
+    The reviews of the audio books: the rating and review of the user's
+    book (AudioBookHeard), with when it was written, where it has none;
+    one that has its own keeps it, and the old one is noted.
+    """
+    session, owner = run.session, run.owner
+    me, people = _me(run), targets_cache(run, "TbIdPerson")
+    given: list[tuple[int, AudioBookHeard]] = []
+    for row_id, old in _of_works(run, "TbWkWorkReview", set(versions)):
+        if people.get(old["reviewerId"]) != me:
+            raise LegacyError(f"TbWkWorkReview {old['id']}: a review by someone else, and a review here is the user's own")
+        book = versions[old["workId"]].book
+        heard = _heard(session, owner.id, book)
+        if heard.rating is None and not heard.review:
+            heard.rating, heard.review = old["ratingId"], old["review"] or ""
+            heard.reviewed_utcz = old_time(old["reviewDate"])
+        else:
+            if (heard.rating, heard.review) != (old["ratingId"], old["review"] or ""):
+                run.notes.append(f"{book.name}: keeps its review here; the old one was {old['ratingId']}, {old['review']!r}")
+            heard.reviewed_utcz = heard.reviewed_utcz or old_time(old["reviewDate"])
+        given.append((row_id, heard))
+    session.flush()
+    settle_many(run, LEGACY_MERGED, AudioBookHeard.__tablename__, [(row_id, heard.id, "") for row_id, heard in given])
+    counts["reviews"] = len(given)
+
+
+def audio_books(run: Run) -> dict[str, int]:
+    """
+    Stage 10 of the plan: the audio books. Each old one is the book here
+    (_match_books) or a new one, shared, with an MP3 version of it, its
+    ids, who made it (credits) and its files; its hearing is the user's
+    listen of that version and its review what they think of the book. The
+    other audio (lectures, shows, an essay) waits for stage 14.
+    """
+    if run.owner.role != ROLE_ADMIN:
+        raise LegacyError(
+            f"{run.owner.email} is not an admin: audio books are shared by every account, and only an admin brings them"
+        )
+    counts: dict[str, int] = {}
+    kind = _old_id_of(run, "TbWkWorkType", BOOK_WORK_KIND)
+    works = [(row_id, data) for row_id, data in landed(run, "TbWkWork") if data["typeId"] == kind]
+    versions = _bring_audio_books(run, works, counts)
+    _bring_book_credits(run, versions, counts)
+    _bring_book_files(run, versions, counts)
+    listens = _bring_book_listens(run, versions, counts)
+    _bring_viewers(run, listens, counts)
+    _bring_book_reviews(run, versions, counts)
+    run.session.expire_all()
     return counts
 
 

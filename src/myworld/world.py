@@ -484,13 +484,38 @@ def _version_fields(version: AudioBookVersion) -> dict[str, Any]:
 
 
 def audio_book_version_json(version: AudioBookVersion, mine: AudioBookListen | None = None) -> dict[str, Any]:
-    """A version, shared; the signed-in user's listen of it (mine), when said, or else looked for."""
+    """
+    A version, shared; the signed-in user's listen of it (mine), when said,
+    or else looked for; and what is the user's own of it: its files, who
+    made the book and the version (their credits) and the book's ids on
+    other sites.
+    """
+    me = flask.g.user.id
     if mine is None:
-        mine = next((listen for listen in version.listens if listen.owner_id == flask.g.user.id), None)
+        mine = next((listen for listen in version.listens if listen.owner_id == me), None)
+    made = [c for c in [*version.book.credits, *version.credits] if c.owner_id == me]
     return {
         "id": version.id,
         "name": version_name(version),
         **_version_fields(version),
+        "size": version.size,
+        "language": version.language or "",
+        "files": [file.path for file in version.files if file.owner_id == me],
+        # who made it: each person or organization credited, with what they did
+        "made_by": [
+            {
+                "id": credit.person_id or credit.organization_id,
+                "name": credit.person.name if credit.person else credit.organization.name if credit.organization else "",
+                "role": credit.role.name,
+                "view": "people" if credit.person_id else "organizations",
+            }
+            for credit in made
+        ],
+        "external_ids": [
+            {"kind": external.kind.name, "label": external.kind.label, "code": external.code, "url": external.url}
+            for external in sorted(version.book.external_ids, key=lambda external: (external.kind_id, external.id))
+            if external.owner_id == me
+        ],
         "listen": None if mine is None else {"id": mine.id, **date_json(mine)},
     }
 
@@ -530,6 +555,8 @@ def audio_book_heard_json(row: AudioBookHeard) -> dict[str, Any]:
         "listens": [
             {"id": listen.id, "name": AUDIO_BOOK_KINDS.get(listen.version.kind, listen.version.kind)} for listen in listens
         ],
+        # when the review was written, the day it was where the latest listen was
+        "reviewed": _local_day(row.reviewed_utcz, listens[0].date_timezone if listens else ""),
         "date_sort": _listen_sort(listens[0]) if listens else "",
     }
 
@@ -554,6 +581,9 @@ def audio_book_listen_json(listen: AudioBookListen) -> dict[str, Any]:
         "percent_heard": listen.percent_heard,
         "added": _stamp_json(listen.added_utcz),
         "purchased": _stamp_json(listen.purchased_utcz),
+        # the language it was heard in, and a remark
+        "language": listen.language or "",
+        "remark": listen.remark,
         "date_sort": _listen_sort(listen),
     }
 
@@ -1220,7 +1250,14 @@ def api_audio_book_versions() -> flask.Response:
     query = (
         select(AudioBookVersion)
         .join(AudioBook)
-        .options(selectinload(AudioBookVersion.book))
+        .options(
+            selectinload(AudioBookVersion.book).selectinload(AudioBook.credits).selectinload(Credit.person),
+            selectinload(AudioBookVersion.book).selectinload(AudioBook.credits).selectinload(Credit.role),
+            selectinload(AudioBookVersion.book).selectinload(AudioBook.external_ids),
+            selectinload(AudioBookVersion.credits).selectinload(Credit.person),
+            selectinload(AudioBookVersion.credits).selectinload(Credit.role),
+            selectinload(AudioBookVersion.files),
+        )
         .order_by(AudioBook.name, AudioBookVersion.id)
     )
     return flask.jsonify([audio_book_version_json(v, mine.get(v.id)) for v in flask.g.db.scalars(query)])
@@ -2445,6 +2482,8 @@ def _apply_audio_book_listen(listen: AudioBookListen, body: dict[str, Any]) -> N
     listen.progress = text(body, "progress")
     listen.location = _location(body, "listened_at")
     listen.device = owned_ref(body, "device_id", Device, "device")
+    listen.language = _language(body)
+    listen.remark = text(body, "remark")
     _apply_dates(listen, body)
     flask.g.db.add(hearing(flask.g.user.id, version.book))
 

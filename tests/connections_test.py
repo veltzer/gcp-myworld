@@ -16,6 +16,8 @@ from myworld import checks, connections
 from myworld.checks.core import DATASETS
 from myworld.models import (
     MUSEUM_VISIT,
+    AudioBook,
+    AudioBookVersion,
     AudioCourse,
     Concert,
     Course,
@@ -68,7 +70,10 @@ def _everything_names(session: Session, alice: User, bob: Person) -> None:
     film = Film(name="Heat", kind="film")
     work = Work(owner_id=alice.id, kind="book", title="Bob's Book", creator="Bob")
     role = CreditRole(slug="director", name="Movie Director")
-    session.add_all([louvre, film, work, role])
+    reader = CreditRole(slug="narrator", name="Narrator")
+    book = AudioBook(name="Pale Blue Dot")
+    mp3 = AudioBookVersion(book=book, kind="mp3")
+    session.add_all([louvre, film, work, role, reader, book, mp3])
     session.flush()
     session.add_all(
         [
@@ -83,6 +88,7 @@ def _everything_names(session: Session, alice: User, bob: Person) -> None:
             YouTubeVideo(owner_id=alice.id, youtube_id="dQw4w9WgXcQ", name="Watched with Bob", people=[bob]),
             FilmWatch(owner_id=alice.id, film=film, recommended_by=bob),
             Credit(owner_id=alice.id, film=film, person=bob, role=role),
+            Credit(owner_id=alice.id, audio_book_version=mp3, person=bob, role=reader),
             AudioCourse(owner_id=alice.id, name="Bob's course", lecturers=[bob]),
             Course(owner_id=alice.id, name="Bob's class", lecturers=[bob]),
             UserWork(owner_id=alice.id, work_id=work.id, work=work, authors=[bob]),
@@ -114,6 +120,9 @@ def test_every_link_finds_its_rows(app: webtest.TestApp, engine: Engine) -> None
     assert (museum["name"], museum["view"]) == ("Louvre", "museums")
     assert groups["Books they wrote"]["items"][0]["name"] == "Bob's Book"
     assert groups["Things you lent them"]["items"][0]["view"] == "loans"
+    # a credit is the film it is in, or the audio book it reads
+    worked = {(i["view"], i["name"]) for i in groups["Films, series and audio books they worked on"]["items"]}
+    assert worked == {("films", "Heat"), ("audio-books", "Pale Blue Dot")}
     assert app.get(f"/api/people/{loner_id}/connections").json == []
     # another account's person is not there
     app.get("/api/people/999999/connections", status=404)
