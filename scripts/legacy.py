@@ -2476,7 +2476,11 @@ def _match_works(run: Run, works: list[Landed], kinds: dict[int, str]) -> dict[i
     by_key: dict[tuple[str, str], list[UserWork]] = collections.defaultdict(list)
     for entry in entries:
         for title in {entry.work.title, *(t.title for t in entry.work.titles)}:
-            by_key[entry.work.kind, _book_key(title)].append(entry)
+            # by the whole title, and by the title before its subtitle ("The Blank Slate: The Modern Denial ...")
+            for key in {_book_key(title), _book_key(_title_parts(title)[0])}:
+                if entry not in by_key[entry.work.kind, key]:
+                    by_key[entry.work.kind, key].append(entry)
+    every = sorted({title for (_kind, _key), listed in by_key.items() for e in listed for title in [e.work.title]})
     found: dict[int, UserWork | None] = {}
     for _row_id, old in works:
         hand = WORKS_BY_HAND.get(old["id"])
@@ -2491,6 +2495,10 @@ def _match_works(run: Run, works: list[Landed], kinds: dict[int, str]) -> dict[i
         entry = next(iter(matches.values()), None)
         if entry is not None:
             run.notes.append(f"{kinds[old['id']]} {old['id']} ({old['name']}) is {entry.work.title} here")
+        else:
+            close = difflib.get_close_matches(old["name"], every, n=1, cutoff=0.5)
+            if close:
+                run.notes.append(f"{kinds[old['id']]} {old['id']} ({old['name']}) is new; the closest here is {close[0]}")
         found[old["id"]] = entry
     return found
 

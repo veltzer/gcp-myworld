@@ -2331,7 +2331,8 @@ def fixture_shelves(engine: Engine, admin_id: int) -> dict[str, int]:
     """The old books and articles landed with all they point to brought, and ours: the user, and Unweaving the Rainbow read once."""
     with Session(engine) as session:
         me = Person(owner_id=admin_id, first_name="Dana", surname="Levi", is_self=True)
-        work = Work(owner_id=admin_id, kind="book", title="Unweaving the Rainbow")
+        # here with its subtitle, which the old title lacks
+        work = Work(owner_id=admin_id, kind="book", title="Unweaving the Rainbow: Science, Delusion and the Appetite for Wonder")
         entry = UserWork(owner_id=admin_id, work=work, reads=[Read(status="done", rating=9, review="Superb")])
         session.add_all([me, work, entry])
         session.commit()
@@ -2344,7 +2345,8 @@ def test_a_book_or_an_article_is_an_entry_of_the_library_with_its_readings(
     engine: Engine, shelves: dict[str, int], capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert run_library(engine) == 0
-    assert "Unweaving the Rainbow: keeps its review here; the old one was 8, 'Beautiful'" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Unweaving the Rainbow: Science, Delusion and the Appetite for Wonder: keeps its review here; the old one was 8" in out
     with Session(engine) as session:
         rainbow, article, strategic = (
             session.get_one(UserWork, (1, w.id)) for w in session.scalars(select(Work).order_by(Work.id))
@@ -2424,7 +2426,7 @@ def test_an_article_says_its_page_and_a_reading_where_it_was(app: webtest.TestAp
         laptop,
         [],
     )
-    [book] = [e for e in app.get("/api/library-entries?kind=book").json if e["title"] == "Unweaving the Rainbow"]
+    [book] = [e for e in app.get("/api/library-entries?kind=book").json if e["title"].startswith("Unweaving the Rainbow")]
     assert book["external_ids"][0]["code"] == "Unweaving_the_Rainbow"
     # saved with its readings as the dialog sends them, a reading keeps where it was and on what
     edited = app.put_json(
