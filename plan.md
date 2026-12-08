@@ -2,12 +2,10 @@
 
 A plan for bringing everything in the old local MySQL database `myworld`
 (MySQL 8.4, 47 tables, last written in May 2019) into My World, in stages,
-without losing any of it. Stages 0 to 14 are done: every row of the old
-database is in My World, as it was, and the reference lists,
-organizations, people, locations, films, YouTube clips, audio courses,
-audio books, books, articles, the activity log, the smaller sets, the
-video courses and the talks are merged into tables of their own. Stage
-15 is next.
+without losing any of it. Stages 0 to 15 are done: every row of the old
+database is in My World, as it was, and every one of them is in a table
+of ours (the one empty tag group kept as it landed), and what they became
+reconciles with the old database. Stage 16 is next.
 
 ## What "nothing lost" means
 
@@ -740,6 +738,37 @@ Claude): every kind went to a home that was there or nearly so.
 - Spot checks in the UI: ten films, five courses, five books, picked at
   random, compared field by field with MySQL.
 - A second full run must add nothing and change nothing.
+
+**Done on 2026-12-08.**
+
+- The one tag group (`TbTgTagGrp`) is kept as it landed, for good:
+  `TbTgTag`, `TbTgTagGrpMembers` and `TbTgTagRelation` are empty, so it
+  names nothing; the 56 works that point to it keep that in their landed
+  rows (`import_mysql.py --last` keeps it, and stops if a tag ever
+  appears).
+- `scripts/check_mysql_import.py`, against MySQL itself through the
+  proxy: every row of the 47 tables is here as it is there and accounted
+  for (37,838 imported, 49,905 merged, 1 kept), and it exits 0.
+- `scripts/reconcile_mysql.py`, also against MySQL itself:
+  - every row of ours that an old row points at is here (by its id, a
+    link table's key, a language's code, a person's title; the titles
+    "Father" and "S.J." are on no one here, as no old person had them);
+  - every total agrees: works and viewings per type (each viewing is a
+    row of its own: 5,950 film watches, 548 clips and talks, ...), the sum
+    of the ratings per type (16,236 for films), every written review here
+    word for word (2,735 of films, 448 of clips, ...), credits per role
+    and each in its role (1,825), ids per site (94 kinds, each as it was:
+    4,722 IMDb ids, 481 YouTube ids, ...), viewings per viewer (6,696 the
+    user's, 34 others'), and activity entries per activity (the 103
+    activities that were done);
+  - the spot checks (seed 15: ten films, five courses, five books and
+    articles) agree field by field, 166 fields: name, language, each
+    viewing's time or day, device and place, each review's rating and
+    text, each id, each credit. They compare the database, which is what
+    the pages show; nobody looked at the pages themselves.
+- A second full run of every stage after landing adds nothing, and a
+  third changes nothing: a hash of each of the 111 tables of the database
+  is the same before it and after it.
 
 ### Stage 16: enrich and document
 

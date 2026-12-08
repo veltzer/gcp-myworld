@@ -1102,7 +1102,8 @@ The Imports page and its API are in `imports.md`.
   `scripts/import_mysql.py --land` lands them, the later stages
   (`--reference`, ...) say what became of each,
   `scripts/check_mysql_import.py` counts them and compares them with
-  the old database). The bytes of a blob are an image of the bucket,
+  the old database, `scripts/reconcile_mysql.py` checks that what each
+  became is here and says what it said there). The bytes of a blob are an image of the bucket,
   named by an `images` row called `mysql-<table>-<id>-<column>`.
     - the user's own enumerations: `organization_types`, `person_types`,
   `relation_types`, `person_relation_types`, `devices`.
@@ -1269,7 +1270,8 @@ scripts/migrate.sh              # the migrations, in the job
 - The importer of the old database reads MySQL, which the job has not:
   `--landed` makes it read the rows that landed instead, which is all the
   stages after the first need. Landing itself, and
-  `scripts/check_mysql_import.py` against MySQL, are still run from where
-  the MySQL server is, through the proxy (`scripts/with_cloud.sh`).
+  `scripts/check_mysql_import.py` and `scripts/reconcile_mysql.py`
+  against MySQL, are still run from where the MySQL server is, through the
+  proxy (`scripts/with_cloud_db.sh`).
 - `scripts/migrate.sh --proxy` is the old way, for when the job cannot be
   used.
