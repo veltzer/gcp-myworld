@@ -84,13 +84,14 @@ def main() -> int:
     )
     legacy.add_source_arguments(parser)
     args = parser.parse_args()
+    engine = make_engine()
     try:
-        source = legacy.open_source(args)
+        source = legacy.open_source(args, engine)
     except legacy.LegacyError as e:
         print(f"check_mysql_import: {e}", file=sys.stderr)
         return 1
     try:
-        return check(make_engine(), source, args.email, safe=args.safe)
+        return check(engine, source, args.email, safe=args.safe)
     finally:
         source.close()
 

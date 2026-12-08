@@ -1,0 +1,6 @@
+# What scripts/cloud_run.sh uploads to Cloud Build for the image of the ops
+# job (Dockerfile.ops): what the site's image takes (.gcloudignore), and
+# the scripts.
+#!include:.gcloudignore
+
+!/scripts

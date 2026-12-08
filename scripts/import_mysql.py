@@ -129,14 +129,21 @@ def main() -> int:
     for stage in STAGES:
         parser.add_argument(f"--{stage.flag}", action="store_true", help=stage.what)
     args = parser.parse_args()
+    if args.landed and args.land:
+        print(
+            "import_mysql: --land reads MySQL, and --landed says there is none: land from where the MySQL server is",
+            file=sys.stderr,
+        )
+        return 2
+    engine = make_engine()
     try:
-        source = legacy.open_source(args)
+        source = legacy.open_source(args, engine)
     except legacy.LegacyError as e:
         print(f"import_mysql: {e}", file=sys.stderr)
         return 1
     try:
         return import_mysql(
-            make_engine(),
+            engine,
             source,
             args.email,
             [stage for stage in STAGES if getattr(args, stage.flag.replace("-", "_"))],

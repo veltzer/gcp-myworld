@@ -1,0 +1,8 @@
+# Builds the image of the ops job from Dockerfile.ops (scripts/cloud_run.sh
+# runs it: gcloud builds submit --config cloudbuild.ops.yaml). _IMAGE is the
+# name the image is pushed under.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "--file", "Dockerfile.ops", "--tag", "${_IMAGE}", "."]
+images:
+  - "${_IMAGE}"

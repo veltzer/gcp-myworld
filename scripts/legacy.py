@@ -37,6 +37,7 @@ import pymysql.converters
 import pymysql.cursors
 from pymysql.constants import FIELD_TYPE
 from sqlalchemy import case, insert, inspect, select, update
+from sqlalchemy.orm import Session
 
 from myworld import names, storage, timeutil
 from myworld.models import (
@@ -87,7 +88,7 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Iterable, Iterator
 
-    from sqlalchemy.orm import Session
+    from sqlalchemy import Engine
 
 SOCKET = "/var/run/mysqld/mysqld.sock"
 DATABASE = "myworld"
@@ -199,9 +200,70 @@ def add_source_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--mysql-socket", default=SOCKET, help=f"the socket of the MySQL server (default: {SOCKET})")
     parser.add_argument("--mysql-user", default=getpass.getuser(), help="the MySQL user (default: the user running this)")
     parser.add_argument("--mysql-database", default=DATABASE, help=f"the old database (default: {DATABASE})")
+    parser.add_argument(
+        "--landed",
+        action="store_true",
+        help="read the old database from the rows that landed here, not from MySQL: for where MySQL is not (scripts/cloud_run.sh)",
+    )
 
 
-def open_source(args: argparse.Namespace) -> MySQLSource:
+class LandedSource:
+    """
+    The old database as it landed here: the tables and rows the first stage
+    kept (legacy_tables, legacy_rows) of one account. For running the
+    later stages, which work from those rows, where the MySQL server is
+    not: in the ops job (scripts/cloud_run.sh). A row is as it landed, so
+    an image in it is the name it was kept under, not its bytes: landing
+    again from here would land nothing new, and is refused.
+    """
+
+    def __init__(self, engine: Engine, email: str) -> None:
+        self.engine = engine
+        self.email = email
+        with Session(engine) as session:
+            self.owner_id = find_owner(session, email).id
+
+    def describe(self) -> str:
+        return f"the old database as it landed for {self.email}"
+
+    def tables(self) -> list[str]:
+        with Session(self.engine) as session:
+            return list(
+                session.scalars(select(LegacyTable.name).where(LegacyTable.owner_id == self.owner_id).order_by(LegacyTable.name))
+            )
+
+    def ids(self, table: str) -> list[int]:
+        with Session(self.engine) as session:
+            return list(
+                session.scalars(
+                    select(LegacyRow.source_id)
+                    .where(LegacyRow.owner_id == self.owner_id, LegacyRow.source_table == table)
+                    .order_by(LegacyRow.source_id)
+                )
+            )
+
+    def definition(self, table: str) -> str:
+        with Session(self.engine) as session:
+            return session.scalars(
+                select(LegacyTable.definition).where(LegacyTable.owner_id == self.owner_id, LegacyTable.name == table)
+            ).one()
+
+    def rows(self, table: str) -> Iterator[dict[str, Any]]:
+        with Session(self.engine) as session:
+            yield from session.scalars(
+                select(LegacyRow.data)
+                .where(LegacyRow.owner_id == self.owner_id, LegacyRow.source_table == table)
+                .order_by(LegacyRow.source_id)
+            )
+
+    def close(self) -> None:
+        """Nothing is held open."""
+
+
+def open_source(args: argparse.Namespace, engine: Engine) -> MySQLSource | LandedSource:
+    """The old database: MySQL's, or, with --landed, the rows of the account of --email that landed in engine's database."""
+    if args.landed:
+        return LandedSource(engine, args.email)
     return MySQLSource(args.mysql_socket, args.mysql_user, args.mysql_database)
 
 

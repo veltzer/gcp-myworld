@@ -1232,3 +1232,40 @@ it saw a film a row of `evidence`; a film's JSON says them as `credits`
 watch was). `scripts/import_mysql.py --films` (stage 7 of `plan.md`)
 fills all of it from the rows that landed; only an admin runs it, films
 being shared.
+
+## Heavy work on the live database: the ops job
+
+Anything that makes many statements against the live database (an import,
+a migration, a script that fixes rows) is run in the ops job, beside the
+database, and not from a desk through the Cloud SQL proxy: a statement
+there costs a millisecond, and through the proxy a round trip of some 150,
+which made a stage of the old database's import take ten minutes instead
+of seconds.
+
+```sh
+scripts/cloud_run.sh scripts/import_mysql.py --landed --email me@example.com --films --dry-run
+scripts/cloud_run.sh --file dump.sql.gz --out results scripts/some_script.py
+scripts/migrate.sh              # the migrations, in the job
+```
+
+- `scripts/cloud_run.sh SCRIPT [ARGUMENT...]` runs a script of `scripts/`
+  in the job `myworld-ops` (`gcp_ops_job` in `.gcp.conf`), prints what it
+  printed and ends with its exit code.
+- The job runs the code of the commit the script is run at. When it was
+  built from another commit its image is built first, from
+  `Dockerfile.ops` (the site's image, the scripts, and the `ops`
+  dependency group: Alembic and PyMySQL), by Cloud Build, a few minutes;
+  the site is not touched, so a migration that must precede a deploy can.
+  Only committed code is built.
+- Files: `--file PATH` (any number) puts a file in the ops bucket
+  (`gcp_ops_bucket`: private, emptied after a month;
+  `scripts/ops_bucket_setup.sh` makes it, once) and the script finds it in
+  the folder the environment names as `OPS_IN`. What the script writes
+  into the folder `OPS_OUT` comes back into `--out DIRECTORY`.
+- The importer of the old database reads MySQL, which the job has not:
+  `--landed` makes it read the rows that landed instead, which is all the
+  stages after the first need. Landing itself, and
+  `scripts/check_mysql_import.py` against MySQL, are still run from where
+  the MySQL server is, through the proxy (`scripts/with_cloud.sh`).
+- `scripts/migrate.sh --proxy` is the old way, for when the job cannot be
+  used.

@@ -1,0 +1,30 @@
+# The image of the ops job (scripts/cloud_run.sh builds it, with
+# cloudbuild.ops.yaml): the site's image (Dockerfile) and, beside it, the
+# scripts of scripts/ with what they need that the site does not (the
+# "ops" dependency group: Alembic for the migrations, PyMySQL for the
+# importer of the old database). The site's own image stays without them.
+FROM python:3.14-slim
+
+RUN pip install --no-cache-dir uv
+
+# pg_dump, as in the site's image
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends postgresql-client \
+	&& rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --group ops
+
+COPY src ./src
+COPY scripts ./scripts
+# the stamp of what was built, as in the site's image (scripts/cloud_run.sh writes it)
+COPY build_info.json ./
+RUN date --utc --iso-8601=seconds > build_time
+
+ENV PATH="/app/.venv/bin:$PATH"
+ENV PYTHONPATH="/app/src"
+
+# the job says what to run (gcp_ops_job_args in .gcp.conf): scripts/job.py
+CMD ["python", "scripts/job.py"]

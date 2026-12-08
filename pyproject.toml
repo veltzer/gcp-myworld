@@ -20,11 +20,15 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = [
+# what the scripts of scripts/ need that the site does not: the image of the ops job has them (Dockerfile.ops)
+ops = [
 	"alembic",
-	"chess",
 	# reads the old MySQL database (scripts/import_mysql.py, plan.md); MIT
 	"pymysql",
+]
+dev = [
+	{ include-group = "ops" },
+	"chess",
 	"pyrefly",
 	"pytest",
 	"pyyaml",

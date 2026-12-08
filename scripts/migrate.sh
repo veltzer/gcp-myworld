@@ -5,11 +5,17 @@
 # and cheap to run any time: it ends with one line saying what was done.
 #
 #   scripts/migrate.sh          the Cloud SQL database from .gcp.conf, and the
-#                               bucket of its images (scripts/with_cloud.sh):
-#                               a step that moves images needs both
+#                               bucket of its images, in the ops job
+#                               (scripts/cloud_run.sh): beside the database,
+#                               with the code of the commit this is run at,
+#                               so a step that must precede a deploy can
+#   scripts/migrate.sh --proxy  the same database from this machine, through
+#                               the Cloud SQL proxy (scripts/with_cloud.sh):
+#                               the old way, a round trip a statement; for
+#                               when the job cannot be used
 #   scripts/migrate.sh --local  the local sqlite file (db.gi/myworld.sqlite or DATABASE_URL)
-#   scripts/migrate.sh [--local] --drift   only say how the database differs from the models
-#   scripts/migrate.sh [--local] --to 0003 stop at that step: when a change adds
+#   scripts/migrate.sh [--proxy|--local] --drift   only say how the database differs from the models
+#   scripts/migrate.sh [--proxy|--local] --to 0003 stop at that step: when a change adds
 #                               before the deploy and drops after it, the steps
 #                               that add are run first, and the rest after the deploy
 #
@@ -26,7 +32,8 @@ set -euo pipefail
 
 cd "$(dirname "${0}")/.."
 
-run=(scripts/with_cloud.sh)
+run=(scripts/cloud_run.sh)
+where="job"
 legacy=()
 step="upgrade"
 target=()
@@ -45,19 +52,30 @@ do
 			;;
 		--local)
 			run=()
+			where="local"
 			legacy=(--local)
+			;;
+		--proxy)
+			run=(scripts/with_cloud.sh)
+			where="proxy"
 			;;
 		--drift)
 			step="drift"
 			;;
 		*)
-			echo "usage: ${0} [--local] [--drift] [--to REVISION]" >&2
+			echo "usage: ${0} [--proxy|--local] [--drift] [--to REVISION]" >&2
 			exit 2
 			;;
 	esac
 done
 
-state="$("${run[@]}" scripts/migrations/run.py state)"
+# the job starts in half a minute, so it is not asked where the database is first: the live one is long
+# past the legacy script, which only a database from before the migrations needs
+state="kept"
+if [[ "${where}" != "job" ]]
+then
+	state="$("${run[@]}" scripts/migrations/run.py state)"
+fi
 if [[ "${step}" == "drift" ]]
 then
 	"${run[@]}" scripts/migrations/run.py drift

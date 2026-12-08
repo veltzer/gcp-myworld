@@ -1799,3 +1799,26 @@ def test_a_film_says_its_titles_its_people_and_how_it_is_known(app: webtest.Test
         bob_id = bob.id
     [listed] = app.get("/api/films").json
     assert (listed["credits"], listed["known_by"]) == ([{"id": bob_id, "name": "Bob", "role": "Movie Director"}], ["view_cinema"])
+
+
+# ─── where MySQL is not: the rows that landed are the old database ──────────
+
+
+@pytest.mark.usefixtures("reel")
+def test_a_stage_runs_from_the_rows_that_landed(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
+    source = legacy.LandedSource(engine, EMAIL)
+    assert source.tables() == sorted(REEL)
+    assert source.ids("TbWkWork") == [10, 11, 12, 13]
+    assert [row["name"] for row in source.rows("TbWkWork")] == ["Heat", "Fresh", "Contact", "Dune"]
+    assert source.definition("TbWkWork")
+    capsys.readouterr()
+    assert import_mysql.import_mysql(engine, source, EMAIL, FILMS, dry_run=False) == 0
+    out = capsys.readouterr().out
+    assert f"the old database as it landed for {EMAIL} into" in out
+    assert "2 films added, 1 films already there" in out
+    assert ", 0 not here yet" in out
+
+
+def test_the_rows_that_landed_are_of_an_account_there_is(engine: Engine) -> None:
+    with pytest.raises(legacy.LegacyError, match=r"no account for nobody@example\.com"):
+        legacy.LandedSource(engine, "nobody@example.com")

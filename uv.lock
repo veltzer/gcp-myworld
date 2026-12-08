@@ -365,6 +365,10 @@ dev = [
     { name = "types-webtest" },
     { name = "webtest" },
 ]
+ops = [
+    { name = "alembic" },
+    { name = "pymysql" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -394,6 +398,10 @@ dev = [
     { name = "types-requests" },
     { name = "types-webtest" },
     { name = "webtest" },
+]
+ops = [
+    { name = "alembic" },
+    { name = "pymysql" },
 ]
 
 [[package]]
