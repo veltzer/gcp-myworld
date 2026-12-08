@@ -317,7 +317,7 @@ function activityCard(item) {
 
 // one time an activity was done: when, where, and what was done in it
 function loggedActivityCard(item) {
-	const { card, list } = cardShell(item, formatDate(item));
+	const { card, list } = cardShell(item, item.location?.name || "");
 	linksDetail(list, "Activity", "activities", item.activity ? [item.activity] : []);
 	detail(list, "When", formatDate(item));
 	linksDetail(list, "Where", "locations", item.location ? [item.location] : []);

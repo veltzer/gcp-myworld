@@ -126,6 +126,8 @@ export function canChange(view) {
 // A page whose cards are not what it counts: the museum visits, a card per museum with the
 // visits to it, count the visits. (items) -> [how many, what they are]; one not here counts its cards
 export const COUNTS = {
+	// "4,890 logged activities", not "4,890 activity log"
+	"activity-log": (items) => [items.length, items.length === 1 ? "logged activity" : "logged activities"],
 	museums: (items) => {
 		const visits = items.reduce((n, museum) => n + museum.visits.length, 0);
 		return [visits, `${visits === 1 ? "visit" : "visits"} to ${items.length.toLocaleString()} ${items.length === 1 ? "museum" : "museums"}`];

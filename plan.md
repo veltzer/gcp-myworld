@@ -2,11 +2,11 @@
 
 A plan for bringing everything in the old local MySQL database `myworld`
 (MySQL 8.4, 47 tables, last written in May 2019) into My World, in stages,
-without losing any of it. Stages 0 to 11 are done: every row of the old
+without losing any of it. Stages 0 to 12 are done: every row of the old
 database is in My World, as it was, and the reference lists,
 organizations, people, locations, films, YouTube clips, audio courses,
-audio books, books and articles are merged into tables of their own.
-Stage 12 is next.
+audio books, books, articles and the activity log are merged into tables
+of their own. Stage 13 is next.
 
 ## What "nothing lost" means
 
@@ -633,6 +633,23 @@ The largest stage: 4,722 films with 5,950 viewings.
   where, a remark), with a page in every layout, sorting, filters, a
   dialog, a Stats tile and checks.
 - Dates as in stage 7; every entry is the user's own.
+
+**Done on 2026-12-08.**
+
+- `scripts/import_mysql.py --activities`, run in the ops job (migration
+  0057 first, which makes both tables).
+- Two pages: Activities (under Your types: each with how many times it
+  was done and when last; one that was done is not deleted) and Activity
+  log (under Yours: when, where, a remark; sorted by when, activity or
+  place, filtered by activity and place), each in every layout with its
+  dialog, a Stats tile, in views, and checks (`activity-log-dates`,
+  `activity-log-places`, `activities-done`).
+- 104 activities added (none was here); 4,890 things done added, each
+  when it ended in Israel, where and its remark (319 have one). 55 say no
+  time, as the old log did: the Checks page lists them. No entry has a
+  start time, and every one is the user's (`personId`), so neither needs
+  a column.
+- A second run changes nothing.
 
 ### Stage 13: the smaller sets
 
