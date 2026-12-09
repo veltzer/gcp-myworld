@@ -3,9 +3,10 @@
 A plan for bringing everything in the old local MySQL database `myworld`
 (MySQL 8.4, 47 tables, last written in May 2019) into My World, in stages,
 without losing any of it. Stages 0 to 16 are done: every row of the old
-database is in My World, as it was, and every one of them is in a table
-of ours (the one empty tag group kept as it landed), what they became
-reconciles with the old database, and what the old database never had
+database is in My World, as it was, every one of them is in a table of
+ours, and so is every value of every one of them (scripts/audit_mysql.py
+compares them all with MySQL), what they became reconciles with the old
+database, and what the old database never had
 (posters, years, photos) is filled in where it could be found. Only stage
 17, retiring the source, is left, on the user's word.
 
@@ -772,6 +773,37 @@ Claude): every kind went to a home that was there or nearly so.
   third changes nothing: a hash of each of the 111 tables of the database
   is the same before it and after it.
 
+**Every value, on 2026-12-09.** The user asked that every piece of
+information of the old database be in the new one, not only every row.
+
+- `scripts/audit_mysql.py` (`scripts/audit.py`) compares every value of
+  every column that holds anything (144 columns, 293,665 values), row by
+  row, with the row of ours it became; a column it has no rule for is an
+  error. Run first, it found 16,439 values of 24 columns in no table of
+  ours (only in `legacy_rows`): when each work was last refreshed from
+  IMDb or its files (15,346), the seconds of a length (481; ours were whole
+  minutes), the sizes of 467 clips, the tag group and its 56 works, when 25
+  readings were finished and their reviews written, what the 7 honorifics
+  mean, two films' parts, and where an old row had been merged into one of
+  ours that said otherwise, the old value (18 work names, organizations'
+  names, short names, dates, functions and logos, two people's middle names
+  and remarks, two languages' names, a device's description).
+- Migration 0060 and `import_mysql.py --every` gave each a place: a work's
+  `seconds` and `*_checked_utcz`, a clip's `size`, a film's `parts`, a
+  version's own `title`, a course's `remark`, a reading's `read_utcz` and
+  `reviewed_utcz`, a language's `iso_name`, the tables `honorifics` and
+  `tag_groups` (with `tag_group_id` on courses, audio book listens and
+  talks); an old value beside ours in another title of the film, a remark,
+  a library entry's notes, a person's description, an organization's
+  details (`old_organizations`, by the old id, as two old organizations
+  can be one of ours) or a certification's remark.
+- The audit then finds every one of the 293,665 values here; the import
+  check still says "whole" (37,846 imported, 49,898 merged, none kept),
+  the reconciliation "everything agrees", and a full run of every stage
+  again changes none of the 113 tables.
+- The honorifics and the tag group have no page: the tag group has no
+  name and no tags, and the honorifics are what `people.honorific` says.
+
 ### Stage 16: enrich and document
 
 - Run the existing enrichers on what arrived (film details and posters,
@@ -866,7 +898,7 @@ Where every table goes. "Landed" means the row stays readable in
 | `TbGraph`, `TbGraphData` | `graphs`, `graph_points` | 13 |
 | `TbRsColor` | `colors` | 13 |
 | `TbClCalendar`, `TbBackup` | `calendars`, `backups` | 13 |
-| `TbTgTagGrp` (one row, used by 56 works) | kept as it landed, as no tag names it; the works' link to it stays in their landed rows | 2, 15 |
+| `TbTgTagGrp` (one row, used by 56 works) | `tag_groups`, and `tag_group_id` of the courses, audio books heard and talks in it | 2, 15 |
 | the eleven empty tables | recorded as empty; their definitions are in the archive | 0, 2 |
 
 Columns that get no column of their own and stay in the landed row: the

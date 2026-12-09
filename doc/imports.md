@@ -523,6 +523,11 @@ MySQL server on one machine:
   (works and viewings per type, ratings, reviews word for word, credits per
   role, ids per site, viewings per person, activity entries), and twenty
   works picked at random field by field.
+- `scripts/audit_mysql.py` compares every value: each column of each old
+  table that holds anything, row by row, with the row of ours it became
+  (or the place beside it where an old value that differs from ours was
+  kept), and exits 0 only when every value is here as it was. A column it
+  has no rule for is an error, so a column is never passed over unseen.
 
 After the import, these scripts filled in what the old database never had
 (stage 16), each only what is empty:

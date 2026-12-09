@@ -1270,6 +1270,22 @@ conference talk, a lecture, a show or an essay heard, with its credits
 files (`media_files.talk_id`). `scripts/import_mysql.py --last` (stage 14)
 fills them.
 
+## Every value of the old database (migration 0060)
+
+All adds: migrate, then deploy. A work gets how long it runs in seconds
+(`seconds`, beside `minutes`) and when its name, other titles, length and
+size were last refreshed (`name_checked_utcz`, `titles_checked_utcz`,
+`length_checked_utcz`, `size_checked_utcz`); a clip its `size`, a film
+its `parts`, an audio book version its own `title`, an audio course a
+`remark`, a reading when it was finished and its review written
+(`read_utcz`, `reviewed_utcz`), a language its ISO 639-2 name
+(`iso_name`). New tables: `honorifics` (a title and what it means,
+shared) and `tag_groups` (the account's; `tag_group_id` on
+`audio_courses`, `audio_book_listens` and `talks`).
+`scripts/import_mysql.py --every` fills them, and
+`scripts/audit_mysql.py` checks that every value of the old database is in
+a table of ours.
+
 ## Heavy work on the live database: the ops job
 
 Anything that makes many statements against the live database (an import,
