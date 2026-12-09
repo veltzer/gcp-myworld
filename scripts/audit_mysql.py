@@ -31,6 +31,12 @@ from myworld.models import make_engine
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0].strip() if __doc__ else None)
     parser.add_argument("--email", required=True, help="email of the account the old database is of")
+    parser.add_argument(
+        "--examples",
+        type=int,
+        default=audit.EXAMPLES,
+        help=f"how many of a column's differing rows to show (default {audit.EXAMPLES})",
+    )
     legacy.add_source_arguments(parser)
     args = parser.parse_args()
     engine = make_engine()
@@ -42,7 +48,7 @@ def main() -> int:
     try:
         with Session(engine) as session:
             owner = legacy.find_owner(session, args.email)
-            columns = audit.Audit(session, owner.id, source).run()
+            columns = audit.Audit(session, owner.id, source, examples=args.examples).run()
     finally:
         source.close()
     width = max(len(f"{c.table}.{c.column}") for c in columns)

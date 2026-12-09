@@ -77,6 +77,7 @@ from myworld.models import (
     Genre,
     Graph,
     GraphPoint,
+    Honorific,
     Image,
     Language,
     LegacyRow,
@@ -92,6 +93,7 @@ from myworld.models import (
     PersonType,
     Read,
     RelationType,
+    TagGroup,
     Talk,
     TaughtCourse,
     User,
@@ -3152,6 +3154,281 @@ def books_and_articles(run: Run) -> dict[str, int]:
     _bring_reading_reviews(run, entries, counts)
     run.session.expire_all()
     return counts
+
+
+# ─── stage 15: every value in a table of ours ────────────────────────────────
+#
+# scripts/audit_mysql.py compares every value of the old database with the
+# row of ours it became, and found values no table of ours held: those the
+# stages before passed over (when a work was last refreshed, a clip's size,
+# the seconds of a length), and those of an old row merged into one of ours
+# that said otherwise (ours stays; the old one goes beside it). This stage
+# puts each in its place. It only fills what is empty and adds what is not
+# there yet, so it may be run again.
+
+# where an old work's refresh dates go, by the table it became: its column, ours
+CHECKED_COLUMNS = {
+    "films": (
+        ("nameCheckedDate", "name_checked_utcz"),
+        ("updatedAliasesDate", "titles_checked_utcz"),
+        ("updatedLengthDate", "length_checked_utcz"),
+    ),
+    "youtube_videos": (("updatedLengthDate", "length_checked_utcz"), ("updatedSizeDate", "size_checked_utcz")),
+    "audio_courses": (("updatedLengthDate", "length_checked_utcz"),),
+    "audio_book_versions": (("updatedLengthDate", "length_checked_utcz"),),
+    "talks": (("updatedLengthDate", "length_checked_utcz"), ("updatedSizeDate", "size_checked_utcz")),
+}
+# what a remark says before an old value that differs from ours
+CALLED = "In the old database: "
+
+
+def _beside(kept: str, old: str, joiner: str = "\n") -> str:
+    """A text with an old one beside it, unless it says it already (however it is cased or spaced)."""
+    if not old.strip() or names.key(old) in names.key(kept) or names.key(old) == names.key(kept):
+        return kept
+    return f"{kept}{joiner}{old}" if kept.strip() else old
+
+
+def _work_values(run: Run, counts: dict[str, int]) -> None:
+    """A work: its exact length, refresh dates, a clip's size, a film's parts, and an old name ours does not have."""
+    session = run.session
+    models = {
+        "films": Film,
+        "youtube_videos": YouTubeVideo,
+        "audio_courses": AudioCourse,
+        "audio_book_versions": AudioBookVersion,
+        "talks": Talk,
+    }
+    for row in session.scalars(select(LegacyRow).where(LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == "TbWkWork")):
+        old, model = row.data, models.get(row.target_table)
+        if row.target_id is None:
+            continue
+        if row.target_table == "library_works":
+            entry = session.get(UserWork, (run.owner.id, row.target_id))
+            work = session.get_one(Work, row.target_id)
+            if entry is not None and names.key(old["name"]) != names.key(work.title):
+                notes = _beside(entry.notes, f"{CALLED}{old['name']}")
+                if notes != entry.notes:
+                    entry.notes = notes
+                    counts["old names kept"] += 1
+            continue
+        if model is None:
+            continue
+        ours = session.get_one(model, row.target_id)
+        if old["length"] is not None and ours.seconds is None:
+            ours.seconds = float(old["length"])
+            counts["exact lengths"] += 1
+        for theirs, column in CHECKED_COLUMNS[row.target_table]:
+            if old[theirs] and getattr(ours, column) is None:
+                setattr(ours, column, old_time(old[theirs]))
+                counts["refresh dates"] += 1
+        if isinstance(ours, YouTubeVideo) and old["size"] and ours.size is None:
+            ours.size = old["size"]
+            counts["clip sizes"] += 1
+        if isinstance(ours, Film) and old["chapters"] and ours.parts is None:
+            ours.parts = old["chapters"]
+            counts["film parts"] += 1
+        name = old["name"]
+        if isinstance(ours, Film):
+            if names.key(name) != names.key(ours.name) and all(
+                names.key(title.title) != names.key(name) for title in ours.titles
+            ):
+                ours.titles.append(FilmTitle(title=name))
+                counts["old names kept"] += 1
+        elif isinstance(ours, AudioBookVersion):
+            book = ours.book
+            whole = f"{book.name}: {book.subtitle}" if book.subtitle else book.name
+            if names.key(name) != names.key(whole) and not ours.title:
+                ours.title = name
+                counts["old names kept"] += 1
+        elif names.key(name) != names.key(ours.name):
+            remark = _beside(ours.remark, f"{CALLED}{name}")
+            if remark != ours.remark:
+                ours.remark = remark
+                counts["old names kept"] += 1
+
+
+def _tag_groups(run: Run, counts: dict[str, int]) -> None:
+    """The old tag groups are rows of tag_groups, and the works in one point to it (an audio book: its listens)."""
+    session = run.session
+    groups = waiting(run, TAG_GROUPS, LEGACY_KEPT)
+    recorded = dict(
+        session.execute(
+            select(LegacyTable.name, LegacyTable.rows).where(
+                LegacyTable.owner_id == run.owner.id, LegacyTable.name.in_(TAG_TABLES)
+            )
+        ).all()
+    )
+    full = [table for table in TAG_TABLES if recorded.get(table, 0) != 0]
+    if groups and full:
+        raise LegacyError(f"{TAG_GROUPS}: the tag groups have tags ({', '.join(full)}): tag_groups has no place for them yet")
+    for row in groups:
+        group = TagGroup(owner_id=run.owner.id, name=row.data.get("name") or "", remark=row.data.get("remark") or "")
+        session.add(group)
+        session.flush()
+        settle(row, LEGACY_IMPORTED, TagGroup.__tablename__, group.id)
+        counts["tag groups"] += 1
+    group_of = targets(run, TAG_GROUPS)
+    listens_of: dict[int, list[int]] = collections.defaultdict(list)
+    for data, target_table, target_id in session.execute(
+        select(LegacyRow.data, LegacyRow.target_table, LegacyRow.target_id).where(
+            LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == "TbWkWorkView"
+        )
+    ):
+        if target_table == AudioBookListen.__tablename__ and target_id is not None:
+            listens_of[data["workId"]].append(target_id)
+    for row in session.scalars(select(LegacyRow).where(LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == "TbWkWork")):
+        group_id = group_of.get(row.data["tagGrpId"]) if row.data["tagGrpId"] is not None else None
+        if group_id is None or row.target_id is None:
+            continue
+        if row.target_table == AudioBookVersion.__tablename__:
+            tagged = [session.get_one(AudioBookListen, i) for i in listens_of[row.source_id]]
+        elif row.target_table in (AudioCourse.__tablename__, Talk.__tablename__):
+            tagged = [session.get_one(AudioCourse if row.target_table == AudioCourse.__tablename__ else Talk, row.target_id)]
+        else:
+            raise LegacyError(f"TbWkWork {row.source_id} is in a tag group, and {row.target_table} has no place for one")
+        for one in tagged:
+            if one.tag_group_id is None:
+                one.tag_group_id = group_id
+                counts["works put in their tag group"] += 1
+
+
+def _reading_times(run: Run, counts: dict[str, int]) -> None:
+    """A reading: when it was finished, to the second, and when its review was written."""
+    session = run.session
+    for table, theirs, ours in (("TbWkWorkView", "endViewDate", "read_utcz"), ("TbWkWorkReview", "reviewDate", "reviewed_utcz")):
+        for row in session.scalars(
+            select(LegacyRow).where(
+                LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == table, LegacyRow.target_table == Read.__tablename__
+            )
+        ):
+            read = session.get(Read, row.target_id)
+            when = old_time(row.data[theirs])
+            if read is not None and when is not None and getattr(read, ours) is None:
+                setattr(read, ours, when)
+                counts["reading times"] += 1
+
+
+def _list_values(run: Run, counts: dict[str, int]) -> None:
+    """The lists: what each honorific means, a language's ISO name, a device's old description."""
+    session = run.session
+    for row in waiting(run, "TbIdHonorific", LEGACY_MERGED):
+        if row.target_table == Honorific.__tablename__:
+            continue
+        name = row.data["name"] or ""
+        found = session.scalars(select(Honorific).where(Honorific.name == name)).first()
+        if found is None:
+            found = Honorific(name=name, description=row.data["description"] or "")
+            session.add(found)
+            session.flush()
+        elif not found.description:
+            found.description = row.data["description"] or ""
+        # the people who have it keep it in their names (people.honorific); the title and what it means are a row of its own
+        settle(row, LEGACY_IMPORTED, Honorific.__tablename__, found.id)
+        counts["honorifics"] += 1
+    for row in session.scalars(
+        select(LegacyRow).where(LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == "TbLanguage")
+    ):
+        language = session.get(Language, row.target_key)
+        if language is not None and language.name != row.data["name"] and not language.iso_name:
+            language.iso_name = row.data["name"]
+            counts["ISO names of languages"] += 1
+    for table, model, column in (("TbDevice", Device, "description"), ("TbLocation", Location, "remark")):
+        for row in session.scalars(
+            select(LegacyRow).where(
+                LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == table, LegacyRow.state == LEGACY_MERGED
+            )
+        ):
+            ours = session.get_one(model, row.target_id)
+            description = _beside(ours.description, row.data[column] or "", "; ")
+            if description != ours.description:
+                ours.description = description
+                counts["old descriptions kept"] += 1
+
+
+def _people_values(run: Run, counts: dict[str, int]) -> None:
+    """A person merged into one of ours: the old middle name and remark where ours says otherwise."""
+    session = run.session
+    for row in session.scalars(
+        select(LegacyRow).where(
+            LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == "TbIdPerson", LegacyRow.state == LEGACY_MERGED
+        )
+    ):
+        old, person = row.data, session.get_one(Person, row.target_id)
+        before = person.description
+        if old["othername"] and names.key(old["othername"]) != names.key(person.middle_name):
+            whole = " ".join(part for part in (old["firstname"], old["othername"], old["surname"]) if part)
+            person.description = _beside(person.description, f"{CALLED}{whole}")
+        if old["remark"]:
+            person.description = _beside(person.description, old["remark"])
+        if person.description != before:
+            counts["old names and remarks of people kept"] += 1
+
+
+def _organization_values(run: Run, counts: dict[str, int]) -> None:
+    """
+    An old organization: what it was to the user (its three flags, as the
+    names of the relations), its logo (the old image's id, name and short
+    name), and its name, short name and date where ours says otherwise, in
+    the details of ours; one that is a certification of ours, in its remark.
+    """
+    session = run.session
+    images = {
+        row.source_id: row.data
+        for row in session.scalars(
+            select(LegacyRow).where(LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == "TbImage")
+        )
+    }
+    for row in session.scalars(
+        select(LegacyRow).where(LegacyRow.owner_id == run.owner.id, LegacyRow.source_table == "TbOrganization")
+    ):
+        old = row.data
+        image = images.get(old["imageId"]) or {}
+        said = {
+            "functions": [name for flag, name in ORGANIZATION_FLAGS if old[flag]],
+            "old_logo": {"id": old["imageId"], "name": image.get("name"), "slug": image.get("slug")},
+        }
+        if row.target_table == Certification.__tablename__:
+            certification = session.get_one(Certification, row.target_id)
+            line = (
+                f"{CALLED}{old['name']} ({old['slug']}), {', '.join(said['functions']) or 'no function'}"
+                f", from {old['fromDate'] or 'no date'}, {old['url']}, logo {image.get('name')} ({image.get('slug')}, image {old['imageId']})"
+            )
+            remark = _beside(certification.remark, line)
+            if remark != certification.remark:
+                certification.remark = remark
+                counts["organizations' old values kept"] += 1
+            continue
+        organization = session.get_one(Organization, row.target_id)
+        details = dict(organization.details)
+        if names.key(old["name"]) != names.key(organization.name):
+            said["old_name"] = old["name"]
+        if old["slug"] and details.get("slug") != old["slug"]:
+            said["old_slug"] = old["slug"]
+        if old["fromDate"] and details.get("from_date") != old["fromDate"]:
+            said["old_from_date"] = old["fromDate"]
+        for key, value in said.items():
+            details.setdefault(key, value)
+        if details != organization.details:
+            organization.details = details
+            counts["organizations' old values kept"] += 1
+
+
+def every_value(run: Run) -> dict[str, int]:
+    """
+    Stage 15 of the plan, completed: every value of the old database in a
+    table of ours (scripts/audit_mysql.py checks it), the works first, then
+    the tag groups, readings, lists, people and organizations.
+    """
+    counts: dict[str, int] = collections.Counter()
+    _work_values(run, counts)
+    _tag_groups(run, counts)
+    _reading_times(run, counts)
+    _list_values(run, counts)
+    _people_values(run, counts)
+    _organization_values(run, counts)
+    run.session.flush()
+    return dict(counts)
 
 
 # ─── what became of the rows ─────────────────────────────────────────────────

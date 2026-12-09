@@ -498,7 +498,7 @@ def test_a_run_with_no_stage_reads_both_and_changes_nothing(
     assert out[0] == f"a fake MySQL into sqlite://, for {EMAIL} (account {owner_id})"
     assert (
         out[1]
-        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations, --films, --youtube, --courses, --books, --library, --activities, --smaller, --last"
+        == "no stage was asked for, so nothing was changed. The stages: --land, --reference, --organizations, --people, --locations, --films, --youtube, --courses, --books, --library, --activities, --smaller, --last, --every"
     )
     assert out[2] == "4 tables, 6 rows: 0 landed, 0 imported, 0 merged, 0 kept, 6 not here yet"
 
@@ -2660,6 +2660,7 @@ def test_a_dry_run_of_the_smaller_sets_adds_none(engine: Engine) -> None:
 # ─── stage 14: the works left for the end ────────────────────────────────────
 
 LAST_STAGE = [stage for stage in import_mysql.STAGES if stage.flag == "last"]
+EVERY_STAGE = [stage for stage in import_mysql.STAGES if stage.flag == "every"]
 
 # besides the old clips and courses of stages 8 and 9: a video course with its lecturer, maker and files; an audio
 # show, with who took part and its files; and the TED talk, which has no YouTube id, watched a second time and reviewed
@@ -2825,6 +2826,19 @@ def test_the_audit_sees_every_column_and_finds_a_value_that_is_not_here(engine: 
         session.flush()
         after = audit.Audit(session, owner.id, FakeSource(LAST)).run()
         assert next(c for c in after if (c.table, c.column) == ("TbWkWork", "name")).differ == 1
+
+
+@pytest.mark.usefixtures("last")
+def test_every_value_puts_what_the_audit_found_in_a_table_of_ours(engine: Engine) -> None:
+    assert run_last(engine) == 0
+    assert import_mysql.import_mysql(engine, FakeSource(LAST), EMAIL, EVERY_STAGE, dry_run=False) == 0
+    with Session(engine) as session:
+        owner = legacy.find_owner(session, EMAIL)
+        columns = audit.Audit(session, owner.id, FakeSource(LAST)).run()
+        assert [(c.table, c.column, c.rule, c.differing) for c in columns if c.differ] == []
+        # the tag group is a row of ours now, and a second run changes nothing
+        assert became(engine, "TbTgTagGrp")[1][0] == LEGACY_IMPORTED
+    assert import_mysql.import_mysql(engine, FakeSource(LAST), EMAIL, EVERY_STAGE, dry_run=False) == 0
 
 
 def test_a_tag_group_with_tags_stops_the_last_works(engine: Engine, admin_id: int) -> None:

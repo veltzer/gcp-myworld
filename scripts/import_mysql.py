@@ -17,6 +17,7 @@ Bring the old MySQL database into My World, for one user, in stages (plan.md).
   scripts/import_mysql.py --email me@example.com --activities    the activity log (stage 12)
   scripts/import_mysql.py --email me@example.com --smaller       music played, courses taught, a graph, colors, calendars, backups (stage 13)
   scripts/import_mysql.py --email me@example.com --last          video courses, talks, the tag group kept (stage 14)
+  scripts/import_mysql.py --email me@example.com --every         every value in a table of ours (stage 15; scripts/audit_mysql.py)
   scripts/import_mysql.py --landed ...                           read the rows that landed, not MySQL (the ops job has no MySQL)
   scripts/import_mysql.py --email me@example.com --dry-run ...   do it all and say what was done, then roll it back
 
@@ -125,6 +126,11 @@ STAGES: tuple[Stage, ...] = (
         "last",
         "stage 14: the works left for the end: the video courses (audio courses marked video) and the talks",
         legacy.last_works,
+    ),
+    Stage(
+        "every",
+        "stage 15: every value in a table of ours: exact lengths, refresh dates, sizes, the tag group, old names beside ours",
+        legacy.every_value,
     ),
 )
 

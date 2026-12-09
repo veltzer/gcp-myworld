@@ -74,6 +74,11 @@ def _same_work(row: dict[str, Any]) -> tuple[Any, ...]:
     return (_name(row.get("name")), row.get("great_courses_id"), row.get("kind"))
 
 
+def _holds(text: Any, value: Any) -> bool:
+    """Whether a text says a value: its words, however cased, spaced or hyphenated."""
+    return bool(_name(value)) and _name(value) in _name(text)
+
+
 def _filled(value: Any) -> bool:
     return value is not None and str(value).strip() != ""
 
@@ -91,10 +96,12 @@ def _checked(value: Any) -> Any:
 class Audit(reconcile.Reconciler):
     """Every old column, compared with what its rows became."""
 
-    def __init__(self, session: Session, owner_id: int, source: legacy.Source) -> None:
+    def __init__(self, session: Session, owner_id: int, source: legacy.Source, *, examples: int = EXAMPLES) -> None:
         super().__init__(session, owner_id, source)
+        self.examples = examples
         self.columns: dict[tuple[str, str], Column] = {}
         self._all: dict[str, dict[Any, dict[str, Any]]] = {}
+        self._logos: Callable[[dict[str, Any]], Any] = lambda _old: None
 
     # ─── rows of ours ────────────────────────────────────────────────────────
 
@@ -105,6 +112,11 @@ class Audit(reconcile.Reconciler):
             key = "code" if table == "languages" else "id"
             self._all[table] = {row[key]: dict(row) for row in self.session.execute(select(model)).mappings()}
         return self._all[table]
+
+    def all_entries(self) -> list[dict[str, Any]]:
+        """The account's entries of the library (owner and work are their key)."""
+        model: Table = Base.metadata.tables["library_entries"]
+        return [dict(row) for row in self.session.execute(select(model).where(model.c.owner_id == self.owner_id)).mappings()]
 
     def links(self, table: str) -> set[tuple[Any, ...]]:
         """The rows of a link table, as tuples of its columns but the owner."""
@@ -153,7 +165,7 @@ class Audit(reconcile.Reconciler):
             there, here = pair
             if (same or (lambda a, b: a == b))(there, here):
                 result.same += 1
-            elif len(result.differing) < EXAMPLES:
+            elif len(result.differing) < self.examples:
                 result.differing.append(f"{source_id}: there {there!r}, here {here!r}")
 
     def not_carried(self, table: str, column: str, why: str) -> None:
@@ -240,7 +252,17 @@ class Audit(reconcile.Reconciler):
         self.compare(
             "TbLanguage", "iso_639_2T_code", "iso_639_2t", lambda old: (old["iso_639_2T_code"], language(old).get("iso_639_2t"))
         )
-        self.compare("TbLanguage", "name", "name", lambda old: (old["name"], language(old).get("name")))
+        self.compare(
+            "TbLanguage",
+            "name",
+            "name, or its ISO name",
+            lambda old: (
+                old["name"],
+                old["name"]
+                if old["name"] in (language(old).get("name"), language(old).get("iso_name"))
+                else language(old).get("name"),
+            ),
+        )
         self.compare(
             "TbRating",
             "value",
@@ -253,18 +275,28 @@ class Audit(reconcile.Reconciler):
 
     def _people(self) -> None:
         honorifics = {i: row["name"] or "" for i, row in self.old("TbIdHonorific").items()}
-        self.compare(
-            "TbIdHonorific",
-            "name",
-            "the honorific of the people who have it",
-            lambda old: (old["name"], self.became["TbIdHonorific"][old["id"]].key.removeprefix("honorific").strip()),
-        )
-        self.not_carried(
-            "TbIdHonorific", "description", 'what each title means ("doctor", "Jesuit priest"): people keep the title alone'
-        )
-        for column, ours in (("firstname", "first_name"), ("surname", "surname"), ("othername", "middle_name")):
+        self.field("TbIdHonorific", "name", "name")
+        self.field("TbIdHonorific", "description", "description")
+        for column, ours in (("firstname", "first_name"), ("surname", "surname")):
             self.field("TbIdPerson", column, ours, _name)
-        self.field("TbIdPerson", "remark", "description")
+
+        def middle(old: dict[str, Any]) -> tuple[Any, Any]:
+            found = self.row("TbIdPerson", old["id"])
+            if found is None:
+                return old["othername"], "not here"
+            person = found[1]
+            whole = " ".join(part for part in (old["firstname"], old["othername"], old["surname"]) if part)
+            said = _name(old["othername"]) == _name(person["middle_name"]) or _holds(person["description"], whole)
+            return old["othername"], old["othername"] if said else person["middle_name"]
+
+        self.compare("TbIdPerson", "othername", "middle_name (or the old name in the description)", middle)
+
+        def remark(old: dict[str, Any]) -> tuple[Any, Any]:
+            found = self.row("TbIdPerson", old["id"])
+            here = found[1]["description"] if found else "not here"
+            return old["remark"], old["remark"] if _holds(here, old["remark"]) else here
+
+        self.compare("TbIdPerson", "remark", "description (says it)", remark)
         self.field("TbIdPerson", "ordinal", "ordinal", lambda v: v)
 
         def honorific(old: dict[str, Any]) -> tuple[Any, Any]:
@@ -310,70 +342,80 @@ class Audit(reconcile.Reconciler):
         self.compare("TbIdGrpPerson", "groupId", "relation_type_id", group)
 
     def _organizations(self) -> None:
-        relations = collections.defaultdict(set)
-        kinds = self.all("relation_types")
-        for organization_id, kind_id in self.links("organization_relation_types"):
-            relations[organization_id].add(kinds[kind_id]["name"])
+        """
+        An old organization: in the organization of ours it became, its
+        values where ours says them, or (where ours says otherwise) in its
+        details; one that became a certification, in the certification's remark.
+        """
 
-        def organization(old: dict[str, Any]) -> dict[str, Any] | None:
+        def held(old: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], str] | None:
+            """(ours, its details, the text that may say an old value) of the row an old organization became."""
             found = self.row("TbOrganization", old["id"])
             if found is None:
                 return None
             if found[0] == "certifications":
-                return self.all("organizations").get(found[1]["organization_id"])
-            return found[1]
+                return {}, {}, found[1]["remark"]
+            return found[1], found[1]["details"], ""
 
-        def certification(old: dict[str, Any]) -> bool:
-            found = self.row("TbOrganization", old["id"])
-            return found is not None and found[0] == "certifications"
+        def check(column: str, mine: Callable[[dict[str, Any], dict[str, Any]], Any]) -> Callable[..., Any]:
+            def compare(old: dict[str, Any]) -> tuple[Any, Any]:
+                found = held(old)
+                there = str(old[column])
+                if found is None:
+                    return there, "not here"
+                ours, details, remark = found
+                if remark:
+                    return there, there if _holds(remark, there) else remark
+                said = [str(value) for value in mine(ours, details) if value is not None]
+                return there, there if any(_name(value) == _name(there) for value in said) else said
 
-        def by(column: str, ours: Callable[[dict[str, Any]], Any], convert: Callable[[Any], Any] = _text) -> Callable[..., Any]:
-            def check(old: dict[str, Any]) -> tuple[Any, Any]:
-                found = organization(old)
-                return convert(old[column]), (convert(ours(found)) if found else "not here")
+            return compare
 
-            return check
-
+        self.compare(
+            "TbOrganization", "name", "name, or details.old_name", check("name", lambda o, d: (o["name"], d.get("old_name")))
+        )
+        self.compare(
+            "TbOrganization", "slug", "details.slug or old_slug", check("slug", lambda _o, d: (d.get("slug"), d.get("old_slug")))
+        )
+        self.compare(
+            "TbOrganization", "url", "website or details.old_url", check("url", lambda o, d: (d.get("old_url"), o["website"]))
+        )
         self.compare(
             "TbOrganization",
-            "name",
-            "name (a certification: its organization's)",
-            by("name", lambda o: o["name"]),
-            same=lambda a, b: a == b or _name(a) == _name(b),
+            "fromDate",
+            "details.from_date or old_from_date",
+            check("fromDate", lambda _o, d: (d.get("from_date"), d.get("old_from_date"))),
         )
-        self.compare("TbOrganization", "slug", "details.slug", by("slug", lambda o: o["details"].get("slug")))
-        self.compare(
-            "TbOrganization",
-            "url",
-            "website or details.old_url",
-            by("url", lambda o: o["details"].get("old_url") or o["website"]),
-        )
-        self.compare(
-            "TbOrganization", "remark", "remark (contains it)", by("remark", lambda o: o["remark"]), same=lambda a, b: a in b
-        )
-        self.compare(
-            "TbOrganization", "fromDate", "details.from_date", by("fromDate", lambda o: o["details"].get("from_date"), str)
-        )
+
+        def remark(old: dict[str, Any]) -> tuple[Any, Any]:
+            found = held(old)
+            here = (found[0].get("remark") or found[2]) if found else "not here"
+            return old["remark"], old["remark"] if _holds(here, old["remark"]) else here
+
+        self.compare("TbOrganization", "remark", "remark (says it)", remark)
         for column, name in legacy.ORGANIZATION_FLAGS:
-            self.compare(
-                "TbOrganization",
-                column,
-                f"the relation {name}",
-                lambda old, column=column, name=name: (
-                    bool(old[column]),
-                    name in relations.get((organization(old) or {}).get("id"), set()) if organization(old) else "not here",
-                ),
-            )
+
+            def flag(old: dict[str, Any], column: str = column, name: str = name) -> tuple[Any, Any]:
+                found = held(old)
+                if found is None:
+                    return bool(old[column]), "not here"
+                _ours, details, said = found
+                functions = details.get("functions") if not said else [n for _f, n in legacy.ORGANIZATION_FLAGS if n in said]
+                return bool(old[column]), (name in functions) if functions is not None else "no functions"
+
+            self.compare("TbOrganization", column, f"details.functions says {name}", flag)
 
         def logo(old: dict[str, Any]) -> tuple[Any, Any]:
-            found = organization(old)
-            image = self.became["TbImage"].get(old["imageId"])
-            # an old logo merged into the logo its organization has here (an SVG) is that logo
-            merged = image is not None and image.state == "merged" and found is not None and found.get("image_id") == image.id
-            return "a logo", "a logo" if merged else ("a logo here, not merged" if found and found.get("image_id") else "no logo")
+            found = held(old)
+            if found is None:
+                return old["imageId"], "not here"
+            _ours, details, said = found
+            if said:
+                return old["imageId"], old["imageId"] if f"image {old['imageId']}" in said else said
+            return old["imageId"], (details.get("old_logo") or {}).get("id")
 
-        self.compare("TbOrganization", "imageId", "the organization has a logo", logo)
-        del certification
+        self.compare("TbOrganization", "imageId", "details.old_logo.id", logo)
+        self._logos = held
 
     def _images(self) -> None:
         """An old image: each of its three copies an image of ours of the same bytes; its name and short name are its organization's."""
@@ -396,20 +438,19 @@ class Audit(reconcile.Reconciler):
                 return old[mime], (here["content_type"] if here else "no image")
 
             self.compare("TbImage", mime, f"content_type of the image of {column}", kind)
-        organizations = {o["imageId"]: o for o in self.old("TbOrganization").values()}
-        self.compare(
-            "TbImage",
-            "name",
-            "the name of the organization it is the logo of",
-            lambda old: (old["name"], (organizations.get(old["id"]) or {}).get("name")),
-            same=lambda a, b: _name(a) == _name(b),
-        )
-        self.compare(
-            "TbImage",
-            "slug",
-            "the short name of the organization it is the logo of",
-            lambda old: (old["slug"], (organizations.get(old["id"]) or {}).get("slug")),
-        )
+        using: dict[int, list[dict[str, Any]]] = collections.defaultdict(list)
+        for organization in self.old("TbOrganization").values():
+            using[organization["imageId"]].append(organization)
+        for column in ("name", "slug"):
+
+            def said(old: dict[str, Any], column: str = column) -> tuple[Any, Any]:
+                # the old organizations whose logo it was keep it in details.old_logo (a certification: its remark)
+                held = [self._logos(organization) for organization in using.get(old["id"], [])]
+                values = [h[2] or (h[1].get("old_logo") or {}).get(column) for h in held if h is not None]
+                ok = any(v is not None and (_name(v) == _name(old[column]) or _holds(v, old[column])) for v in values)
+                return old[column], old[column] if ok else values
+
+            self.compare("TbImage", column, f"details.old_logo.{column} of the organizations it was the logo of", said)
         self.field("TbImage", "origUrl", "filename")
 
     def _places(self) -> None:
@@ -425,7 +466,18 @@ class Audit(reconcile.Reconciler):
                 ),
             )
             self.field(table, "slug", "slug")
-            self.field(table, "remark" if table == "TbLocation" else "description", "description")
+            column = "remark" if table == "TbLocation" else "description"
+            self.compare(
+                table,
+                column,
+                "description (says it)",
+                lambda old, table=table, column=column: (
+                    old[column],
+                    old[column]
+                    if _holds((self.row(table, old["id"]) or ("", {"description": ""}))[1]["description"], old[column])
+                    else (self.row(table, old["id"]) or ("", {"description": "not here"}))[1]["description"],
+                ),
+            )
             for ours, theirs in flags.items():
                 self.field(table, theirs, ours, bool)
 
@@ -438,6 +490,11 @@ class Audit(reconcile.Reconciler):
         """A work: what it became is a film, a clip, a course, a version of an audio book, a work of the library or a talk."""
         versions, books = self.all("audio_book_versions"), self.all("audio_books")
 
+        titles: dict[int, list[str]] = collections.defaultdict(list)
+        for title in self.all("film_titles").values():
+            titles[title["film_id"]].append(title["title"])
+        notes = {row["work_id"]: row["notes"] for row in self.all_entries()}
+
         def name(old: dict[str, Any]) -> tuple[Any, Any]:
             found = self._work(old)
             if found is None:
@@ -445,30 +502,30 @@ class Audit(reconcile.Reconciler):
             table, row = found
             if table == "audio_book_versions":
                 book = books[row["book_id"]]
-                return old["name"], f"{book['name']}: {book['subtitle']}" if book["subtitle"] else book["name"]
-            return old["name"], row.get("title" if table == "library_works" else "name")
+                said = [f"{book['name']}: {book['subtitle']}" if book["subtitle"] else book["name"], row["title"]]
+            elif table == "library_works":
+                said = [row["title"]]
+                if _holds(notes.get(row["id"], ""), old["name"]):
+                    return old["name"], old["name"]
+            elif table == "films":
+                said = [row["name"], *titles.get(row["id"], [])]
+            else:
+                said = [row["name"]]
+                if _holds(row.get("remark") or "", old["name"]):
+                    return old["name"], old["name"]
+            return old["name"], old["name"] if any(_name(v) == _name(old["name"]) for v in said) else said
 
-        self.compare(
-            "TbWkWork",
-            "name",
-            "name (a book: title; an audio book: name: subtitle)",
-            name,
-            same=lambda a, b: _name(a) == _name(b),
-        )
+        self.compare("TbWkWork", "name", "name, other titles, the version's title, or the remark or notes", name)
 
         def length(old: dict[str, Any]) -> tuple[Any, Any]:
             found = self._work(old)
             if found is None:
                 return old["length"], "not here"
             table, row = found
-            if table == "youtube_videos":
-                return float(old["length"]), row["duration"]
-            if table == "library_works":
-                return float(old["length"]), "no length"
-            # in seconds, as the old database kept it: whole minutes here lose the seconds
-            return float(old["length"]), (row["minutes"] * 60 if row["minutes"] is not None else None)
+            # in seconds, to the hundredth, as the old database kept it
+            return float(old["length"]), row.get("seconds", f"no seconds in {table}")
 
-        self.compare("TbWkWork", "length", "minutes (a clip: duration, seconds)", length)
+        self.compare("TbWkWork", "length", "seconds", length)
 
         def of(column: str, ours: str) -> Callable[[dict[str, Any]], tuple[Any, Any]]:
             def check(old: dict[str, Any]) -> tuple[Any, Any]:
@@ -518,9 +575,36 @@ class Audit(reconcile.Reconciler):
             return old["tickets"], (tickets.get(found[1]["id"]) if found and found[0] == "films" else "not a film")
 
         self.compare("TbWkWork", "tickets", "tickets of the film's watches", ticket)
-        self.not_carried("TbWkWork", "tagGrpId", "the empty tag group it was in (TbTgTagGrp, no tags, no name)")
-        for column in ("nameCheckedDate", "updatedLengthDate", "updatedSizeDate", "updatedAliasesDate"):
-            self.not_carried("TbWkWork", column, "when the old database last refreshed the work from IMDb or its files")
+        listens: dict[int, list[int]] = collections.defaultdict(list)
+        for source_id, old in self.old("TbWkWorkView").items():
+            found = self.row("TbWkWorkView", source_id)
+            if found is not None and found[0] == "audio_book_listens":
+                listens[old["workId"]].append(found[1]["tag_group_id"])
+
+        def tagged(old: dict[str, Any]) -> tuple[Any, Any]:
+            found = self._work(old)
+            want = self.to("TbTgTagGrp", old["tagGrpId"])
+            if found is None:
+                return want, "not here"
+            if found[0] == "audio_book_versions":
+                # an audio book's listens are in it
+                groups = set(listens.get(old["id"], []))
+                return want, groups.pop() if len(groups) == 1 else sorted(groups, key=str)
+            return want, found[1].get("tag_group_id", f"no tag group in {found[0]}")
+
+        self.compare("TbWkWork", "tagGrpId", "tag_group_id (an audio book: of its listens)", tagged)
+        for column, ours in (
+            ("nameCheckedDate", "name_checked_utcz"),
+            ("updatedAliasesDate", "titles_checked_utcz"),
+            ("updatedLengthDate", "length_checked_utcz"),
+            ("updatedSizeDate", "size_checked_utcz"),
+        ):
+
+            def refreshed(old: dict[str, Any], column: str = column, ours: str = ours) -> tuple[Any, Any]:
+                found = self._work(old)
+                return _when(old[column]), (found[1].get(ours, f"no {ours} in {found[0]}") if found else "not here")
+
+            self.compare("TbWkWork", column, ours, refreshed)
         del versions
 
     def _work_rows(self) -> None:
@@ -719,9 +803,8 @@ class Audit(reconcile.Reconciler):
                 return moment, "not here"
             table, row = found
             if table == "library_reads":
-                return legacy.israel_day(moment), row["read_on"]
-            if table == "audio_book_listens":
-                return moment, row["date_utcz"]
+                # the day it says, and the moment in read_utcz
+                return moment, row["read_utcz"] if legacy.israel_day(moment) == row["read_on"] else row["read_on"]
             return moment, row["date_utcz"]
 
         self.compare("TbWkWorkView", "endViewDate", "date_utcz (a reading: read_on, its day)", when)

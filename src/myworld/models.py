@@ -279,6 +279,8 @@ class Language(Base):
     # its three-letter codes, as ISO 639-2 has them: the one of libraries ("ger") and the one of its own name ("deu")
     iso_639_2b: Mapped[str] = mapped_column(String(10), nullable=False, default="", server_default="")
     iso_639_2t: Mapped[str] = mapped_column(String(10), nullable=False, default="", server_default="")
+    # its name in the ISO 639-2 list ("Greek, Modern (1453-)"), where that is not the name it goes by
+    iso_name: Mapped[str] = mapped_column(String(200), nullable=False, default="", server_default="")
 
 
 @event.listens_for(Language.__table__, "after_create")
@@ -548,6 +550,9 @@ class Read(Base):
     location_id: Mapped[int | None] = mapped_column(
         ForeignKey("locations.id", ondelete="SET NULL", name="fk_library_reads_location_id"), nullable=True, index=True
     )
+    # when it was finished, to the second (read_on is its day), and when its review was written
+    read_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    reviewed_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
 
     entry: Mapped[UserWork] = relationship(back_populates="reads")
 
@@ -1864,6 +1869,35 @@ class Location(Base):
     film_watches: Mapped[list[FilmWatch]] = relationship(back_populates="location")
 
 
+class Honorific(Base):
+    """
+    A title a person's name may carry ("Prof.", "Ph.D."; people.honorific
+    holds it) and what it means ("Professor"). Shared: the same for every
+    account. The old MySQL database's list of them (plan.md).
+    """
+
+    __tablename__ = "honorifics"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
+    description: Mapped[str] = mapped_column(String(500), nullable=False, default="", server_default="")
+
+
+class TagGroup(Base):
+    """
+    A group of tags the old MySQL database put works in (its TbTgTagGrp):
+    the audio courses, audio books heard and talks that point to it with
+    tag_group_id. The one the old database had has no name and no tags.
+    """
+
+    __tablename__ = "tag_groups"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False, default="", server_default="")
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+
+
 class Activity(Base):
     """
     Something the user does again and again and keeps a log of: "drum
@@ -2110,6 +2144,15 @@ class AudioCourse(_Dated, Base):
     # the language it was heard in, and when the review was written (UTC): not known for most
     language: Mapped[str | None] = mapped_column(ForeignKey("languages.code", name="fk_audio_courses_language"), nullable=True)
     reviewed_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    # how long it runs in seconds, to the hundredth, where that is known (the old database measured it so; minutes rounds it)
+    seconds: Mapped[float | None] = mapped_column(Double, nullable=True)
+    # when its length was last refreshed from its source (the old database's bookkeeping, kept)
+    length_checked_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # the tag group of the old database it was in (tag_groups)
+    tag_group_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tag_groups.id", ondelete="SET NULL", name="fk_audio_courses_tag_group_id"), nullable=True, index=True
+    )
     # its files, in order, and who made it (an organization's credit) and its ids on other sites
     files: Mapped[list[MediaFile]] = relationship(
         cascade="all, delete-orphan", order_by=lambda: (MediaFile.position, MediaFile.id), lazy="selectin"
@@ -2246,6 +2289,12 @@ class AudioBookVersion(Base):
     language: Mapped[str | None] = mapped_column(
         ForeignKey("languages.code", name="fk_audio_book_versions_language"), nullable=True
     )
+    # how long it runs in seconds, to the hundredth, where that is known (the old database measured it so; minutes rounds it)
+    seconds: Mapped[float | None] = mapped_column(Double, nullable=True)
+    # when its length was last refreshed from its source (the old database's bookkeeping, kept)
+    length_checked_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    # the title of this version, where it is not the book's (what the old database called the copy the user heard)
+    title: Mapped[str] = mapped_column(String(500), nullable=False, default="", server_default="")
     # who read or produced it (the user's own), and its files, in order, where the user keeps them
     credits: Mapped[list[Credit]] = relationship(back_populates="audio_book_version", cascade="all, delete-orphan")
     files: Mapped[list[MediaFile]] = relationship(
@@ -2330,6 +2379,10 @@ class AudioBookListen(_Dated, Base):
         ForeignKey("languages.code", name="fk_audio_book_listens_language"), nullable=True
     )
     remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # the tag group of the old database it was in (tag_groups)
+    tag_group_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tag_groups.id", ondelete="SET NULL", name="fk_audio_book_listens_tag_group_id"), nullable=True, index=True
+    )
 
 
 class Podcast(Base):
@@ -2512,6 +2565,14 @@ class YouTubeVideo(_Dated, Base):
     reviewed_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     language: Mapped[str | None] = mapped_column(ForeignKey("languages.code", name="fk_youtube_videos_language"), nullable=True)
     remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # how long it runs in seconds, to the hundredth, where that is known (the old database measured it so; minutes rounds it)
+    seconds: Mapped[float | None] = mapped_column(Double, nullable=True)
+    # how many bytes its file is, where the user kept one
+    size: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # when its length was last refreshed from its source (the old database's bookkeeping, kept)
+    length_checked_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    # when its size was last refreshed from its source (the old database's bookkeeping, kept)
+    size_checked_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     # who watched it with the user
     people: Mapped[list[Person]] = relationship(secondary=youtube_video_companions)
 
@@ -2562,6 +2623,16 @@ class Talk(_Dated, Base):
     size: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     parts: Mapped[int | None] = mapped_column(Integer, nullable=True)
     remark: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # how long it runs in seconds, to the hundredth, where that is known (the old database measured it so; minutes rounds it)
+    seconds: Mapped[float | None] = mapped_column(Double, nullable=True)
+    # when its length was last refreshed from its source (the old database's bookkeeping, kept)
+    length_checked_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    # when its size was last refreshed from its source (the old database's bookkeeping, kept)
+    size_checked_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    # the tag group of the old database it was in (tag_groups)
+    tag_group_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tag_groups.id", ondelete="SET NULL", name="fk_talks_tag_group_id"), nullable=True, index=True
+    )
     credits: Mapped[list[Credit]] = relationship(back_populates="talk", cascade="all, delete-orphan", lazy="selectin")
     external_ids: Mapped[list[ExternalId]] = relationship(cascade="all, delete-orphan", lazy="selectin")
     files: Mapped[list[MediaFile]] = relationship(
@@ -2619,6 +2690,16 @@ class Film(Base):
     image: Mapped[Image | None] = relationship()
     # how long it runs, in minutes
     minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # how long it runs in seconds, to the hundredth, where that is known (the old database measured it so; minutes rounds it)
+    seconds: Mapped[float | None] = mapped_column(Double, nullable=True)
+    # how many parts it is in (a series of episodes the old database kept as one work)
+    parts: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # when its name (from IMDb) was last refreshed from its source (the old database's bookkeeping, kept)
+    name_checked_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    # when its other titles (from IMDb) was last refreshed from its source (the old database's bookkeeping, kept)
+    titles_checked_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    # when its length was last refreshed from its source (the old database's bookkeeping, kept)
+    length_checked_utcz: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
 
     watches: Mapped[list[FilmWatch]] = relationship(back_populates="film")
     # the other titles it goes by, by title
@@ -3238,7 +3319,7 @@ def make_engine(url: str | None = None) -> Engine:
 # The migration (scripts/migrations/versions/) these models are at: a database made
 # from them is marked as being there, so scripts/migrate.sh has nothing to do to it.
 # A change to the tables is a new migration, and its number goes here.
-SCHEMA_REVISION = "0059"
+SCHEMA_REVISION = "0060"
 
 
 def prepare_schema(engine: Engine) -> None:
