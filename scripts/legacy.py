@@ -3407,11 +3407,20 @@ def _organization_values(run: Run, counts: dict[str, int]) -> None:
             said["old_slug"] = old["slug"]
         if old["fromDate"] and details.get("from_date") != old["fromDate"]:
             said["old_from_date"] = old["fromDate"]
-        for key, value in said.items():
-            details.setdefault(key, value)
+        # by the old organization's id: two old ones may be one of ours (Hebrew University, of Jerusalem)
+        rows = dict(details.get(OLD_ROWS, {}))
+        rows.setdefault(str(row.source_id), said)
+        details[OLD_ROWS] = rows
+        # what a run before this one put in details itself, one old organization's only
+        for key in ("functions", "old_logo", "old_name", "old_slug", "old_from_date"):
+            details.pop(key, None)
         if details != organization.details:
             organization.details = details
             counts["organizations' old values kept"] += 1
+
+
+# where an organization's details keep what each old organization merged into it said
+OLD_ROWS = "old_organizations"
 
 
 def every_value(run: Run) -> dict[str, int]:

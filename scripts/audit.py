@@ -355,7 +355,9 @@ class Audit(reconcile.Reconciler):
                 return None
             if found[0] == "certifications":
                 return {}, {}, found[1]["remark"]
-            return found[1], found[1]["details"], ""
+            # what this old organization said, by its id, beside what ours has
+            details = found[1]["details"]
+            return found[1], {**details, **details.get(legacy.OLD_ROWS, {}).get(str(old["id"]), {})}, ""
 
         def check(column: str, mine: Callable[[dict[str, Any], dict[str, Any]], Any]) -> Callable[..., Any]:
             def compare(old: dict[str, Any]) -> tuple[Any, Any]:
