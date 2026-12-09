@@ -118,6 +118,10 @@ MUSIC = re.compile(
     re.IGNORECASE,
 )
 # what an article about someone who performs, writes or lectures says they are
+# people whose name is the title of an article about someone else, whose photo is not theirs:
+# Jeremy Fogel the lecturer is not the American judge (the user, on 2026-12-09)
+SOMEONE_ELSE = frozenset({"Jeremy Fogel"})
+
 PUBLIC = re.compile(
     MUSIC.pattern
     + r"|\b(actor|actress|comedian|dancer|conductor|performer|entertainer|writer|author|novelist|poet|playwright|journalist|essayist"
@@ -507,6 +511,8 @@ def person_picture(person: Person, overrides: dict[str, tuple[str, str]]) -> tup
     if pointed is not None:
         chosen = picture(pointed, is_country=False)
         return (pointed, chosen) if chosen and free(pointed, chosen) else None
+    if person.name in SOMEONE_ELSE:
+        return None
     english = " ".join(part for part in (person.first_name, person.middle_name, person.surname) if part)
     titles = [("en", english), *(("he", other.name) for other in person.names if other.language == "he")]
     for lang, title in titles:

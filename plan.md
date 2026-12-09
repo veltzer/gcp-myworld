@@ -843,8 +843,9 @@ information of the old database be in the new one, not only every row.
   Malle). 531 have no such article (friends' and colleagues' names, less
   known directors). All 250 directors' photos were checked to be of
   someone whose article says they make films; the one other new photo is
-  Jeremy Fogel's (a lecturer here, a judge in Wikipedia's article), left
-  for the user to confirm.
+  Jeremy Fogel's (a lecturer here, a judge in Wikipedia's article): the
+  user said he is not the judge, so it was removed, and fetch_pictures.py
+  passes his name by (SOMEONE_ELSE).
 - Geocoding: nothing to do. The organizations of the old database have no
   street address, and the places the geocoder misses (Camelot, Ja-Pan,
   Tmuna, Beit HaChayal) were missed before the import. The locations of
