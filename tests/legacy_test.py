@@ -13,6 +13,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+import audit
 import check_mysql_import
 import import_mysql
 import legacy
@@ -2808,6 +2809,22 @@ def test_the_reconciliation_agrees_and_finds_what_is_lost(engine: Engine) -> Non
         wrong = {line.what for line in [*check.found(), *check.totals()] if not line.ok}
         assert {"TbWkWork", "works: audio show", "viewings: audio show", "credits: Participant"} <= wrong
         assert not all(spot.ok for spot in check.spot(41))
+
+
+@pytest.mark.usefixtures("last")
+def test_the_audit_sees_every_column_and_finds_a_value_that_is_not_here(engine: Engine) -> None:
+    assert run_last(engine) == 0
+    with Session(engine) as session:
+        owner = legacy.find_owner(session, EMAIL)
+        columns = {(c.table, c.column): c for c in audit.Audit(session, owner.id, FakeSource(LAST)).run()}
+        assert [c for c in columns.values() if c.rule == "NO RULE"] == []
+        before = columns["TbWkWork", "name"]
+        assert before.filled > 0
+        assert before.differ == 0
+        session.execute(text("update talks set name = 'Another name' where kind = 'show'"))
+        session.flush()
+        after = audit.Audit(session, owner.id, FakeSource(LAST)).run()
+        assert next(c for c in after if (c.table, c.column) == ("TbWkWork", "name")).differ == 1
 
 
 def test_a_tag_group_with_tags_stops_the_last_works(engine: Engine, admin_id: int) -> None:
