@@ -15,7 +15,7 @@ from myworld.checks.core import (
     rows,
     twice,
 )
-from myworld.models import CreditRole, EvidenceKind, ExternalKind, Genre, MediaKind, WorkKind
+from myworld.models import CreditRole, EvidenceKind, ExternalKind, Genre, Honorific, MediaKind, WorkKind
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -103,6 +103,15 @@ def check_media_kind_duplicates(session: Session) -> Result:
     """No two media have the same name (ignoring case and spaces at the ends)."""
     kinds = rows(session, MediaKind)
     return Result(checked=len(kinds), problems=twice(kinds, lambda kind: kind.name.strip().lower(), "name", "medium"))
+
+
+@check("honorific-descriptions", "Every honorific says what it means", "honorifics", "honorifics")
+def check_honorific_descriptions(session: Session) -> Result:
+    """Every title a person's name may carry ("Prof.") says what it means ("Professor")."""
+    found = rows(session, Honorific)
+    return Result(
+        checked=len(found), problems=[problem(h, "says nothing of what it means") for h in found if not h.description.strip()]
+    )
 
 
 @check("work-kind-says-what-it-is", "Every kind of work says what it is", "kinds of work", "work-kinds")

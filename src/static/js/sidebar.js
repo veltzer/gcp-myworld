@@ -11,8 +11,8 @@ import { FILTERED_VIEWS, SHARED_VIEWS, WORLDS, el } from "./worlds.js";
 const NAV_GROUPS = [
 	["Yours", ["concerts", "museums", "audio-courses", "audio-books-heard", "audio-book-listens", "podcasts-heard", "episodes-heard", "film-watches", "series-watches", "youtube", "chess", "certifications", "courses", "jobs", "degrees", "spoken-languages", "skills", "trips", "lectures", "rallies", "loans", "websites", "activity-log", "talks", "music-plays", "taught-courses", "graphs", "backups"]],
 	["Your people", ["people", "groups", "organizations"]],
-	["Your types", ["organization-types", "person-types", "relation-types", "person-relation-types", "person-organization-types", "devices", "locations", "activities", "calendars", "colors"]],
-	["Shared by everyone", ["places", "podcasts", "podcast-episodes", "audio-books", "audio-book-versions", "films", "series", "cities", "countries", "currencies", "place-kinds", "visit-types", "external-kinds", "credit-roles", "evidence-kinds", "genres", "media-kinds", "work-kinds", "languages"]],
+	["Your types", ["organization-types", "person-types", "relation-types", "person-relation-types", "person-organization-types", "devices", "locations", "activities", "calendars", "colors", "tag-groups"]],
+	["Shared by everyone", ["places", "podcasts", "podcast-episodes", "audio-books", "audio-book-versions", "films", "series", "cities", "countries", "currencies", "place-kinds", "visit-types", "external-kinds", "credit-roles", "evidence-kinds", "genres", "media-kinds", "work-kinds", "honorifics", "languages"]],
 ];
 
 function sideLink(label, key, open) {
@@ -113,7 +113,7 @@ export async function loadCounts() {
 		"person-organization-types": "person_organization_types", devices: "devices", locations: "locations", languages: "languages",
 		"place-kinds": "place_kinds", "visit-types": "visit_types",
 		"external-kinds": "external_kinds", "credit-roles": "credit_roles", "evidence-kinds": "evidence_kinds",
-		genres: "genres", "media-kinds": "media_kinds", "work-kinds": "work_kinds",
+		genres: "genres", "media-kinds": "media_kinds", "work-kinds": "work_kinds", honorifics: "honorifics", "tag-groups": "tag_groups",
 		"activity-log": "activity_log", activities: "activities",
 		talks: "talks", "music-plays": "music_plays", "taught-courses": "taught_courses", graphs: "graphs", colors: "colors", calendars: "calendars", backups: "backups",
 	};

@@ -99,6 +99,7 @@ MINIMAL: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
     "graphs": ({"name": "progress"}, {"name": "openbook progress", "description": "lines of the book"}),
     "colors": ({"name": "snow", "hex": "#fffafa"}, {"name": "snow white", "red": 255, "green": 250, "blue": 250}),
     "calendars": ({"name": "Tasks"}, {"name": "Personal tasks"}),
+    "tag-groups": ({"name": "Reading"}, {"name": "Reading", "remark": "what was read aloud"}),
     "backups": ({"at": "2011-06-05T00:29:46"}, {"at": "2011-06-05T00:30:00", "remark": "the whole disk"}),
     "rallies": (
         {"name": "Memorial"},
@@ -115,6 +116,7 @@ MINIMAL: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
     "visit-types": ({"name": "Lecture"}, {"name": "Talk"}),
     "genres": ({"name": "Comedy", "slug": "comedy"}, {"name": "Comedy", "slug": "comedy", "remark": "funny"}),
     "media-kinds": ({"name": "DVD"}, {"name": "DVD", "description": "Digital Video Disk"}),
+    "honorifics": ({"name": "Prof."}, {"name": "Prof.", "description": "Professor"}),
     "work-kinds": ({"name": "video movie"}, {"name": "video movie", "is_video": True, "remark": "a film"}),
     "external-kinds": (
         {"name": "imdb_title_id"},

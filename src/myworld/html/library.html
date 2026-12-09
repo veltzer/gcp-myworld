@@ -1119,6 +1119,32 @@
 					<button type="submit">Add</button>
 				</div>
 			</form>
+			<form id="tag-group-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="The tag group's name (the old database's has none: give it one)" class="wide">Name <input name="name" required maxlength="200"></label>
+				</div>
+				<div class="row">
+					<label title="What the group is for" class="wide">Remark <textarea name="remark" rows="2"></textarea></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
+			<form id="honorific-form" class="dialog-form" hidden>
+				<div class="row">
+					<label title="The title a name may carry: Prof., Ph.D., Sir (none for the one that is no title)" class="wide">Title <input name="name" maxlength="50" placeholder="Prof."></label>
+				</div>
+				<div class="row">
+					<label title="What the title means" class="wide">Means <textarea name="description" rows="2" placeholder="Professor"></textarea></label>
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="text danger delete" hidden>Delete</button>
+					<button type="button" class="text cancel">Cancel</button>
+					<button type="submit">Add</button>
+				</div>
+			</form>
 			<form id="calendar-form" class="dialog-form" hidden>
 				<div class="row">
 					<label title="The calendar: Personal, Tasks, ..." class="wide">Name <input name="name" required></label>

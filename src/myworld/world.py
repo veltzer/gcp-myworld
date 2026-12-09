@@ -81,6 +81,7 @@ from myworld.models import (
     Genre,
     Graph,
     Group,
+    Honorific,
     Image,
     Job,
     Lecture,
@@ -108,6 +109,7 @@ from myworld.models import (
     RelationType,
     Skill,
     SpokenLanguage,
+    TagGroup,
     Talk,
     TaughtCourse,
     Trip,
@@ -1153,6 +1155,26 @@ def color_json(color: Color) -> dict[str, Any]:
     }
 
 
+def tag_group_json(group: TagGroup) -> dict[str, Any]:
+    """A tag group the old database put works in: its name, a remark, and how many of the user's rows are in it."""
+    owner = group.owner_id
+    return {
+        "id": group.id,
+        "name": group.name,
+        "remark": group.remark,
+        "courses": _in_group(AudioCourse, group, owner),
+        "audio_books": _in_group(AudioBookListen, group, owner),
+        "talks": _in_group(Talk, group, owner),
+    }
+
+
+def _in_group(model: type[AudioCourse | AudioBookListen | Talk], group: TagGroup, owner: int) -> int:
+    return (
+        flask.g.db.scalar(select(func.count()).select_from(model).where(model.tag_group_id == group.id, model.owner_id == owner))
+        or 0
+    )
+
+
 def calendar_json(calendar: Calendar) -> dict[str, Any]:
     """A calendar the user keeps: its name."""
     return {"id": calendar.id, "name": calendar.name}
@@ -1667,6 +1689,13 @@ def api_colors() -> flask.Response:
 def api_calendars() -> flask.Response:
     """The user's calendars, by name."""
     return flask.jsonify([calendar_json(c) for c in sorted(_rows_of_user(Calendar), key=lambda c: (c.name.casefold(), c.id))])
+
+
+@bp.route("/api/tag-groups", methods=["GET"])
+@auth.login_required
+def api_tag_groups() -> flask.Response:
+    """The user's tag groups, by name."""
+    return flask.jsonify([tag_group_json(g) for g in sorted(_rows_of_user(TagGroup), key=lambda g: (g.name.casefold(), g.id))])
 
 
 @bp.route("/api/backups", methods=["GET"])
@@ -2305,6 +2334,14 @@ def genre_json(genre: Genre) -> dict[str, Any]:
     return {"id": genre.id, "name": genre.name, "slug": genre.slug, "remark": genre.remark}
 
 
+def honorific_json(honorific: Honorific) -> dict[str, Any]:
+    """A title ("Prof.") and what it means, and how many of the user's people have it."""
+    people = flask.g.db.scalar(
+        select(func.count()).select_from(Person).where(Person.owner_id == flask.g.user.id, Person.honorific == honorific.name)
+    )
+    return {"id": honorific.id, "name": honorific.name, "description": honorific.description, "people": people or 0}
+
+
 def media_kind_json(kind: MediaKind) -> dict[str, Any]:
     return {"id": kind.id, "name": kind.name, "description": kind.description}
 
@@ -2346,6 +2383,21 @@ def _apply_genre(genre: Genre, body: dict[str, Any]) -> None:
     genre.name = _once(Genre, Genre.name, text(body, "name", required=True), genre, "Genres")
     genre.slug = _once(Genre, Genre.slug, text(body, "slug", required=True), genre, "Genres")
     genre.remark = text(body, "remark")
+
+
+def _apply_honorific(honorific: Honorific, body: dict[str, Any]) -> None:
+    # the one that is none ("no honorific") has no name: the name is said, though it may be empty, and is once
+    if "name" not in body:
+        raise ApiError(400, "name is required (empty for the one that is no title)")
+    honorific.name = _once(Honorific, Honorific.name, text(body, "name"), honorific, "Honorifics")
+    honorific.description = text(body, "description")
+
+
+def _apply_tag_group(group: TagGroup, body: dict[str, Any]) -> None:
+    name = text(body, "name", required=True)
+    _unique_name(TagGroup, group, name, "Tag groups")
+    group.name = name
+    group.remark = text(body, "remark")
 
 
 def _apply_media_kind(kind: MediaKind, body: dict[str, Any]) -> None:
@@ -3453,11 +3505,14 @@ VIEWS: dict[str, _View] = {
     "genres": _View(Genre, _apply_genre, genre_json),
     "media-kinds": _View(MediaKind, _apply_media_kind, media_kind_json),
     "work-kinds": _View(WorkKind, _apply_work_kind, work_kind_json),
+    # the titles a person's name may carry and what each means, and the old database's tag groups
+    "honorifics": _View(Honorific, _apply_honorific, honorific_json),
+    "tag-groups": _View(TagGroup, _apply_tag_group, tag_group_json),
 }
 
 
 @bp.route(
-    "/api/<any('place-kinds', 'visit-types', 'external-kinds', 'credit-roles', 'evidence-kinds', 'genres', 'media-kinds', 'work-kinds'):what>",
+    "/api/<any('place-kinds', 'visit-types', 'external-kinds', 'credit-roles', 'evidence-kinds', 'genres', 'media-kinds', 'work-kinds', 'honorifics'):what>",
     methods=["GET"],
 )
 @auth.login_required

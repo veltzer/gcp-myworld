@@ -1,6 +1,6 @@
 """
 Checks of what each account keeps lists of: the courses it teaches, named
-colors, calendars and backups.
+colors, calendars, backups and the tag groups of the old database.
 """
 
 import collections
@@ -15,7 +15,7 @@ from myworld.checks.core import (
     problem,
     rows,
 )
-from myworld.models import Backup, Calendar, Color, TaughtCourse
+from myworld.models import Backup, Calendar, Color, TagGroup, TaughtCourse
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -64,6 +64,13 @@ def check_calendar_names(session: Session) -> Result:
     """No two calendars of an account have one name but for case and spaces ("Personal" and "personal")."""
     found = sorted(rows(session, Calendar), key=lambda c: (c.owner_id, c.id))
     return Result(checked=len(found), problems=_twice(found, lambda c: names.key(c.name), "is another calendar of the same name"))
+
+
+@check("tag-group-names", "Every tag group is named", "tag groups", "tag-groups")
+def check_tag_group_names(session: Session) -> Result:
+    """Every tag group, of every account, has a name: the one the old database brought has none, and says nothing of its works."""
+    found = rows(session, TagGroup)
+    return Result(checked=len(found), problems=[problem(g, "has no name") for g in found if not g.name.strip()])
 
 
 @check("backup-times", "Every backup is recorded once", "backups", "backups")

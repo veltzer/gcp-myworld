@@ -801,8 +801,12 @@ information of the old database be in the new one, not only every row.
   check still says "whole" (37,846 imported, 49,898 merged, none kept),
   the reconciliation "everything agrees", and a full run of every stage
   again changes none of the 113 tables.
-- The honorifics and the tag group have no page: the tag group has no
-  name and no tags, and the honorifics are what `people.honorific` says.
+- Each has a page: Honorifics (shared by everyone: each title, what it
+  means, and how many of the account's people have it) and Tag groups
+  (the account's: its name, remark, and how many courses, audio books
+  heard and talks are in it). The Checks page asks that every honorific
+  say what it means and every tag group have a name; the old one has
+  none, so it is listed there until it is given one.
 
 ### Stage 16: enrich and document
 

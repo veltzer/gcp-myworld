@@ -211,6 +211,14 @@ const SORTS = {
 		["brightness", "Brightness", (c) => 0.299 * c.red + 0.587 * c.green + 0.114 * c.blue, "desc"],
 	],
 	calendars: [["name", "Name", (c) => c.name, "asc"]],
+	"tag-groups": [
+		["name", "Name", (g) => g.name, "asc"],
+		["size", "Rows in it", (g) => g.courses + g.audio_books + g.talks, "desc"],
+	],
+	honorifics: [
+		["name", "Title", (h) => h.name, "asc"],
+		["people", "People with it", (h) => h.people, "desc"],
+	],
 	backups: [["at", "When", (b) => b.at, "desc"]],
 	websites: [
 		["name", "Name", (w) => w.name, "asc"],

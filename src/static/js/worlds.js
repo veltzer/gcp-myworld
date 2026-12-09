@@ -49,6 +49,8 @@ export const WORLDS = {
 	graphs: ["Graphs", "/api/graphs", "graph", "Graphs"],
 	colors: ["Colors", "/api/colors", "color", "Colors"],
 	calendars: ["Calendars", "/api/calendars", "calendar", "Calendars"],
+	// the groups of tags the old database put works in: courses, audio books heard, talks
+	"tag-groups": ["Tag groups", "/api/tag-groups", "tag group", "Tag groups"],
 	backups: ["Backups", "/api/backups", "backup", "Backups"],
 	// the trips the user took, the lectures and the rallies they went to
 	trips: ["Trips", "/api/trips", "trip", "Trips"],
@@ -79,6 +81,8 @@ export const WORLDS = {
 	genres: ["Genres", "/api/genres", "genre", "Genres"],
 	"media-kinds": ["Media", "/api/media-kinds", "medium", "Media"],
 	"work-kinds": ["Kinds of work", "/api/work-kinds", "kind of work", "Kinds of work"],
+	// the titles a person's name may carry ("Prof."), each with what it means
+	honorifics: ["Honorifics", "/api/honorifics", "honorific", "Honorifics"],
 	people: ["People", "/api/people", "person", "People"],
 	groups: ["Groups", "/api/groups", "group", "Groups"],
 	organizations: ["Organizations", "/api/organizations", "organization", "Organizations"],
@@ -96,7 +100,7 @@ export const WORLDS = {
 
 // The pages whose rows are shared by everyone: the same for every account, with nothing personal
 // on them, changed by admins only (the server refuses anyone else). The sidebar lists them apart.
-export const SHARED_VIEWS = new Set(["places", "podcasts", "podcast-episodes", "audio-books", "audio-book-versions", "films", "series", "cities", "countries", "currencies", "place-kinds", "visit-types", "external-kinds", "credit-roles", "evidence-kinds", "genres", "media-kinds", "work-kinds", "languages"]);
+export const SHARED_VIEWS = new Set(["places", "podcasts", "podcast-episodes", "audio-books", "audio-book-versions", "films", "series", "cities", "countries", "currencies", "place-kinds", "visit-types", "external-kinds", "credit-roles", "evidence-kinds", "genres", "media-kinds", "work-kinds", "honorifics", "languages"]);
 
 // The pages that are shared data filtered for the user, not rows of their own: view -> what they are.
 // The sidebar marks them with a filter; their rows come by what the user does elsewhere, so + stays, disabled.

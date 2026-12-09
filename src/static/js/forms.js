@@ -375,6 +375,7 @@ const WORLD_BODIES = {
 	graphs: async (form) => Object.fromEntries(["name", "description", "remark"].map((name) => [name, form.elements[name].value])),
 	colors: async (form) => Object.fromEntries(["name", "hex"].map((name) => [name, form.elements[name].value])),
 	calendars: async (form) => Object.fromEntries(["name"].map((name) => [name, form.elements[name].value])),
+	"tag-groups": async (form) => Object.fromEntries(["name", "remark"].map((name) => [name, form.elements[name].value])),
 	backups: async (form) => Object.fromEntries(["at", "remark"].map((name) => [name, form.elements[name].value])),
 	websites: async (form) => Object.fromEntries(["name", "url", "topic", "remark"].map((name) => [name, form.elements[name].value])),
 	trips: async (form) => {
@@ -485,6 +486,7 @@ const WORLD_BODIES = {
 	"evidence-kinds": async (form) => ({ name: form.elements.name.value, description: form.elements.description.value }),
 	genres: async (form) => ({ name: form.elements.name.value, slug: form.elements.slug.value, remark: form.elements.remark.value }),
 	"media-kinds": async (form) => ({ name: form.elements.name.value, description: form.elements.description.value }),
+	honorifics: async (form) => ({ name: form.elements.name.value, description: form.elements.description.value }),
 	"work-kinds": async (form) => ({
 		name: form.elements.name.value, remark: form.elements.remark.value,
 		...Object.fromEntries(["is_video", "is_audio", "is_live", "is_text", "is_study"].map((flag) => [flag, form.elements[flag].checked])),

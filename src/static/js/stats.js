@@ -128,6 +128,7 @@ function renderStats(stats) {
 		statTile("Graphs", stats.graphs, "", "graphs"),
 		statTile("Colors", stats.colors, "", "colors"),
 		statTile("Calendars", stats.calendars, "", "calendars"),
+		statTile("Tag groups", stats.tag_groups, "", "tag-groups"),
 		statTile("Backups", stats.backups, "", "backups"),
 		statTile("Places", stats.places, "", "places"),
 		statTile("Podcasts", stats.podcasts, `${stats.podcast_episodes.toLocaleString()} episodes`, "podcasts"),

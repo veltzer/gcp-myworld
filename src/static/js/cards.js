@@ -417,6 +417,24 @@ function calendarCard(item) {
 	return card;
 }
 
+// A tag group of the old database: its remark, and how many of the user's rows are in it
+function tagGroupCard(item) {
+	const { card, list } = cardShell({ ...item, name: item.name || "No name" }, item.remark);
+	detail(list, "Remark", item.remark);
+	detail(list, "Courses", item.courses ? String(item.courses) : "");
+	detail(list, "Audio books heard", item.audio_books ? String(item.audio_books) : "");
+	detail(list, "Talks", item.talks ? String(item.talks) : "");
+	return card;
+}
+
+// A title a name may carry and what it means; the one that is none has no name
+function honorificCard(item) {
+	const { card, list } = cardShell({ ...item, name: item.name || "No title" }, item.description);
+	detail(list, "Means", item.description);
+	detail(list, "Your people with it", item.people ? String(item.people) : "");
+	return card;
+}
+
 function backupCard(item) {
 	const { card, list } = cardShell(item, "");
 	detail(list, "Remark", item.remark);
@@ -860,6 +878,7 @@ export const CARDS = {
 	graphs: graphCard,
 	colors: colorCard,
 	calendars: calendarCard,
+	"tag-groups": tagGroupCard,
 	backups: backupCard,
 	trips: tripCard,
 	lectures: lectureCard,
@@ -875,6 +894,7 @@ export const CARDS = {
 	"evidence-kinds": describedCard,
 	genres: describedCard,
 	"media-kinds": describedCard,
+	honorifics: honorificCard,
 	"work-kinds": workKindCard,
 	groups: groupCard,
 	organizations: organizationCard,
