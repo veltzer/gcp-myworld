@@ -2,10 +2,12 @@
 
 A plan for bringing everything in the old local MySQL database `myworld`
 (MySQL 8.4, 47 tables, last written in May 2019) into My World, in stages,
-without losing any of it. Stages 0 to 15 are done: every row of the old
+without losing any of it. Stages 0 to 16 are done: every row of the old
 database is in My World, as it was, and every one of them is in a table
-of ours (the one empty tag group kept as it landed), and what they became
-reconciles with the old database. Stage 16 is next.
+of ours (the one empty tag group kept as it landed), what they became
+reconciles with the old database, and what the old database never had
+(posters, years, photos) is filled in where it could be found. Only stage
+17, retiring the source, is left, on the user's word.
 
 ## What "nothing lost" means
 
@@ -779,6 +781,45 @@ Claude): every kind went to a home that was there or nearly so.
 - Document: `doc/imports.md` (the importer), `doc/deploy.md` (the
   migrations), `doc/views.md` and `doc/checks.md` (the new pages and
   checks).
+
+**Done on 2026-12-09.**
+
+- Films: `scripts/fetch_film_details.py` (new; in the ops job, which has
+  the TMDB key) filled, of the 4,740 films that missed something, 4,684
+  years (4,646 from Wikidata, 38 from TMDB), 3,022 directors' names and
+  4,650 Wikidata items from Wikidata, and 4,681 TMDB ids and 4,671 posters
+  from TMDB. TMDB does not know 13 films, has no poster of 9 and gave 3
+  posters that are not JPEG; those stay for the Checks page
+  (`film-posters`, `film-years`).
+- Books: `scripts/fetch_book_details.py --ids-only` gave 19 books their
+  Open Library work. Their years are not taken: Open Library's first year
+  is often an edition's (The Origin of Species 2002, The God Delusion
+  2001), so the 14 books without a year are for the Checks page.
+- Devices: `scripts/fetch_pictures.py --only devices` gave 11 devices a
+  photo, once a device takes an article Wikipedia's search finds only when
+  it says it is a device and shares a word of the device's name that tells
+  it apart (it had taken a businessman for "Car stereo"). The other 30
+  ("YES on location", "Netflix") have no article of their own: for the
+  Checks page, or a photo by hand.
+- People: `scripts/fetch_pictures.py --only people` gave 469 people with a
+  profession a photo, the article of their name about a human who does
+  that work; a film director counts now (it did not, and missed Louis
+  Malle). 531 have no such article (friends' and colleagues' names, less
+  known directors). All 250 directors' photos were checked to be of
+  someone whose article says they make films; the one other new photo is
+  Jeremy Fogel's (a lecturer here, a judge in Wikipedia's article), left
+  for the user to confirm.
+- Geocoding: nothing to do. The organizations of the old database have no
+  street address, and the places the geocoder misses (Camelot, Ja-Pan,
+  Tmuna, Beit HaChayal) were missed before the import. The locations of
+  the old database (home, flights, friends' flats, cinemas, hotels) are
+  the account's list of where something was watched, which has no
+  coordinates; pointing the cinemas and hotels at places of the map would
+  be a new feature, not part of the import.
+- Documented: the importer, its check and reconciliation and these
+  scripts in `doc/imports.md`; migrations 0054 to 0059 in
+  `doc/deploy.md`; the new pages and checks were documented in
+  `doc/views.md` and `doc/checks.md` in their own stages.
 
 ### Stage 17: retire the source
 
